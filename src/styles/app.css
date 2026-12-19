@@ -424,6 +424,135 @@ select.input {
   border-color: var(--accent);
 }
 
+/* ---------------------------------------------------------------- tabs */
+
+.tabs-btn .tabs-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1.6px solid currentColor;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 17px;
+  text-align: center;
+}
+.scrim.tabs-scrim {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(10, 10, 15, 0.35);
+}
+.tabs-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 56;
+  width: min(86vw, 340px);
+  display: flex;
+  flex-direction: column;
+  background: var(--side);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  padding: calc(8px + env(safe-area-inset-top)) 8px calc(10px + env(safe-area-inset-bottom));
+  animation: tabs-in 0.18s ease-out;
+}
+@keyframes tabs-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0.4;
+  }
+}
+.tabs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 8px 8px;
+}
+.tabs-heading {
+  font-weight: 650;
+}
+.tabs-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tab-row {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  padding-right: 4px;
+}
+.tab-row:hover {
+  background: var(--hover);
+}
+.tab-row.active {
+  background: var(--accent-soft);
+}
+.tab-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  text-align: left;
+}
+.tab-icon {
+  width: 24px;
+  display: inline-flex;
+  justify-content: center;
+  font-size: 18px;
+  flex: none;
+}
+.tab-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tab-title {
+  font-weight: 550;
+}
+.tab-row.active .tab-title {
+  color: var(--accent);
+}
+.tab-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.tabs-foot {
+  display: flex;
+  gap: 6px;
+  padding: 8px 4px 4px;
+  border-top: 1px solid var(--line);
+}
+.tabs-foot .btn {
+  flex: 1;
+  justify-content: center;
+}
+.tabs-hint {
+  font-size: 12px;
+  text-align: center;
+  margin: 6px 0 0;
+}
+/* Long-press opens our own menu, not the browser's. */
+.widget-link,
+.link-card,
+.backlink,
+.name-cell,
+.card,
+.kanban-card,
+.home-card,
+.home-row {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* ---------------------------------------------------------------- popovers & menus */
 
 .pop-layer {
@@ -1517,6 +1646,19 @@ button.crumb:hover {
   font-size: 1.1rem;
   margin-bottom: 4px;
 }
+.inline-set-name {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  padding: 2px 0;
+  outline: none;
+}
+.inline-set-name::placeholder {
+  color: var(--text-3);
+}
 .format-bar {
   position: fixed;
   z-index: 50;
@@ -2351,6 +2493,12 @@ button.home-row:hover {
   .search-mini {
     display: none;
   }
+  .status-pill .status-text {
+    display: none;
+  }
+  .status-pill {
+    padding: 6px;
+  }
   .set-actions {
     margin-left: 0;
   }
@@ -2360,6 +2508,34 @@ button.home-row:hover {
   }
   .kanban-col {
     width: 78vw;
+  }
+  /* Inline sets use the whole screen width and scroll sideways, like the full page. */
+  .inline-set .kanban,
+  .inline-set .grid-scroll {
+    margin-left: -18px;
+    margin-right: -18px;
+    padding-left: 18px;
+    padding-right: 18px;
+    scroll-padding-left: 18px;
+  }
+  .inline-set .kanban-col {
+    width: 72vw;
+  }
+  /* An empty "no value" column should not push the real cards off screen. */
+  .kanban-col.empty-none {
+    width: 34vw;
+  }
+  .set.embedded .set-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .set.embedded .view-tabs {
+    flex: 1 1 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .set.embedded .set-actions {
+    margin-left: auto;
   }
   .rel-row {
     grid-template-columns: 158px 1fr;

@@ -188,3 +188,91 @@ test('leaving a page never clears its title', async ({ page }) => {
   await expect(page.locator('.home-row', { hasText: '我的任務' })).toBeVisible();
   await expect(page.locator('.home-row', { hasText: '未命名' })).toHaveCount(0);
 });
+
+/** Hold a finger on an element (mobile) or right-click it (desktop). */
+async function longPress(page: Page, selector: string) {
+  if (!isMobile(page)) {
+    await page.locator(selector).first().click({ button: 'right' });
+    return;
+  }
+  await page.locator(selector).first().evaluate(async (el) => {
+    const r = el.getBoundingClientRect();
+    const touch = new Touch({ identifier: 1, target: el, clientX: r.left + 10, clientY: r.top + 10 });
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+    await new Promise((res) => setTimeout(res, 650));
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [touch] }));
+  });
+}
+
+test('an inline collection is created and fully usable inside a page', async ({ page }) => {
+  await boot(page);
+  await newPage(page);
+  await page.locator('.title-input').click();
+  await page.keyboard.type('讀書會');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/');
+  await page.keyboard.type('新內嵌收藏集', { delay: 30 });
+  await expect(page.locator('.slash .menu-item.active, .slash .active')).toContainText('新內嵌收藏集');
+  await page.keyboard.press('Enter');
+
+  const inline = page.locator('.inline-set');
+  await expect(inline).toBeVisible();
+  await inline.getByLabel('內嵌集合名稱').fill('書單');
+  await inline.getByLabel('內嵌集合名稱').press('Enter');
+
+  // Every control of the full view is there, including adding a view.
+  await expect(inline.getByRole('button', { name: '篩選' })).toBeVisible();
+  await expect(inline.getByRole('button', { name: '排序' })).toBeVisible();
+  await expect(inline.getByRole('button', { name: '新增', exact: true })).toBeVisible();
+  await inline.getByRole('button', { name: '新增檢視' }).click();
+  await page.locator('.popover .menu-item').filter({ hasText: '表格' }).click();
+  await expect(inline.getByRole('tab')).toHaveCount(2);
+
+  // Add an object from inside the page, then come back: it is listed inline.
+  await inline.getByRole('button', { name: '加入' }).click();
+  await page.locator('.palette-input input').fill('歡迎');
+  await page.locator('.palette-item').first().click();
+  await expect(inline.locator('.name-cell')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.locator('.inline-set .inline-set-name')).toHaveValue('書單');
+  await expect(page.locator('.inline-set .name-cell')).toHaveCount(1);
+});
+
+test('open pages in tabs and switch between them from the right-hand panel', async ({ page }) => {
+  await boot(page);
+  await page.locator('.home-card, .home-row').filter({ hasText: '歡迎' }).first().click();
+  await expect(page.locator('.title-input')).toContainText('歡迎');
+
+  // Open the task set in a new tab with a long-press (right-click on desktop).
+  await page.goto('/#/');
+  await expect(page.locator('.home')).toBeVisible();
+  await longPress(page, '.home-card:has-text("我的任務"), .home-row:has-text("我的任務")');
+  await page.getByRole('menuitem', { name: '在新分頁開啟' }).click();
+  await expect(page.locator('.title-input')).toHaveText('我的任務');
+  await expect(page.getByRole('button', { name: /^分頁（\d+）$/ })).toHaveText('2');
+
+  await page.getByRole('button', { name: /^分頁（\d+）$/ }).click();
+  const panel = page.getByRole('complementary', { name: '分頁' });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.tab-row')).toHaveCount(2);
+  await expect(panel.locator('.tab-row.active')).toContainText('我的任務');
+
+  // Switch to the first tab instantly.
+  await panel.locator('.tab-row').first().locator('.tab-main').click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator('.home')).toBeVisible();
+
+  // Tabs survive a restart of the app.
+  await page.reload();
+  await page.getByRole('button', { name: '分頁（2）' }).click();
+  await expect(panel.locator('.tab-row')).toHaveCount(2);
+  await panel.locator('.tab-row').filter({ hasText: '我的任務' }).locator('.tab-main').click();
+  await expect(page.locator('.title-input')).toHaveText('我的任務');
+
+  // Closing the active tab moves to its neighbour.
+  await page.getByRole('button', { name: '分頁（2）' }).click();
+  await panel.getByRole('button', { name: '關閉分頁 我的任務' }).click();
+  await expect(panel.locator('.tab-row')).toHaveCount(1);
+  await expect(page.locator('.home')).toBeVisible();
+});

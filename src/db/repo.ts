@@ -1,5 +1,6 @@
 import { newId, now } from '../lib/id';
 import { computeLinks } from '../lib/query';
+import { stampChanges } from '../lib/merge';
 import { db, getMeta, setMeta } from './db';
 import type {
   Block,
@@ -103,7 +104,9 @@ async function defaultTemplate(typeIdValue: Id): Promise<EyesObject | undefined>
 export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<void> {
   const cur = await db.objects.get(id);
   if (!cur) return;
-  const next: EyesObject = { ...cur, ...patch, updatedAt: now(), device: await getDeviceId() };
+  const t = now();
+  const next: EyesObject = { ...cur, ...patch, updatedAt: t, device: await getDeviceId() };
+  next.clock = stampChanges(cur, next, t);
   if (patch.blocks || patch.relations || patch.items) next.links = computeLinks(next, await relationMap(cur.spaceId));
   await db.objects.put(next);
 }
@@ -128,10 +131,7 @@ export async function touchOpened(id: Id): Promise<void> {
 }
 
 export async function setArchived(ids: Id[], isArchived: boolean): Promise<void> {
-  const t = now();
-  await db.transaction('rw', db.objects, async () => {
-    for (const id of ids) await db.objects.update(id, { isArchived, updatedAt: t });
-  });
+  for (const id of ids) await updateObject(id, { isArchived });
 }
 
 function tombstone(o: EyesObject, t: number): EyesObject {

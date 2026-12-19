@@ -6,6 +6,7 @@ import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
 import { EmojiPicker, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
+import { openProps } from '../ObjectOpen';
 import {
   caretAtEnd,
   caretAtStart,
@@ -328,6 +329,16 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       case 'inlineSet':
         pickObject('選擇集合查詢或收藏集', (target) => replaceOrInsert(mkBlock('set', '', { targetId: target })));
         break;
+      case 'newCollection':
+      case 'newSet': {
+        const t = space.types.get(`${space.space.id}:type:${item.action === 'newSet' ? 'set' : 'collection'}`);
+        if (!t) return;
+        void createObject(space.space.id, t.id).then((o) => {
+          replaceOrInsert(mkBlock('set', '', { targetId: o.id }));
+          flush();
+        });
+        break;
+      }
       case 'newPage': {
         const pageType = space.types.get(`${space.space.id}:type:page`);
         if (!pageType) return;
@@ -876,7 +887,7 @@ function LinkCard({ targetId }: { targetId?: string }) {
   if (!o) return <div className="link-card missing">已刪除的物件</div>;
   const type = typeOf(o);
   return (
-    <button className={`link-card ${o.isArchived ? 'archived' : ''}`} onClick={() => openObject(o.id)} contentEditable={false}>
+    <button className={`link-card ${o.isArchived ? 'archived' : ''}`} {...openProps(o.id)} contentEditable={false}>
       <ObjIcon obj={o} type={type} size={22} />
       <span className="link-main">
         <span className="link-name">{o.name || '未命名'}</span>
@@ -894,11 +905,43 @@ function InlineSet({ targetId }: { targetId?: string }) {
   if (!o || (layout !== 'set' && layout !== 'collection')) return <LinkCard targetId={targetId} />;
   return (
     <div className="inline-set" contentEditable={false}>
-      <button className="inline-set-title" onClick={() => openObject(o.id)}>
-        <ObjIcon obj={o} type={typeOf(o)} /> {o.name || '未命名'}
-      </button>
+      <div className="inline-set-title">
+        <ObjIcon obj={o} type={typeOf(o)} />
+        <InlineSetName id={o.id} name={o.name} placeholder={typeOf(o)?.layout === 'set' ? '未命名集合查詢' : '未命名收藏集'} />
+        <button className="icon-btn small" aria-label="開啟完整頁面" title="開啟完整頁面" {...openProps(o.id)}>
+          <Icon name="open" size={15} />
+        </button>
+      </div>
       <SetView obj={o} embedded />
     </div>
+  );
+}
+
+/** The inline set's own name, editable in place. */
+function InlineSetName({ id, name, placeholder }: { id: string; name: string; placeholder: string }) {
+  const [v, setV] = useState(name);
+  const editing = useRef(false);
+  useEffect(() => {
+    if (!editing.current) setV(name);
+  }, [name]);
+  const save = () => {
+    editing.current = false;
+    if (v !== name) void updateObject(id, { name: v });
+  };
+  return (
+    <input
+      className="inline-set-name"
+      value={v}
+      placeholder={placeholder}
+      aria-label="內嵌集合名稱"
+      onFocus={() => (editing.current = true)}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur();
+      }}
+    />
   );
 }
 

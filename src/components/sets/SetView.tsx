@@ -18,6 +18,8 @@ import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
 import { Icon, MenuList, ObjIcon, Popover, Tag, coverStyle, usePopover, type IconName } from '../common';
+import { openProps } from '../ObjectOpen';
+import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, ValueEditor, ValueView } from '../RelationValue';
 
 const VIEW_ICON: Record<View['type'], IconName> = { grid: 'grid', list: 'list', gallery: 'gallery', kanban: 'kanban' };
@@ -111,11 +113,9 @@ export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean
               <Icon name={VIEW_ICON[v.type]} size={14} /> {v.name}
             </button>
           ))}
-          {!embedded && (
-            <button className="icon-btn small" aria-label="新增檢視" onClick={addViewPop.open}>
-              <Icon name="plus" size={14} />
-            </button>
-          )}
+          <button className="icon-btn small" aria-label="新增檢視" onClick={addViewPop.open}>
+            <Icon name="plus" size={14} />
+          </button>
         </div>
         <div className="set-actions">
           {!embedded && (
@@ -509,6 +509,7 @@ function RowMenu({ o, container }: { o: EyesObject; container: EyesObject }) {
             onClose={pop.close}
             items={[
               { label: '開啟', icon: 'forward', onClick: () => openObject(o.id) },
+              { label: '在新分頁開啟', icon: 'tabs', onClick: () => openInNewTab(o.id) },
               { label: o.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
               ...(container.items
                 ? [{ label: '從收藏集移除', icon: 'close' as const, onClick: () => void removeFromCollection(container.id, [o.id]) }]
@@ -527,7 +528,7 @@ function NameCell({ o }: { o: EyesObject }) {
   const ctx = useSpace();
   const type = ctx.typeOf(o);
   return (
-    <button className="name-cell" onClick={() => openObject(o.id)}>
+    <button className="name-cell" {...openProps(o.id)}>
       {type?.layout === 'todo' && !o.icon ? (
         <span
           className={`checkbox ${o.relations.done ? 'on' : ''}`}
@@ -640,7 +641,7 @@ function GalleryView({ rows, columns, view }: { rows: EyesObject[]; columns: Rel
           .join(' ')
           .slice(0, 140);
         return (
-          <button key={o.id} className="card" onClick={() => openObject(o.id)}>
+          <button key={o.id} className="card" {...openProps(o.id)}>
             {view.showCover !== false && (
               <div className="card-cover" style={coverStyle(o.cover)}>
                 {!o.cover && <span className="card-cover-text">{preview}</span>}
@@ -709,7 +710,7 @@ function KanbanView({
       {groups.map((g) => (
         <div
           key={g.id}
-          className={`kanban-col ${over === g.id ? 'over' : ''}`}
+          className={`kanban-col ${over === g.id ? 'over' : ''} ${g.id === '' && !g.objects.length ? 'empty-none' : ''}`}
           onDragOver={(e) => {
             e.preventDefault();
             setOver(g.id);
@@ -734,7 +735,7 @@ function KanbanView({
                     setDrag(null);
                     setOver(null);
                   }}
-                  onClick={() => openObject(o.id)}
+                  {...openProps(o.id)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && openObject(o.id)}

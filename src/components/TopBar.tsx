@@ -7,6 +7,7 @@ import { useUI } from '../state/ui';
 import { Icon, ObjIcon, relativeTime } from './common';
 import { ObjectMenuButton } from './ObjectPage';
 import { displayName } from './sets/SetView';
+import { TabsButton } from './TabsPanel';
 
 function useOnline() {
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -64,7 +65,7 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
       <div className="topbar-right">
         <span className={`status-pill ${online ? '' : 'offline'}`} title={online ? '所有資料儲存在本機，不需網路' : '離線中：照常使用，資料存在本機'}>
           <span className="dot" />
-          {online ? '本機儲存' : '離線'}
+          <span className="status-text">{online ? '本機儲存' : '離線'}</span>
         </span>
         {obj && <span className="muted small hide-mobile">已編輯 {relativeTime(obj.updatedAt)}</span>}
         {children}
@@ -85,6 +86,7 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
             <ObjectMenuButton obj={obj} />
           </>
         )}
+        <TabsButton />
       </div>
     </header>
   );

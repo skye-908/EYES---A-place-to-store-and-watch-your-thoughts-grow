@@ -1,6 +1,8 @@
 import { db } from './db';
 import type { Block, EyesObject, ObjectType, Relation, Space, Widget } from './schema';
 import { htmlToText } from '../lib/sanitize';
+import { mergeObject, sameObject } from '../lib/merge';
+import { computeLinks } from '../lib/query';
 
 export const BACKUP_FORMAT = 'eyes-backup';
 export const BACKUP_VERSION = 1;
@@ -92,6 +94,39 @@ export function parseBackup(text: string): Backup {
   return b as Backup;
 }
 
+/** Objects merge per field and per view, so edits from two devices both survive. */
+async function importObjects(incoming: EyesObject[]): Promise<MergeStats> {
+  const stats: MergeStats = { added: 0, updated: 0, skipped: 0 };
+  const local = new Map((await db.objects.toArray()).map((o) => [o.id, o]));
+  const relsBySpace = new Map<string, Map<string, Relation>>();
+  const relsFor = async (spaceId: string) => {
+    if (!relsBySpace.has(spaceId)) {
+      const rels = await db.relations.where('spaceId').equals(spaceId).toArray();
+      relsBySpace.set(spaceId, new Map(rels.filter((r) => !r.deletedAt).map((r) => [r.key, r])));
+    }
+    return relsBySpace.get(spaceId)!;
+  };
+  const put: EyesObject[] = [];
+  for (const rec of incoming) {
+    if (!rec || typeof rec.id !== 'string' || typeof rec.updatedAt !== 'number') {
+      stats.skipped++;
+      continue;
+    }
+    const cur = local.get(rec.id);
+    const merged = cur ? mergeObject(cur, rec) : rec;
+    if (cur && sameObject(cur, merged)) {
+      stats.skipped++;
+      continue;
+    }
+    if (!merged.deletedAt) merged.links = computeLinks(merged, await relsFor(merged.spaceId));
+    put.push(merged);
+    if (cur) stats.updated++;
+    else stats.added++;
+  }
+  if (put.length) await db.objects.bulkPut(put);
+  return stats;
+}
+
 export async function importBackup(backup: Backup): Promise<MergeStats> {
   const total: MergeStats = { added: 0, updated: 0, skipped: 0 };
   const add = (s: MergeStats) => {
@@ -108,6 +143,7 @@ export async function importBackup(backup: Backup): Promise<MergeStats> {
       [db.widgets, backup.widgets],
     ] as const;
     for (const [table, rows] of pairs) {
+      if (table === db.objects) continue; // merged field by field below
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const t = table as any;
       const local = (await t.toArray()) as Versioned[];
@@ -115,6 +151,7 @@ export async function importBackup(backup: Backup): Promise<MergeStats> {
       if (put.length) await t.bulkPut(put);
       add(stats);
     }
+    add(await importObjects(backup.objects));
   });
   return total;
 }

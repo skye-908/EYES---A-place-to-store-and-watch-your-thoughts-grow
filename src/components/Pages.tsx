@@ -8,6 +8,7 @@ import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI, type Theme } from '../state/ui';
 import { EmojiPicker, Icon, ObjIcon, Popover, coverStyle, formatDate, relativeTime, usePopover } from './common';
+import { openProps } from './ObjectOpen';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 
@@ -26,7 +27,7 @@ export function Home() {
   const card = (o: EyesObject) => {
     const type = space.typeOf(o);
     return (
-      <button key={o.id} className="home-card" onClick={() => openObject(o.id)}>
+      <button key={o.id} className="home-card" {...openProps(o.id)}>
         <div className="home-card-cover" style={coverStyle(o.cover)} />
         <div className="home-card-body">
           <ObjIcon obj={o} type={type} size={22} />
@@ -76,7 +77,7 @@ export function Home() {
             {recent.map((o) => {
               const type = space.typeOf(o);
               return (
-                <button key={o.id} className="home-row" onClick={() => openObject(o.id)}>
+                <button key={o.id} className="home-row" {...openProps(o.id)}>
                   <ObjIcon obj={o} type={type} />
                   <span className="ellipsis grow">{displayName(o, type?.layout)}</span>
                   <span className="muted small">{type?.name}</span>

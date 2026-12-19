@@ -188,6 +188,8 @@ export interface EyesObject {
   deletedAt?: number;
   /** Device id that last wrote this record (for merge diagnostics). */
   device?: string;
+  /** Per-field change times, for merging edits made on several devices (see lib/merge.ts). */
+  clock?: Record<string, number>;
 }
 
 /** Sidebar widget configuration (per space). */

@@ -5,6 +5,7 @@ import { useSpace } from '../state/space';
 import { navigate, openObject, useRoute } from '../state/router';
 import { isMobile, useUI } from '../state/ui';
 import { Icon, MenuList, ObjIcon, Popover, usePopover, type MenuItem } from './common';
+import { openProps } from './ObjectOpen';
 import { displayName } from './sets/SetView';
 import { sourceObjects, applyView } from '../lib/query';
 
@@ -238,7 +239,7 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
               <Icon name="chevron" size={12} />
             </button>
           )}
-          <button className="widget-link" onClick={() => onNavigate(() => openObject(o.id))}>
+          <button className="widget-link" {...openProps(o.id, () => isMobile() && useUI.getState().setSidebar(false))}>
             <ObjIcon obj={o} type={type} size={16} />
             <span className="ellipsis">{displayName(o, type?.layout)}</span>
           </button>

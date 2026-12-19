@@ -1,0 +1,99 @@
+// Opening objects from links, cards and lists.
+//  click                      open here
+//  Ctrl/⌘-click, middle-click open in a new tab
+//  right-click, long-press    menu: open, open in a new tab, favourite
+
+import type { MouseEvent, TouchEvent } from 'react';
+import { create } from 'zustand';
+import { updateObject } from '../db/repo';
+import { openObject } from '../state/router';
+import { useSpace } from '../state/space';
+import { openInNewTab } from '../state/tabs';
+import { MenuList, Popover } from './common';
+
+const useObjMenu = create<{ at: { id: string; x: number; y: number } | null; show: (id: string, x: number, y: number) => void; hide: () => void }>((set) => ({
+  at: null,
+  show: (id, x, y) => set({ at: { id, x, y } }),
+  hide: () => set({ at: null }),
+}));
+
+const LONG_PRESS_MS = 480;
+let press: { timer: number; x: number; y: number; fired: boolean } | null = null;
+let suppressClickUntil = 0;
+
+/** Props for anything that opens an object. `before` runs first (e.g. closing a drawer). */
+export function openProps(id: string, before?: () => void) {
+  return {
+    onClick: (e: MouseEvent) => {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      e.stopPropagation();
+      before?.();
+      if (e.ctrlKey || e.metaKey) openInNewTab(id);
+      else openObject(id);
+    },
+    onAuxClick: (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      before?.();
+      openInNewTab(id);
+    },
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (press?.fired) return; // the long-press already opened it
+      useObjMenu.getState().show(id, e.clientX, e.clientY);
+    },
+    onTouchStart: (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t || e.touches.length > 1) return;
+      if (press) clearTimeout(press.timer);
+      const p = { x: t.clientX, y: t.clientY, fired: false, timer: 0 };
+      p.timer = window.setTimeout(() => {
+        p.fired = true;
+        suppressClickUntil = Date.now() + 700;
+        navigator.vibrate?.(12);
+        useObjMenu.getState().show(id, p.x, p.y);
+      }, LONG_PRESS_MS);
+      press = p;
+    },
+    onTouchMove: (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (press && t && Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) {
+        clearTimeout(press.timer);
+        press = null;
+      }
+    },
+    onTouchEnd: (e: TouchEvent) => {
+      if (!press) return;
+      clearTimeout(press.timer);
+      if (press.fired) e.preventDefault(); // no click after a long-press
+      const p = press;
+      setTimeout(() => press === p && (press = null), 50);
+    },
+  };
+}
+
+/** The menu shown by right-click or long-press; rendered once by the app shell. */
+export function ObjectContextMenu() {
+  const { at, hide } = useObjMenu();
+  const { objects } = useSpace();
+  const o = at ? objects.get(at.id) : undefined;
+  if (!at || !o) return null;
+  return (
+    <Popover anchor={{ x: at.x, y: at.y }} onClose={hide} width={220} className="obj-menu">
+      <MenuList
+        onClose={hide}
+        items={[
+          { label: '開啟', icon: 'forward', onClick: () => openObject(o.id) },
+          { label: '在新分頁開啟', icon: 'tabs', onClick: () => openInNewTab(o.id) },
+          'sep',
+          { label: o.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
+        ]}
+      />
+    </Popover>
+  );
+}

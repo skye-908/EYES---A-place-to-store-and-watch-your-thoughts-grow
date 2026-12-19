@@ -9,7 +9,7 @@ export interface SlashItem {
   keywords: string;
   /** Block type to turn into; or an action. */
   type?: BlockType;
-  action?: 'link' | 'newPage' | 'inlineSet' | 'mention';
+  action?: 'link' | 'newPage' | 'inlineSet' | 'newCollection' | 'newSet' | 'mention';
   group: string;
 }
 
@@ -29,7 +29,9 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'link', action: 'link', label: '連結到物件', hint: '物件卡片', icon: '↗', keywords: 'link object page lianjie', group: '物件' },
   { id: 'newPage', action: 'newPage', label: '新頁面', hint: '建立並連結', icon: '📄', keywords: 'page new ye', group: '物件' },
   { id: 'mention', action: 'mention', label: '提及', hint: '@', icon: '@', keywords: 'mention tiji', group: '物件' },
-  { id: 'inlineSet', action: 'inlineSet', label: '內嵌集合', hint: '顯示集合查詢', icon: '▦', keywords: 'set inline database view', group: '物件' },
+  { id: 'inlineSet', action: 'inlineSet', label: '內嵌集合', hint: '顯示集合查詢', icon: '▦', keywords: 'set inline database view collection neiqian', group: '物件' },
+  { id: 'newCollection', action: 'newCollection', label: '新內嵌收藏集', hint: '在頁面內建立', icon: '▤', keywords: 'collection inline database new neiqian shoucang', group: '物件' },
+  { id: 'newSet', action: 'newSet', label: '新內嵌集合查詢', hint: '在頁面內建立', icon: '🔎', keywords: 'set query inline database new neiqian jihe', group: '物件' },
 ];
 
 export function filterSlash(q: string): SlashItem[] {

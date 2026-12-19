@@ -13,14 +13,15 @@ requirement. Backups can be exported and **merged** between devices.
 | Area | What you get |
 | --- | --- |
 | **Objects** | Pages, notes (no title), tasks (checkbox title), people (round avatar), bookmarks; emoji icons, gradient / image covers, descriptions, favourites, duplicate, trash & restore, permanent delete |
-| **Block editor** | Text, H1–H3, bullet / numbered / to-do lists, toggles (nested by indent), quotes, callouts, code, dividers, object link cards, inline sets. `/` menu, `@` mentions, Markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, ```` ``` ````, `---`), drag-to-reorder, Tab indent, inline bold / italic / underline / strike / code / links, multi-line paste |
+| **Block editor** | Text, H1–H3, bullet / numbered / to-do lists, toggles (nested by indent), quotes, callouts, code, dividers, object link cards, inline sets and collections (full views, filters and sorts inside the page, on phones too; `/新內嵌收藏集` creates one in place). `/` menu, `@` mentions, Markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, ```` ``` ````, `---`), drag-to-reorder, Tab indent, inline bold / italic / underline / strike / code / links, multi-line paste |
 | **Types & relations** | Built-in and custom types with layouts and recommended relations; 10 relation formats (text, number, date, checkbox, select, tag, URL, email, phone, object); coloured options; per-object extra relations; featured relations under the title |
 | **Sets & collections** | Sets query objects by type; collections hold a hand-picked ordered list. Views: **table, list, gallery, kanban** with filters, sorts, visible fields, kanban grouping and drag between columns |
 | **Templates** | Save any object as a template; a type's default template fills new objects |
 | **Navigation** | Sidebar with configurable widgets (favourites, recent, sets, collections, a type, an object tree), search palette (`Ctrl K`) that also creates objects, backlinks, breadcrumbs, back / forward |
+| **Tabs** | Open pages in tabs: Ctrl/⌘-click or middle-click on desktop, long-press → 在新分頁開啟 on phones. The tab button in the top bar opens a right-hand drawer to switch instantly; each tab keeps its scroll position, and tabs are restored on restart |
 | **Graph** | Force-directed graph of all links: pan, zoom, pinch, drag, focus neighbours |
 | **Spaces** | Several independent spaces, each with its own types, relations and widgets |
-| **Offline & data** | Local IndexedDB storage, persistent-storage request, JSON backup export / import with last-writer-wins merge and deletion tombstones, Markdown export |
+| **Offline & data** | Local IndexedDB storage, persistent-storage request, JSON backup export / import with field- and view-level merge and deletion tombstones, Markdown export |
 | **Platforms** | Windows (MSI / NSIS installer) and Android (APK) via Tauri 2; also runs as an installable offline web app |
 | **UI** | Traditional Chinese interface, light / dark / system theme, responsive layout with a phone bottom bar, drawer sidebar, bottom-sheet relations panel and keyboard toolbar |
 
@@ -42,6 +43,9 @@ e2e/           end-to-end tests on a desktop and an Android-sized viewport (Play
 * **Merge-friendly records:** each record carries `updatedAt`, and deletes leave a
   content-free tombstone. Importing a backup keeps the newer copy of every record,
   so importing the same file twice, or an older file, never loses newer edits.
+  Objects merge field by field: each object keeps a clock per field, per relation
+  value and per set view (filters, sorts, columns, grouping), so a filter changed on
+  the computer and a title changed on the phone both survive (`src/lib/merge.ts`).
 * **Safe rich text:** inline formatting is stored as a small allow-listed HTML subset
   and sanitised on every save.
 

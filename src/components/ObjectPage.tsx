@@ -18,6 +18,7 @@ import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI } from '../state/ui';
 import { COVERS, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
+import { openProps } from './ObjectOpen';
 import { BlockEditor } from './editor/BlockEditor';
 import { SetView, displayName } from './sets/SetView';
 import { RelationsPanel } from './RelationsPanel';
@@ -180,7 +181,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
           <div className="backlinks">
             <div className="side-section-label">反向連結 · {backlinks.length}</div>
             {backlinks.map((b) => (
-              <button key={b.id} className="backlink" onClick={() => openObject(b.id)}>
+              <button key={b.id} className="backlink" {...openProps(b.id)}>
                 <ObjIcon obj={b} type={space.typeOf(b)} /> {displayName(b, space.typeOf(b)?.layout)}
                 <span className="muted small">{relativeTime(b.updatedAt)}</span>
               </button>

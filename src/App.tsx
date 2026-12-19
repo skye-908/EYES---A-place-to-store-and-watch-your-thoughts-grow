@@ -11,6 +11,9 @@ import { Home, Bin, Settings } from './components/Pages';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
 import { Icon } from './components/common';
+import { TabsPanel } from './components/TabsPanel';
+import { ObjectContextMenu } from './components/ObjectOpen';
+import { useTabs } from './state/tabs';
 
 function useTheme() {
   const theme = useUI((s) => s.theme);
@@ -76,6 +79,18 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [space.space.id, openSearch, setSidebar]);
 
+  // The active tab follows every navigation (links, back button, search…).
+  useEffect(() => {
+    const follow = () => useTabs.getState().follow(location.hash);
+    follow();
+    window.addEventListener('hashchange', follow);
+    window.addEventListener('popstate', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+      window.removeEventListener('popstate', follow);
+    };
+  }, []);
+
   // Collapse the sidebar when the window becomes narrow.
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 900px)');
@@ -114,6 +129,8 @@ function Shell() {
       {sidebarOpen && <Sidebar />}
       {page}
       <MobileNav />
+      <TabsPanel />
+      <ObjectContextMenu />
       {searchOpen && <SearchPalette />}
       {toast && (
         <div className="toast" role="status" key={toast.id}>
