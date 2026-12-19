@@ -58,9 +58,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - name: Install NDK
-        run: sdkmanager --install "ndk;27.0.12077973"
+      # The ubuntu runner ships the Android SDK and NDK preinstalled.
+      - name: Use the preinstalled Android NDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "Using NDK at $ANDROID_NDK_LATEST_HOME"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
@@ -70,14 +73,10 @@ jobs:
       - run: npm ci
       - name: Generate the Android project
         run: npx tauri android init --ci
-        env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
       # A debug-signed APK installs directly on a phone. For a Play Store /
       # release build, configure signing and drop --debug (see README).
       - name: Build APK
         run: npx tauri android build --apk --debug --ci
-        env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
       - uses: actions/upload-artifact@v4
         with:
           name: eyes-android
