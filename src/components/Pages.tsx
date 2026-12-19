@@ -177,8 +177,12 @@ export function Settings() {
   const doExport = async (all: boolean) => {
     const data = await exportBackup(all ? undefined : space.space.id);
     const stamp = formatDate(Date.now()).replace(/\//g, '-');
-    const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}-${stamp}.json`, JSON.stringify(data), 'json');
-    if (ok) showToast('備份已匯出');
+    try {
+      const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}-${stamp}.json`, JSON.stringify(data), 'json');
+      if (ok) showToast('備份已匯出');
+    } catch (e) {
+      alert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
+    }
   };
 
   const doImport = async () => {
@@ -189,7 +193,7 @@ export function Settings() {
       const stats = await importBackup(parseBackup(text));
       showToast(`合併完成：新增 ${stats.added}、更新 ${stats.updated}、略過 ${stats.skipped}`);
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e));
+      alert(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -310,7 +314,7 @@ export function Settings() {
             </table>
           </section>
 
-          <p className="muted small center">EYES 0.1.0 · A place to store and watch your thoughts grow.</p>
+          <p className="muted small center">EYES {__APP_VERSION__} · A place to store and watch your thoughts grow.</p>
         </div>
       </div>
       {iconPop.anchor && (

@@ -157,6 +157,13 @@ To sign locally instead of in CI, set the same three variables in your shell and
 Android APK (signed release when the signing secrets are set, otherwise debug), and
 uploads them as workflow artifacts.
 
+To publish a downloadable release, push a `v*` tag (for example `v0.2.0`) or run the
+workflow with **publish** checked. The signed APK and the Windows installers are then
+attached to a GitHub release, so they can be downloaded from the Releases page, on the
+phone too. Without the signing secrets, the APK is signed with a temporary preview key
+(file name ending in `-preview.apk`, release marked as pre-release): a later APK signed
+with your own key cannot update it, so export a backup, uninstall, install, and import.
+
 ## Moving data between devices
 
 Settings → **匯出全部** (export everything) writes a JSON backup. On the other device,

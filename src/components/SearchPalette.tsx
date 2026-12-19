@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackClose } from '../state/backClose';
 import { createPortal } from 'react-dom';
 import { createObject } from '../db/repo';
 import { searchObjects } from '../lib/query';
@@ -11,6 +12,7 @@ import { displayName } from './sets/SetView';
 export function SearchPalette() {
   const space = useSpace();
   const { closeSearch, pickHandler, pickTitle } = useUI();
+  useBackClose(true, closeSearch);
   const [q, setQ] = useState('');
   const [index, setIndex] = useState(0);
   const [typeFilter, setTypeFilter] = useState<string | null>(null);

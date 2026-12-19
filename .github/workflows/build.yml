@@ -11,6 +11,10 @@ on:
         description: 'Check the release pipeline with a throwaway key (APK is NOT for real use)'
         type: boolean
         default: false
+      publish:
+        description: 'Publish the APK and the Windows installer as a GitHub release'
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -56,7 +60,9 @@ jobs:
     env:
       # Set the three ANDROID_KEY_* repository secrets to get a signed release APK
       # (see README → "Android release signing"); without them a debug APK is built.
-      HAS_KEY: ${{ secrets.ANDROID_KEY_BASE64 != '' || inputs.test_signing == true }}
+      # Publishing (a v* tag or the publish input) always builds a signed release APK:
+      # with the secrets if they are set, otherwise with a throwaway "preview" key.
+      HAS_KEY: ${{ secrets.ANDROID_KEY_BASE64 != '' || inputs.test_signing == true || inputs.publish == true || startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,7 +94,8 @@ jobs:
         if: env.HAS_KEY == 'true'
         run: |
           if [ -z "$ANDROID_KEY_BASE64" ]; then
-            echo "::warning::test_signing: signing with a throwaway key. Do not distribute this APK."
+            echo "::warning::No ANDROID_KEY_* secrets: signing with a throwaway preview key. A later build signed with your own key needs an uninstall first."
+            echo "PREVIEW_KEY=1" >> "$GITHUB_ENV"
             keytool -genkeypair -keystore /tmp/test.jks -keyalg RSA -keysize 2048 -validity 1 \
               -alias test -storepass testpass -keypass testpass -dname "CN=EYES pipeline test"
             export ANDROID_KEY_BASE64=$(base64 -w0 /tmp/test.jks) ANDROID_KEY_ALIAS=test ANDROID_KEY_PASSWORD=testpass
@@ -107,7 +114,7 @@ jobs:
           mkdir -p out
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -n 1)
           test -n "$apk" || { echo "::error::No release APK was produced"; exit 1; }
-          cp "$apk" "out/EYES-$(node -p "require('./package.json').version")-arm64.apk"
+          cp "$apk" "out/EYES-$(node -p "require('./package.json').version")-arm64${PREVIEW_KEY:+-preview}.apk"
           ls -lh out
           # Fail loudly if the APK is not properly signed.
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner" verify --print-certs out/*.apk
@@ -128,3 +135,43 @@ jobs:
         with:
           name: eyes-android-debug
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
+  # Attach the signed APK and the Windows installers to a GitHub release, so they
+  # can be downloaded straight from the Releases page (also on the phone).
+  release:
+    needs: [windows, android]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: eyes-android-release
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: eyes-windows
+          path: release
+      - name: Name the release
+        id: meta
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="v$version-build.$GITHUB_RUN_NUMBER"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          find release -type f -exec ls -lh {} \;
+          if ls release/*-preview.apk >/dev/null 2>&1; then echo "preview=true" >> "$GITHUB_OUTPUT"; else echo "preview=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: EYES ${{ steps.meta.outputs.version }} (build ${{ github.run_number }})
+          prerelease: ${{ steps.meta.outputs.preview == 'true' }}
+          files: release/**/*
+          body: |
+            * **Android**: `EYES-*-arm64*.apk`. Open it on the phone to install (allow installs from this source when asked).
+            * **Windows**: the `.msi` or the `-setup.exe` installer.
+
+            ${{ steps.meta.outputs.preview == 'true' && 'This APK is signed with a temporary preview key. A later APK signed with a different key cannot update it: export a backup (設定 → 匯出備份), uninstall, install the new APK, then import the backup.' || '' }}

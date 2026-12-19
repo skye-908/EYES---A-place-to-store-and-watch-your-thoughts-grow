@@ -14,6 +14,7 @@ import { Icon } from './components/common';
 import { TabsPanel } from './components/TabsPanel';
 import { ObjectContextMenu } from './components/ObjectOpen';
 import { useTabs } from './state/tabs';
+import { useBackClose } from './state/backClose';
 
 function useTheme() {
   const theme = useUI((s) => s.theme);
@@ -59,7 +60,11 @@ export default function App() {
 function Shell() {
   const route = useRoute();
   const space = useSpace();
-  const { sidebarOpen, setSidebar, searchOpen, openSearch, toast } = useUI();
+  const { sidebarOpen, setSidebar, searchOpen, openSearch, toast, relationsPanel, toggleRelations } = useUI();
+  // On narrow screens the sidebar and the relations panel cover the page: back closes them.
+  const narrow = (px: number) => window.matchMedia(`(max-width: ${px}px)`).matches;
+  useBackClose(sidebarOpen && narrow(900), () => setSidebar(false));
+  useBackClose(relationsPanel && route.name === 'object' && narrow(1100), () => useUI.getState().relationsPanel && toggleRelations());
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

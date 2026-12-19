@@ -276,3 +276,33 @@ test('open pages in tabs and switch between them from the right-hand panel', asy
   await expect(panel.locator('.tab-row')).toHaveCount(1);
   await expect(page.locator('.home')).toBeVisible();
 });
+
+test('the back button closes open panels and menus before leaving the page', async ({ page }) => {
+  await boot(page);
+  await page.locator('.home-card, .home-row').filter({ hasText: '我的任務' }).first().click();
+  await expect(page.locator('.title-input')).toHaveText('我的任務');
+
+  // Tabs drawer.
+  await page.getByRole('button', { name: /^分頁（\d+）$/ }).click();
+  const panel = page.getByRole('complementary', { name: '分頁' });
+  await expect(panel).toBeVisible();
+  await page.goBack();
+  await expect(panel).toBeHidden();
+  await expect(page.locator('.title-input')).toHaveText('我的任務');
+
+  // A menu.
+  await page.locator('.set').getByRole('button', { name: '篩選' }).click();
+  await expect(page.locator('.popover')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.popover')).toHaveCount(0);
+  await expect(page.locator('.title-input')).toHaveText('我的任務');
+
+  // Search, closed with Escape instead: back then really goes back.
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('.palette')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.palette')).toHaveCount(0);
+  await page.waitForTimeout(100);
+  await page.goBack();
+  await expect(page.locator('.home')).toBeVisible();
+});

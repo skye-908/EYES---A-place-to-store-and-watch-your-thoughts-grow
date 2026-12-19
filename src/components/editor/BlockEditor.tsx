@@ -968,7 +968,7 @@ function SlashMenu({
   }, [index]);
   let lastGroup = '';
   return (
-    <Popover anchor={anchor} onClose={onClose} width={280} className="slash">
+    <Popover anchor={anchor} onClose={onClose} width={280} className="slash" backClose={false}>
       <div className="menu" ref={listRef} onMouseDown={(e) => e.preventDefault()}>
         {items.map((it, i) => {
           const header = it.group !== lastGroup ? it.group : null;

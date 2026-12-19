@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { useBackClose } from '../state/backClose';
 import { parseHash } from '../state/router';
 import { useSpace } from '../state/space';
 import { useTabs, type Tab } from '../state/tabs';
@@ -69,6 +70,7 @@ function TabRow({ tab, active }: { tab: Tab; active: boolean }) {
 /** Right-hand drawer listing the open tabs. */
 export function TabsPanel() {
   const { tabs, activeId, panelOpen, setPanel, openInNewTab, closeOthers } = useTabs();
+  useBackClose(panelOpen, () => setPanel(false));
 
   useEffect(() => {
     if (!panelOpen) return;

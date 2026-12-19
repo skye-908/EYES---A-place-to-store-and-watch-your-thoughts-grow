@@ -423,7 +423,11 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
       onClick: async () => {
         const title = displayName(obj, type?.layout);
         const md = `# ${title}\n\n${blocksToMarkdown(obj.blocks, (id) => ctx.objects.get(id)?.name || '未命名')}\n`;
-        if (await saveTextFile(`${safeFileName(title)}.md`, md, 'md')) ui.showToast('已匯出');
+        try {
+          if (await saveTextFile(`${safeFileName(title)}.md`, md, 'md')) ui.showToast('已匯出');
+        } catch (e) {
+          alert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
+        }
       },
     },
   ];

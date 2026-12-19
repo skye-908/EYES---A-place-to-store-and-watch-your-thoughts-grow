@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useBackClose } from '../state/backClose';
 import { createPortal } from 'react-dom';
 import type { EyesObject, ObjectType, OptionColor } from '../db/schema';
 
@@ -181,6 +182,7 @@ export function Popover({
   width = 260,
   className = '',
   placement = 'below',
+  backClose = true,
 }: {
   anchor: Anchor;
   onClose: () => void;
@@ -188,8 +190,11 @@ export function Popover({
   width?: number;
   className?: string;
   placement?: 'below' | 'right';
+  /** Close on the back button (off for menus that follow typing). */
+  backClose?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  useBackClose(backClose, onClose);
   const [pos, setPos] = useState<{ left: number; top: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
 
   useLayoutEffect(() => {
@@ -336,6 +341,7 @@ export function Tag({ label, color }: { label: string; color: OptionColor | stri
 }
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  useBackClose(true, onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
