@@ -2,6 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { isTauri } from './lib/platform';
+// LXGW WenKai Mono TC, bundled so it works offline (only the weights the app uses).
+import '@fontsource/lxgw-wenkai-mono-tc/400.css';
+import '@fontsource/lxgw-wenkai-mono-tc/700.css';
 import './styles/app.css';
 
 createRoot(document.getElementById('root')!).render(

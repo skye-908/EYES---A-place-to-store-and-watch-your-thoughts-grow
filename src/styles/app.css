@@ -1,57 +1,111 @@
-/* EYES — calm, paper-like surfaces; one accent; content first. */
+/* EYES — calm surfaces; one accent; content first. */
 
+/* Palette: the --color-* values are the theme; the short names below are what the
+   app's rules use. */
 :root {
-  --font: 'Inter', 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, -apple-system, Roboto, sans-serif;
+  --color-text-primary: #002b36;
+  --color-text-secondary: #586e75;
+  --color-text-tertiary: #839496;
+  --color-shape-secondary: #eee8d5;
+  --color-shape-tertiary: #eee8d5;
+  --color-shape-highlight-medium: rgba(79, 79, 79, 0.08);
+  --color-control-accent: #252525;
+  --color-control-inactive: #dcdcdc;
+  --color-control-bg: #fff;
+  --color-bg-primary: #f0ffd9;
+  --color-system-accent-25: #ffee94;
+  --color-system-selection: rgba(24, 163, 241, 0.15);
+  --color-system-drop-zone: rgba(255, 187, 44, 0.25);
+  --color-yellow: #ecd91b;
+  --color-orange: #ffb522;
+  --color-red: #f55522;
+  --color-pink: #e51ca0;
+  --color-purple: #ab50cc;
+  --color-blue: #3e58eb;
+  --color-ice: #2aa7ee;
+  --color-teal: #0fc8ba;
+  --color-lime: #5dd400;
+
+  --font: 'LXGW WenKai Mono TC', monospace;
   --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Noto Sans Mono', monospace;
-  --bg: #fbfaf7;
-  --side: #f3f1ec;
-  --panel: #ffffff;
-  --hover: rgba(40, 35, 25, 0.06);
+  --bg: var(--color-bg-primary);
+  --side: var(--color-shape-tertiary);
+  --panel: var(--color-control-bg);
+  --hover: var(--color-shape-highlight-medium);
   --active: rgba(40, 35, 25, 0.1);
-  --line: #e6e2d9;
-  --line-strong: #d4cfc4;
-  --text: #24221e;
-  --text-2: #6d685e;
-  --text-3: #a29d92;
-  --accent: #4f6cf0;
-  --accent-soft: rgba(79, 108, 240, 0.12);
-  --danger: #d6453d;
-  --warn-bg: #fff4dc;
+  --line: var(--color-shape-secondary);
+  --line-strong: var(--color-control-inactive);
+  --text: var(--color-text-primary);
+  --text-2: var(--color-text-secondary);
+  --text-3: var(--color-text-tertiary);
+  --accent: var(--color-control-accent);
+  --accent-soft: var(--color-system-selection);
+  --drop: var(--color-system-drop-zone);
+  --danger: var(--color-red);
+  --warn-bg: var(--color-system-accent-25);
   --shadow: 0 10px 30px rgba(30, 25, 15, 0.12), 0 2px 6px rgba(30, 25, 15, 0.06);
   --radius: 10px;
+  --callout-radius: 10px;
   --side-w: 272px;
   --nav-h: 0px;
   color-scheme: light;
 
-  --c-grey: #8a8680;
-  --c-yellow: #c99a06;
-  --c-orange: #e07a2f;
-  --c-red: #d6453d;
-  --c-pink: #d35aa0;
-  --c-purple: #8a5ad6;
-  --c-blue: #4f6cf0;
-  --c-ice: #2f9cc9;
-  --c-teal: #22a07a;
-  --c-lime: #6aa52a;
+  --c-grey: var(--color-text-secondary);
+  --c-yellow: var(--color-yellow);
+  --c-orange: var(--color-orange);
+  --c-red: var(--color-red);
+  --c-pink: var(--color-pink);
+  --c-purple: var(--color-purple);
+  --c-blue: var(--color-blue);
+  --c-ice: var(--color-ice);
+  --c-teal: var(--color-teal);
+  --c-lime: var(--color-lime);
 }
 
 [data-theme='dark'] {
-  --bg: #15151a;
-  --side: #1b1b21;
-  --panel: #212128;
-  --hover: rgba(255, 255, 255, 0.06);
-  --active: rgba(255, 255, 255, 0.1);
-  --line: #2c2c34;
-  --line-strong: #3a3a44;
-  --text: #ecebe6;
-  --text-2: #a9a7a0;
-  --text-3: #6f6d68;
-  --accent: #7d93ff;
-  --accent-soft: rgba(125, 147, 255, 0.16);
-  --danger: #ff6b62;
-  --warn-bg: #3a3020;
+  --color-text-primary: #68b327;
+  --color-text-secondary: #575757;
+  --color-text-tertiary: #7e9382;
+  --color-shape-secondary: #204528;
+  --color-shape-highlight-dark: #1d571969;
+  --color-shape-highlight-medium: #39551669;
+  --color-control-accent: #54a724;
+  --color-control-inactive: #5a5a5a;
+  --color-control-bg: #374914;
+  --color-bg-primary: #1c2f15;
+  --color-bg-secondary: #183b20;
+  --color-system-accent-25: #694500;
+  --color-system-selection: rgb(42 241 24 / 30%);
+
+  --bg: var(--color-bg-primary);
+  --side: var(--color-bg-secondary);
+  --panel: var(--color-control-bg);
+  --hover: var(--color-shape-highlight-medium);
+  --active: var(--color-shape-highlight-dark);
+  --line: var(--color-shape-secondary);
+  --line-strong: var(--color-control-inactive);
+  --text: var(--color-text-primary);
+  --text-2: var(--color-text-secondary);
+  --text-3: var(--color-text-tertiary);
+  --accent: var(--color-control-accent);
+  --accent-soft: var(--color-system-selection);
+  --drop: var(--accent-soft);
+  --warn-bg: var(--color-system-accent-25);
   --shadow: 0 12px 36px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --callout-radius: 2px;
   color-scheme: dark;
+
+  /* Tag backgrounds have their own dark colors. */
+  --c-grey-bg: #3c3c3c;
+  --c-yellow-bg: #55500d;
+  --c-orange-bg: #5f430a;
+  --c-red-bg: #74321e;
+  --c-pink-bg: #712055;
+  --c-purple-bg: #542663;
+  --c-blue-bg: #20295c;
+  --c-ice-bg: #19465f;
+  --c-teal-bg: #16534e;
+  --c-lime-bg: #36551d;
 }
 
 * {
@@ -357,18 +411,18 @@ select.input {
   line-height: 21px;
   white-space: nowrap;
   color: var(--tc);
-  background: color-mix(in srgb, var(--tc) 14%, transparent);
+  background: var(--tbg, color-mix(in srgb, var(--tc) 14%, transparent));
 }
-.c-grey { --tc: var(--c-grey); }
-.c-yellow { --tc: var(--c-yellow); }
-.c-orange { --tc: var(--c-orange); }
-.c-red { --tc: var(--c-red); }
-.c-pink { --tc: var(--c-pink); }
-.c-purple { --tc: var(--c-purple); }
-.c-blue { --tc: var(--c-blue); }
-.c-ice { --tc: var(--c-ice); }
-.c-teal { --tc: var(--c-teal); }
-.c-lime { --tc: var(--c-lime); }
+.c-grey { --tc: var(--c-grey); --tbg: var(--c-grey-bg, color-mix(in srgb, var(--c-grey) 14%, transparent)); }
+.c-yellow { --tc: var(--c-yellow); --tbg: var(--c-yellow-bg, color-mix(in srgb, var(--c-yellow) 14%, transparent)); }
+.c-orange { --tc: var(--c-orange); --tbg: var(--c-orange-bg, color-mix(in srgb, var(--c-orange) 14%, transparent)); }
+.c-red { --tc: var(--c-red); --tbg: var(--c-red-bg, color-mix(in srgb, var(--c-red) 14%, transparent)); }
+.c-pink { --tc: var(--c-pink); --tbg: var(--c-pink-bg, color-mix(in srgb, var(--c-pink) 14%, transparent)); }
+.c-purple { --tc: var(--c-purple); --tbg: var(--c-purple-bg, color-mix(in srgb, var(--c-purple) 14%, transparent)); }
+.c-blue { --tc: var(--c-blue); --tbg: var(--c-blue-bg, color-mix(in srgb, var(--c-blue) 14%, transparent)); }
+.c-ice { --tc: var(--c-ice); --tbg: var(--c-ice-bg, color-mix(in srgb, var(--c-ice) 14%, transparent)); }
+.c-teal { --tc: var(--c-teal); --tbg: var(--c-teal-bg, color-mix(in srgb, var(--c-teal) 14%, transparent)); }
+.c-lime { --tc: var(--c-lime); --tbg: var(--c-lime-bg, color-mix(in srgb, var(--c-lime) 14%, transparent)); }
 
 .checkbox {
   display: inline-grid;
@@ -1555,7 +1609,7 @@ button.crumb:hover {
   display: flex;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--callout-radius);
   background: var(--hover);
   margin: 6px 0;
 }
@@ -1959,7 +2013,7 @@ tr:hover .row-menu,
 }
 .kanban-col.over {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--drop);
 }
 .kanban-head {
   display: flex;
