@@ -92,14 +92,66 @@ npx tauri android dev                  # run on a connected phone or emulator
 npx tauri android build --apk --debug  # installable debug APK
 ```
 
-For a release APK / AAB, set up signing as described in the
-[Tauri Android signing guide](https://v2.tauri.app/distribute/sign/android/) and build
-without `--debug`.
+For a signed release APK, see **Android release signing** below.
+
+### Android release signing
+
+A release APK must be signed with your own key. Every future update must be signed
+with the **same** key, so create it once and keep a backup (if it is lost, phones
+cannot update the app; they would have to uninstall it, which deletes its data unless
+you exported a backup first).
+
+1. Create the key. `keytool` comes with any Java JDK and with Android Studio
+   (Windows: `C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe`).
+   Choose a strong password; use the same one when asked twice.
+
+   ```bash
+   keytool -genkeypair -v -keystore eyes-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias eyes
+   ```
+
+2. Turn the file into text for GitHub.
+
+   Windows (PowerShell):
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("eyes-release.jks")) | Set-Clipboard
+   ```
+
+   macOS / Linux:
+
+   ```bash
+   base64 -w0 eyes-release.jks
+   ```
+
+3. In the GitHub repository: **Settings → Secrets and variables → Actions → New
+   repository secret**, add:
+
+   | Name | Value |
+   | --- | --- |
+   | `ANDROID_KEY_BASE64` | the text from step 2 |
+   | `ANDROID_KEY_ALIAS` | `eyes` (the `-alias` from step 1) |
+   | `ANDROID_KEY_PASSWORD` | the password from step 1 |
+
+4. Run the **Build** workflow (Actions → Build → Run workflow, or push to `main`).
+   The `eyes-android-release` artifact contains `EYES-<version>-arm64.apk`: signed,
+   optimised, and for 64-bit ARM phones (practically every Android phone from 2017
+   on). Without the secrets, CI builds a debug APK instead and says so in a notice.
+
+To publish an update, raise `version` in both `package.json` and
+`src-tauri/tauri.conf.json` (for example `0.1.0` → `0.2.0`); Android only installs
+an update whose version is higher. Installing a release APK over the earlier
+**debug** build is not possible (different key): uninstall the debug app first,
+after exporting a backup from Settings.
+
+To sign locally instead of in CI, set the same three variables in your shell and run
+`npx tauri android init`, `node scripts/android-signing.mjs`, then
+`npx tauri android build --apk --target aarch64`.
 
 ### CI
 
 `.github/workflows/build.yml` runs the tests, then builds the Windows installers and an
-Android debug APK, and uploads them as workflow artifacts.
+Android APK (signed release when the signing secrets are set, otherwise debug), and
+uploads them as workflow artifacts.
 
 ## Moving data between devices
 

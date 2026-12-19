@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      test_signing:
+        description: 'Check the release pipeline with a throwaway key (APK is NOT for real use)'
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -48,6 +53,10 @@ jobs:
   android:
     needs: test
     runs-on: ubuntu-latest
+    env:
+      # Set the three ANDROID_KEY_* repository secrets to get a signed release APK
+      # (see README → "Android release signing"); without them a debug APK is built.
+      HAS_KEY: ${{ secrets.ANDROID_KEY_BASE64 != '' || inputs.test_signing == true }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,11 +82,49 @@ jobs:
       - run: npm ci
       - name: Generate the Android project
         run: npx tauri android init --ci
-      # A debug-signed APK installs directly on a phone. For a Play Store /
-      # release build, configure signing and drop --debug (see README).
-      - name: Build APK
-        run: npx tauri android build --apk --debug --ci
+
+      # Release: signed, optimised, 64-bit ARM only (practically every phone from 2017 on).
+      - name: Configure release signing
+        if: env.HAS_KEY == 'true'
+        run: |
+          if [ -z "$ANDROID_KEY_BASE64" ]; then
+            echo "::warning::test_signing: signing with a throwaway key. Do not distribute this APK."
+            keytool -genkeypair -keystore /tmp/test.jks -keyalg RSA -keysize 2048 -validity 1 \
+              -alias test -storepass testpass -keypass testpass -dname "CN=EYES pipeline test"
+            export ANDROID_KEY_BASE64=$(base64 -w0 /tmp/test.jks) ANDROID_KEY_ALIAS=test ANDROID_KEY_PASSWORD=testpass
+          fi
+          node scripts/android-signing.mjs
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Build signed release APK
+        if: env.HAS_KEY == 'true'
+        run: npx tauri android build --apk --target aarch64 --ci
+      - name: Collect release APK
+        if: env.HAS_KEY == 'true'
+        run: |
+          mkdir -p out
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -n 1)
+          test -n "$apk" || { echo "::error::No release APK was produced"; exit 1; }
+          cp "$apk" "out/EYES-$(node -p "require('./package.json').version")-arm64.apk"
+          ls -lh out
+          # Fail loudly if the APK is not properly signed.
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner" verify --print-certs out/*.apk
       - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY == 'true'
         with:
-          name: eyes-android
+          name: eyes-android-release
+          path: out/*.apk
+
+      # Fallback without a key: a debug-signed APK for testing.
+      - name: Build debug APK
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "::notice::ANDROID_KEY_* secrets are not set, so this is a debug build. See README → Android release signing."
+          npx tauri android build --apk --debug --ci
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY != 'true'
+        with:
+          name: eyes-android-debug
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
