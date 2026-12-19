@@ -1,0 +1,395 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { EyesObject, OptionColor, Relation, RelationValue } from '../db/schema';
+import { OPTION_COLORS } from '../db/schema';
+import { addOption, changeType, setRelationValue, updateRelation } from '../db/repo';
+import { getValue, isEmpty } from '../lib/query';
+import { useSpace } from '../state/space';
+import { openObject, navigate } from '../state/router';
+import { Icon, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
+
+const COLOR_NAMES: Record<OptionColor, string> = {
+  grey: '灰',
+  yellow: '黃',
+  orange: '橙',
+  red: '紅',
+  pink: '粉',
+  purple: '紫',
+  blue: '藍',
+  ice: '冰藍',
+  teal: '青',
+  lime: '萊姆',
+};
+
+export const FORMAT_LABEL: Record<Relation['format'], string> = {
+  text: '文字',
+  number: '數字',
+  date: '日期',
+  checkbox: '核取方塊',
+  select: '單選',
+  tag: '多選標籤',
+  url: '網址',
+  email: '電子郵件',
+  phone: '電話',
+  object: '物件',
+};
+
+export const FORMAT_ICON: Record<Relation['format'], string> = {
+  text: 'Aa',
+  number: '#',
+  date: '📅',
+  checkbox: '☑',
+  select: '◉',
+  tag: '🏷',
+  url: '🔗',
+  email: '@',
+  phone: '☎',
+  object: '◇',
+};
+
+/** Read-only rendering of a value. */
+export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Relation; empty?: string }) {
+  const ctx = useSpace();
+  const v = getValue(obj, rel.key, ctx);
+  if (rel.format === 'checkbox') {
+    return <span className={`checkbox static ${v ? 'on' : ''}`}>{v ? <Icon name="check" size={12} /> : null}</span>;
+  }
+  if (isEmpty(v)) return <span className="value-empty">{empty}</span>;
+  switch (rel.format) {
+    case 'date':
+      return <span>{formatDate(Number(v), rel.key === 'updatedAt' || rel.key === 'createdAt' || rel.key === 'lastOpenedAt')}</span>;
+    case 'select':
+    case 'tag': {
+      const ids = Array.isArray(v) ? v : [String(v)];
+      return (
+        <span className="tags">
+          {ids.map((id) => {
+            const o = rel.options.find((x) => x.id === id);
+            return o ? <Tag key={id} label={o.label} color={o.color} /> : null;
+          })}
+        </span>
+      );
+    }
+    case 'object': {
+      const ids = Array.isArray(v) ? v : [String(v)];
+      return (
+        <span className="chips">
+          {ids.map((id) => {
+            const t = ctx.types.get(id);
+            if (t)
+              return (
+                <button key={id} className="chip" onClick={(e) => (e.stopPropagation(), navigate({ name: 'type', id }))}>
+                  {t.icon} {t.name}
+                </button>
+              );
+            const o = ctx.objects.get(id);
+            if (!o) return null;
+            return (
+              <button key={id} className="chip" onClick={(e) => (e.stopPropagation(), openObject(id))}>
+                <ObjIcon obj={o} type={ctx.typeOf(o)} size={14} /> {o.name || '未命名'}
+              </button>
+            );
+          })}
+        </span>
+      );
+    }
+    case 'url':
+      return (
+        <a href={String(v)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="value-link">
+          {String(v).replace(/^https?:\/\//, '')}
+        </a>
+      );
+    case 'email':
+      return <a href={`mailto:${v}`} className="value-link" onClick={(e) => e.stopPropagation()}>{String(v)}</a>;
+    case 'phone':
+      return <a href={`tel:${v}`} className="value-link" onClick={(e) => e.stopPropagation()}>{String(v)}</a>;
+    default:
+      return <span className="value-text">{String(v)}</span>;
+  }
+}
+
+/** Clickable value that opens the right editor. */
+export function ValueEditor({ obj, rel, placeholder = '空白', cell }: { obj: EyesObject; rel: Relation; placeholder?: string; cell?: boolean }) {
+  const ctx = useSpace();
+  const pop = usePopover();
+  const [editing, setEditing] = useState(false);
+  const readonly = rel.readonly && rel.key !== 'name' && rel.key !== 'description' && rel.key !== 'type';
+  const v = getValue(obj, rel.key, ctx);
+
+  if (rel.format === 'checkbox') {
+    return (
+      <button
+        className={`checkbox ${v ? 'on' : ''}`}
+        role="checkbox"
+        aria-checked={!!v}
+        aria-label={rel.name}
+        disabled={readonly}
+        onClick={(e) => {
+          e.stopPropagation();
+          void setRelationValue(obj.id, rel.key, !v);
+        }}
+      >
+        {v ? <Icon name="check" size={12} /> : null}
+      </button>
+    );
+  }
+
+  const inline = ['text', 'number', 'url', 'email', 'phone'].includes(rel.format);
+  if (inline && editing && !readonly) {
+    return <InlineInput obj={obj} rel={rel} onDone={() => setEditing(false)} />;
+  }
+
+  return (
+    <>
+      <div
+        className={`value ${cell ? 'cell-value' : ''} ${readonly ? 'readonly' : ''}`}
+        tabIndex={readonly ? -1 : 0}
+        role="button"
+        onClick={(e) => {
+          if (readonly) return;
+          e.stopPropagation();
+          if (inline) setEditing(true);
+          else pop.open(e);
+        }}
+        onKeyDown={(e) => {
+          if (readonly || e.key !== 'Enter') return;
+          if (inline) setEditing(true);
+          else pop.open(e);
+        }}
+      >
+        <ValueView obj={obj} rel={rel} empty={readonly ? '' : placeholder} />
+      </div>
+      {pop.anchor && (
+        <Popover anchor={pop.anchor} onClose={pop.close} width={rel.format === 'date' ? 260 : 300}>
+          {rel.format === 'date' && <DateEditor obj={obj} rel={rel} onClose={pop.close} />}
+          {(rel.format === 'select' || rel.format === 'tag') && <OptionsEditor obj={obj} rel={rel} />}
+          {rel.format === 'object' && rel.key === 'type' && <TypeChooser obj={obj} onClose={pop.close} />}
+          {rel.format === 'object' && rel.key !== 'type' && <ObjectValueEditor obj={obj} rel={rel} />}
+        </Popover>
+      )}
+    </>
+  );
+}
+
+function InlineInput({ obj, rel, onDone }: { obj: EyesObject; rel: Relation; onDone: () => void }) {
+  const ctx = useSpace();
+  const cur = getValue(obj, rel.key, ctx);
+  const [text, setText] = useState(cur == null ? '' : String(cur));
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  const save = () => {
+    let value: RelationValue = text.trim();
+    if (rel.format === 'number') value = text.trim() === '' ? null : Number(text);
+    if (rel.format === 'number' && Number.isNaN(value)) value = null;
+    if (rel.format === 'url' && value && !/^[a-z]+:/i.test(String(value))) value = `https://${value}`;
+    if (value !== cur) void setRelationValue(obj.id, rel.key, value === '' ? null : value);
+    onDone();
+  };
+  return (
+    <input
+      ref={ref}
+      className="input value-input"
+      type={rel.format === 'number' ? 'number' : rel.format === 'email' ? 'email' : rel.format === 'phone' ? 'tel' : 'text'}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={save}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') save();
+        if (e.key === 'Escape') onDone();
+      }}
+    />
+  );
+}
+
+function toDateInput(t: number | null): string {
+  if (!t) return '';
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function DateEditor({ obj, rel, onClose }: { obj: EyesObject; rel: Relation; onClose: () => void }) {
+  const v = obj.relations[rel.key];
+  const set = (t: number | null) => {
+    void setRelationValue(obj.id, rel.key, t);
+    onClose();
+  };
+  const day = (offset: number) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() + offset);
+    return d.getTime();
+  };
+  return (
+    <div className="date-editor">
+      <input
+        className="input"
+        type="date"
+        value={toDateInput(typeof v === 'number' ? v : null)}
+        onChange={(e) => {
+          if (!e.target.value) return set(null);
+          const [y, m, d] = e.target.value.split('-').map(Number);
+          set(new Date(y, m - 1, d, 12).getTime());
+        }}
+      />
+      <div className="menu">
+        <button className="menu-item" onClick={() => set(day(0))}>今天</button>
+        <button className="menu-item" onClick={() => set(day(1))}>明天</button>
+        <button className="menu-item" onClick={() => set(day(7))}>一週後</button>
+        <button className="menu-item danger" onClick={() => set(null)}>清除</button>
+      </div>
+    </div>
+  );
+}
+
+function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
+  const ctx = useSpace();
+  const live = ctx.relations.get(rel.key) ?? rel;
+  const [q, setQ] = useState('');
+  const [editOpt, setEditOpt] = useState<string | null>(null);
+  const raw = obj.relations[rel.key];
+  const selected: string[] = Array.isArray(raw) ? raw : raw ? [String(raw)] : [];
+  const multi = live.format === 'tag';
+  const filtered = live.options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const exact = live.options.some((o) => o.label === q.trim());
+
+  const toggle = (id: string) => {
+    let next: RelationValue;
+    if (multi) next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+    else next = selected[0] === id ? null : id;
+    void setRelationValue(obj.id, rel.key, next);
+  };
+  const create = async () => {
+    const label = q.trim();
+    if (!label) return;
+    const opt = await addOption(live.id, label);
+    setQ('');
+    void setRelationValue(obj.id, rel.key, multi ? [...selected, opt.id] : opt.id);
+  };
+
+  return (
+    <div className="options-editor">
+      <input
+        className="input"
+        autoFocus
+        placeholder={multi ? '搜尋或建立標籤…' : '搜尋或建立選項…'}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          if (filtered.length === 1 && !q.trim().length) toggle(filtered[0].id);
+          else if (exact) toggle(live.options.find((o) => o.label === q.trim())!.id);
+          else void create();
+        }}
+      />
+      <div className="menu">
+        {filtered.map((o) => (
+          <div key={o.id} className="option-row">
+            <button className="menu-item grow" onClick={() => toggle(o.id)}>
+              <Tag label={o.label} color={o.color} />
+              <span className="grow" />
+              {selected.includes(o.id) && <Icon name="check" />}
+            </button>
+            <button className="icon-btn small" aria-label="編輯選項" onClick={() => setEditOpt(editOpt === o.id ? null : o.id)}>
+              <Icon name="more" />
+            </button>
+            {editOpt === o.id && (
+              <div className="option-edit">
+                <input
+                  className="input"
+                  defaultValue={o.label}
+                  onBlur={(e) => {
+                    const label = e.target.value.trim();
+                    if (label && label !== o.label)
+                      void updateRelation(live.id, { options: live.options.map((x) => (x.id === o.id ? { ...x, label } : x)) });
+                  }}
+                />
+                <div className="color-row">
+                  {OPTION_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      className={`color-dot c-${c} ${o.color === c ? 'on' : ''}`}
+                      title={COLOR_NAMES[c]}
+                      onClick={() => void updateRelation(live.id, { options: live.options.map((x) => (x.id === o.id ? { ...x, color: c } : x)) })}
+                    />
+                  ))}
+                </div>
+                <button
+                  className="menu-item danger"
+                  onClick={() => {
+                    void updateRelation(live.id, { options: live.options.filter((x) => x.id !== o.id) });
+                    setEditOpt(null);
+                  }}
+                >
+                  <Icon name="bin" /> 刪除選項
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+        {q.trim() && !exact && (
+          <button className="menu-item" onClick={() => void create()}>
+            <Icon name="plus" /> 建立「{q.trim()}」
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ObjectValueEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
+  const ctx = useSpace();
+  const [q, setQ] = useState('');
+  const raw = obj.relations[rel.key];
+  const selected: string[] = Array.isArray(raw) ? raw : raw ? [String(raw)] : [];
+  const candidates = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return ctx.all
+      .filter((o) => !o.isArchived && !o.isTemplate && o.id !== obj.id)
+      .filter((o) => !rel.objectTypes?.length || rel.objectTypes.includes(o.typeId))
+      .filter((o) => !s || (o.name || '').toLowerCase().includes(s))
+      .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+      .slice(0, 30);
+  }, [ctx.all, q, rel.objectTypes, obj.id]);
+  const toggle = (id: string) => {
+    const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+    void setRelationValue(obj.id, rel.key, next);
+  };
+  return (
+    <div className="options-editor">
+      <input className="input" autoFocus placeholder="搜尋物件…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="menu">
+        {candidates.map((o) => (
+          <button key={o.id} className="menu-item" onClick={() => toggle(o.id)}>
+            <ObjIcon obj={o} type={ctx.typeOf(o)} />
+            <span className="grow">{o.name || '未命名'}</span>
+            {selected.includes(o.id) && <Icon name="check" />}
+          </button>
+        ))}
+        {candidates.length === 0 && <div className="menu-empty">沒有符合的物件</div>}
+      </div>
+    </div>
+  );
+}
+
+export function TypeChooser({ obj, onClose }: { obj: EyesObject; onClose: () => void }) {
+  const { typeList } = useSpace();
+  return (
+    <div className="menu">
+      <div className="menu-header">變更類型</div>
+      {typeList.map((t) => (
+        <button
+          key={t.id}
+          className="menu-item"
+          onClick={() => {
+            void changeType(obj.id, t.id);
+            onClose();
+          }}
+        >
+          <span className="menu-emoji">{t.icon}</span>
+          <span className="grow">{t.name}</span>
+          {t.id === obj.typeId && <Icon name="check" />}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,164 @@
+import { useState } from 'react';
+import type { EyesObject, Relation, RelationFormat } from '../db/schema';
+import { addRelationToObject, createRelation, removeRelationFromObject, updateObject, updateType } from '../db/repo';
+import { useSpace } from '../state/space';
+import { useUI } from '../state/ui';
+import { Icon, Popover, usePopover } from './common';
+import { FORMAT_ICON, FORMAT_LABEL, ValueEditor } from './RelationValue';
+
+export function objectRelationKeys(obj: EyesObject, typeKeys: string[]): string[] {
+  const keys = ['type', ...typeKeys, ...obj.extraRelationKeys];
+  return [...new Set(keys)];
+}
+
+export function RelationsPanel({ obj }: { obj: EyesObject }) {
+  const space = useSpace();
+  const close = useUI((s) => s.toggleRelations);
+  const type = space.typeOf(obj);
+  const keys = objectRelationKeys(obj, type?.relationKeys ?? []);
+  const rels = keys.map((k) => space.relations.get(k)).filter((r): r is Relation => !!r);
+  const system = ['description', 'createdAt', 'updatedAt', 'lastOpenedAt', 'links', 'backlinks']
+    .map((k) => space.relations.get(k))
+    .filter((r): r is Relation => !!r);
+  const addPop = usePopover();
+
+  const toggleFeatured = (key: string) => {
+    const f = obj.featuredKeys.includes(key) ? obj.featuredKeys.filter((k) => k !== key) : [...obj.featuredKeys, key];
+    void updateObject(obj.id, { featuredKeys: f });
+  };
+
+  const row = (rel: Relation, removable: 'type' | 'object' | null) => (
+    <div className="rel-row" key={rel.key}>
+      <div className="rel-name">
+        <span className="rel-icon">{FORMAT_ICON[rel.format]}</span>
+        <span className="grow ellipsis">{rel.name}</span>
+        <button
+          className={`icon-btn tiny ${obj.featuredKeys.includes(rel.key) ? 'on' : ''}`}
+          title={obj.featuredKeys.includes(rel.key) ? '從標題下方移除' : '顯示在標題下方'}
+          aria-label="顯示在標題下方"
+          onClick={() => toggleFeatured(rel.key)}
+        >
+          <Icon name="star" size={12} />
+        </button>
+        {removable === 'object' && (
+          <button className="icon-btn tiny" title="從此物件移除" aria-label="移除關聯" onClick={() => void removeRelationFromObject(obj.id, rel.key)}>
+            <Icon name="close" size={12} />
+          </button>
+        )}
+        {removable === 'type' && type && !rel.readonly && (
+          <button
+            className="icon-btn tiny"
+            title={`從類型「${type.name}」移除`}
+            aria-label="從類型移除"
+            onClick={() => void updateType(type.id, { relationKeys: type.relationKeys.filter((k) => k !== rel.key) })}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        )}
+      </div>
+      <div className="rel-value">
+        <ValueEditor obj={obj} rel={rel} />
+      </div>
+    </div>
+  );
+
+  return (
+    <aside className="side-panel" aria-label="關聯">
+      <div className="side-head">
+        <h3>關聯</h3>
+        <button className="icon-btn" onClick={close} aria-label="關閉關聯面板">
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="side-body">
+        <div className="side-section-label">{type ? `${type.icon} ${type.name} 的關聯` : '關聯'}</div>
+        {rels.map((r) => row(r, r.key === 'type' ? null : obj.extraRelationKeys.includes(r.key) ? 'object' : 'type'))}
+        <button className="btn ghost full" onClick={addPop.open}>
+          <Icon name="plus" /> 新增關聯
+        </button>
+        <div className="side-section-label">系統</div>
+        {system.map((r) => row(r, null))}
+      </div>
+      {addPop.anchor && (
+        <Popover anchor={addPop.anchor} onClose={addPop.close} width={300}>
+          <RelationPicker
+            exclude={keys}
+            onPick={async (key, toType) => {
+              addPop.close();
+              if (toType && type) await updateType(type.id, { relationKeys: [...type.relationKeys, key] });
+              else await addRelationToObject(obj.id, key);
+            }}
+            typeName={type?.name}
+          />
+        </Popover>
+      )}
+    </aside>
+  );
+}
+
+/** Pick an existing relation, or create a new one. */
+export function RelationPicker({
+  exclude,
+  onPick,
+  typeName,
+}: {
+  exclude: string[];
+  onPick: (key: string, toType: boolean) => void;
+  typeName?: string;
+}) {
+  const space = useSpace();
+  const [q, setQ] = useState('');
+  const [toType, setToType] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const list = space.relationList
+    .filter((r) => !r.readonly && !exclude.includes(r.key) && !r.key.startsWith('__'))
+    .filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()));
+
+  if (creating) {
+    return (
+      <div className="menu">
+        <div className="menu-header">「{q.trim()}」的格式</div>
+        {(Object.keys(FORMAT_LABEL) as RelationFormat[]).map((f) => (
+          <button
+            key={f}
+            className="menu-item"
+            onClick={async () => {
+              const rel = await createRelation(space.space.id, q.trim(), f);
+              onPick(rel.key, toType);
+            }}
+          >
+            <span className="rel-icon">{FORMAT_ICON[f]}</span>
+            {FORMAT_LABEL[f]}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="options-editor">
+      <input className="input" autoFocus placeholder="搜尋或建立關聯…" value={q} onChange={(e) => setQ(e.target.value)} />
+      {typeName && (
+        <label className="check-line">
+          <input type="checkbox" checked={toType} onChange={(e) => setToType(e.target.checked)} />
+          加到類型「{typeName}」的所有物件
+        </label>
+      )}
+      <div className="menu">
+        {list.map((r) => (
+          <button key={r.key} className="menu-item" onClick={() => onPick(r.key, toType)}>
+            <span className="rel-icon">{FORMAT_ICON[r.format]}</span>
+            <span className="grow">{r.name}</span>
+            <span className="hint">{FORMAT_LABEL[r.format]}</span>
+          </button>
+        ))}
+        {q.trim() && (
+          <button className="menu-item" onClick={() => setCreating(true)}>
+            <Icon name="plus" /> 建立關聯「{q.trim()}」
+          </button>
+        )}
+        {!q.trim() && list.length === 0 && <div className="menu-empty">輸入名稱以建立新關聯</div>}
+      </div>
+    </div>
+  );
+}

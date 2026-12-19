@@ -1,0 +1,765 @@
+import { useMemo, useState } from 'react';
+import type { EyesObject, Filter, FilterOp, Relation, RelationValue, View } from '../../db/schema';
+import {
+  addToCollection,
+  addView,
+  createObject,
+  removeFromCollection,
+  removeView,
+  setArchived,
+  setRelationValue,
+  updateObject,
+  updateView,
+} from '../../db/repo';
+import { applyView, getValue, groupObjects, sourceObjects } from '../../lib/query';
+import { newId } from '../../lib/id';
+import { htmlToText } from '../../lib/sanitize';
+import { useSpace } from '../../state/space';
+import { openObject } from '../../state/router';
+import { useUI } from '../../state/ui';
+import { Icon, MenuList, ObjIcon, Popover, Tag, coverStyle, usePopover, type IconName } from '../common';
+import { FORMAT_ICON, ValueEditor, ValueView } from '../RelationValue';
+
+const VIEW_ICON: Record<View['type'], IconName> = { grid: 'grid', list: 'list', gallery: 'gallery', kanban: 'kanban' };
+
+const OPS: Record<FilterOp, string> = {
+  eq: '等於',
+  neq: '不等於',
+  contains: '包含',
+  notContains: '不包含',
+  empty: '為空',
+  notEmpty: '不為空',
+  gt: '大於',
+  lt: '小於',
+  checked: '已勾選',
+  unchecked: '未勾選',
+};
+
+function opsFor(rel: Relation): FilterOp[] {
+  switch (rel.format) {
+    case 'checkbox':
+      return ['checked', 'unchecked'];
+    case 'number':
+    case 'date':
+      return ['eq', 'gt', 'lt', 'empty', 'notEmpty'];
+    case 'select':
+    case 'tag':
+    case 'object':
+      return ['eq', 'neq', 'contains', 'empty', 'notEmpty'];
+    default:
+      return ['contains', 'notContains', 'eq', 'empty', 'notEmpty'];
+  }
+}
+
+export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean }) {
+  const ctx = useSpace();
+  const pickObject = useUI((s) => s.pickObject);
+  const views = obj.views ?? [];
+  const view = views.find((v) => v.id === obj.activeViewId) ?? views[0];
+  const isCollection = !!obj.items;
+  const [q, setQ] = useState('');
+  const settings = usePopover();
+  const [settingsTab, setSettingsTab] = useState<'filter' | 'sort' | 'fields' | 'view'>('view');
+  const addViewPop = usePopover();
+  const sourcePop = usePopover();
+
+  const source = useMemo(() => sourceObjects(obj, ctx.all), [obj, ctx.all]);
+  const rows = useMemo(() => {
+    if (!view) return [];
+    const out = applyView(source, view, ctx, isCollection);
+    const s = q.trim().toLowerCase();
+    return s ? out.filter((o) => (o.name || '').toLowerCase().includes(s)) : out;
+  }, [source, view, ctx, isCollection, q]);
+
+  if (!view) return null;
+  const columns = view.columns.map((k) => ctx.relations.get(k)).filter((r): r is Relation => !!r);
+
+  const newObjectInView = async (preset: Record<string, RelationValue> = {}) => {
+    const of = obj.setOf ?? [];
+    const typeId = of.length === 1 ? of[0] : `${ctx.space.id}:type:page`;
+    const relations: Record<string, RelationValue> = {};
+    // New objects match the view's "equals" filters, so they do not vanish.
+    for (const f of view.filters) {
+      const rel = ctx.relations.get(f.key);
+      if (!rel || rel.readonly || f.value === undefined) continue;
+      if (f.op === 'eq') relations[f.key] = rel.format === 'tag' || rel.format === 'object' ? ([] as string[]).concat(f.value as string) : (f.value as RelationValue);
+      if (f.op === 'checked') relations[f.key] = true;
+    }
+    Object.assign(relations, preset);
+    const type = ctx.types.get(typeId);
+    const created = await createObject(ctx.space.id, typeId, {
+      relations: { ...(type?.layout === 'todo' ? { done: false } : {}), ...relations },
+    });
+    if (isCollection) await addToCollection(obj.id, [created.id]);
+    openObject(created.id);
+  };
+
+  const setOfNames = (obj.setOf ?? []).map((id) => ctx.types.get(id)?.name).filter(Boolean);
+
+  return (
+    <div className={`set ${embedded ? 'embedded' : ''}`}>
+      <div className="set-toolbar">
+        <div className="view-tabs" role="tablist">
+          {views.map((v) => (
+            <button
+              key={v.id}
+              role="tab"
+              aria-selected={v.id === view.id}
+              className={`view-tab ${v.id === view.id ? 'active' : ''}`}
+              onClick={() => void updateObject(obj.id, { activeViewId: v.id })}
+            >
+              <Icon name={VIEW_ICON[v.type]} size={14} /> {v.name}
+            </button>
+          ))}
+          {!embedded && (
+            <button className="icon-btn small" aria-label="新增檢視" onClick={addViewPop.open}>
+              <Icon name="plus" size={14} />
+            </button>
+          )}
+        </div>
+        <div className="set-actions">
+          {!embedded && (
+            <input className="input search-mini" placeholder="搜尋…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="在檢視中搜尋" />
+          )}
+          <button
+            className={`icon-btn ${view.filters.length ? 'on' : ''}`}
+            aria-label="篩選"
+            title="篩選"
+            onClick={(e) => {
+              setSettingsTab('filter');
+              settings.open(e);
+            }}
+          >
+            <Icon name="filter" />
+            {view.filters.length > 0 && <span className="badge">{view.filters.length}</span>}
+          </button>
+          <button
+            className={`icon-btn ${view.sorts.length ? 'on' : ''}`}
+            aria-label="排序"
+            title="排序"
+            onClick={(e) => {
+              setSettingsTab('sort');
+              settings.open(e);
+            }}
+          >
+            <Icon name="sort" />
+          </button>
+          <button
+            className="icon-btn"
+            aria-label="檢視設定"
+            title="檢視設定"
+            onClick={(e) => {
+              setSettingsTab('view');
+              settings.open(e);
+            }}
+          >
+            <Icon name="settings" />
+          </button>
+          {isCollection ? (
+            <button
+              className="btn small"
+              onClick={() => pickObject('加入收藏集', (id) => void addToCollection(obj.id, [id]))}
+            >
+              <Icon name="link" size={14} /> 加入
+            </button>
+          ) : null}
+          <button className="btn primary small" onClick={() => void newObjectInView()}>
+            <Icon name="plus" size={14} /> 新增
+          </button>
+        </div>
+      </div>
+
+      {!embedded && !isCollection && (
+        <div className="set-source">
+          <span className="muted">來源：</span>
+          <button className="chip" onClick={sourcePop.open}>
+            {setOfNames.length ? setOfNames.join('、') : '所有物件'} <Icon name="down" size={12} />
+          </button>
+          <span className="muted">· {rows.length} 個物件</span>
+        </div>
+      )}
+      {!embedded && isCollection && <div className="set-source muted">{rows.length} 個物件 · 手動排序</div>}
+
+      {rows.length === 0 && view.type !== 'kanban' ? (
+        <div className="set-empty">
+          <p>這個檢視沒有物件。</p>
+          <button className="btn" onClick={() => void newObjectInView()}>
+            <Icon name="plus" /> 建立物件
+          </button>
+        </div>
+      ) : (
+        <>
+          {view.type === 'grid' && <GridView rows={rows} columns={columns} view={view} obj={obj} />}
+          {view.type === 'list' && <ListView rows={rows} columns={columns} obj={obj} />}
+          {view.type === 'gallery' && <GalleryView rows={rows} columns={columns} view={view} />}
+          {view.type === 'kanban' && <KanbanView rows={rows} columns={columns} view={view} obj={obj} onCreate={newObjectInView} />}
+        </>
+      )}
+
+      {addViewPop.anchor && (
+        <Popover anchor={addViewPop.anchor} onClose={addViewPop.close} width={200}>
+          <MenuList
+            onClose={addViewPop.close}
+            items={(['grid', 'list', 'gallery', 'kanban'] as const).map((t) => ({
+              label: { grid: '表格', list: '清單', gallery: '圖庫', kanban: '看板' }[t],
+              icon: VIEW_ICON[t],
+              onClick: () => void addView(obj.id, t),
+            }))}
+          />
+        </Popover>
+      )}
+      {sourcePop.anchor && (
+        <Popover anchor={sourcePop.anchor} onClose={sourcePop.close} width={260}>
+          <div className="menu">
+            <div className="menu-header">顯示這些類型的物件</div>
+            {ctx.typeList
+              .filter((t) => t.layout !== 'set' && t.layout !== 'collection')
+              .map((t) => {
+                const on = (obj.setOf ?? []).includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    className="menu-item"
+                    onClick={() =>
+                      void updateObject(obj.id, { setOf: on ? (obj.setOf ?? []).filter((x) => x !== t.id) : [...(obj.setOf ?? []), t.id] })
+                    }
+                  >
+                    <span className="menu-emoji">{t.icon}</span>
+                    <span className="grow">{t.name}</span>
+                    {on && <Icon name="check" />}
+                  </button>
+                );
+              })}
+          </div>
+        </Popover>
+      )}
+      {settings.anchor && (
+        <Popover anchor={settings.anchor} onClose={settings.close} width={360}>
+          <ViewSettings obj={obj} view={view} tab={settingsTab} setTab={setSettingsTab} onClose={settings.close} />
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- settings
+
+function ViewSettings({
+  obj,
+  view,
+  tab,
+  setTab,
+  onClose,
+}: {
+  obj: EyesObject;
+  view: View;
+  tab: 'filter' | 'sort' | 'fields' | 'view';
+  setTab: (t: 'filter' | 'sort' | 'fields' | 'view') => void;
+  onClose: () => void;
+}) {
+  const ctx = useSpace();
+  const patch = (p: Partial<View>) => void updateView(obj.id, view.id, p);
+  const usable = ctx.relationList.filter((r) => !r.key.startsWith('__') && r.key !== 'backlinks' && r.key !== 'links');
+  const groupable = ctx.relationList.filter((r) => ['select', 'tag', 'checkbox'].includes(r.format));
+
+  return (
+    <div className="view-settings">
+      <div className="seg">
+        {(
+          [
+            ['view', '檢視'],
+            ['fields', '欄位'],
+            ['filter', '篩選'],
+            ['sort', '排序'],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'view' && (
+        <div className="vs-body">
+          <label className="field">
+            <span>名稱</span>
+            <input className="input" defaultValue={view.name} onBlur={(e) => e.target.value.trim() && patch({ name: e.target.value.trim() })} />
+          </label>
+          <div className="field">
+            <span>版面</span>
+            <div className="seg small">
+              {(['grid', 'list', 'gallery', 'kanban'] as const).map((t) => (
+                <button key={t} className={view.type === t ? 'on' : ''} onClick={() => patch({ type: t, groupBy: t === 'kanban' ? view.groupBy ?? groupable[0]?.key : view.groupBy })}>
+                  <Icon name={VIEW_ICON[t]} size={14} />
+                </button>
+              ))}
+            </div>
+          </div>
+          {view.type === 'kanban' && (
+            <label className="field">
+              <span>分組依據</span>
+              <select className="input" value={view.groupBy ?? ''} onChange={(e) => patch({ groupBy: e.target.value })}>
+                {groupable.map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {view.type === 'gallery' && (
+            <label className="check-line">
+              <input type="checkbox" checked={view.showCover !== false} onChange={(e) => patch({ showCover: e.target.checked })} /> 顯示封面
+            </label>
+          )}
+          {(obj.views?.length ?? 0) > 1 && (
+            <button
+              className="menu-item danger"
+              onClick={() => {
+                onClose();
+                void removeView(obj.id, view.id);
+              }}
+            >
+              <Icon name="bin" /> 刪除此檢視
+            </button>
+          )}
+        </div>
+      )}
+
+      {tab === 'fields' && (
+        <div className="vs-body menu">
+          {usable
+            .filter((r) => r.key !== 'name')
+            .map((r) => {
+              const on = view.columns.includes(r.key);
+              const i = view.columns.indexOf(r.key);
+              return (
+                <div key={r.key} className="field-row">
+                  <label className="check-line grow">
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() => patch({ columns: on ? view.columns.filter((k) => k !== r.key) : [...view.columns, r.key] })}
+                    />
+                    <span className="rel-icon">{FORMAT_ICON[r.format]}</span> {r.name}
+                  </label>
+                  {on && i > 0 && (
+                    <button
+                      className="icon-btn tiny"
+                      aria-label="往前"
+                      onClick={() => {
+                        const c = [...view.columns];
+                        [c[i - 1], c[i]] = [c[i], c[i - 1]];
+                        patch({ columns: c });
+                      }}
+                    >
+                      ↑
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+        </div>
+      )}
+
+      {tab === 'filter' && (
+        <div className="vs-body">
+          {view.filters.length === 0 && <div className="menu-empty">尚無篩選條件</div>}
+          {view.filters.map((f) => (
+            <FilterRow
+              key={f.id}
+              f={f}
+              usable={usable}
+              onChange={(nf) => patch({ filters: view.filters.map((x) => (x.id === f.id ? nf : x)) })}
+              onRemove={() => patch({ filters: view.filters.filter((x) => x.id !== f.id) })}
+            />
+          ))}
+          <button
+            className="btn ghost full"
+            onClick={() => {
+              const rel = ctx.relations.get('name')!;
+              patch({ filters: [...view.filters, { id: newId('f'), key: rel.key, op: 'contains', value: '' }] });
+            }}
+          >
+            <Icon name="plus" /> 新增篩選
+          </button>
+        </div>
+      )}
+
+      {tab === 'sort' && (
+        <div className="vs-body">
+          {view.sorts.length === 0 && <div className="menu-empty">尚無排序（收藏集依手動順序）</div>}
+          {view.sorts.map((s, i) => (
+            <div key={i} className="filter-row">
+              <select
+                className="input"
+                value={s.key}
+                onChange={(e) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })}
+              >
+                {usable.map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input"
+                value={s.dir}
+                onChange={(e) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, dir: e.target.value as 'asc' | 'desc' } : x)) })}
+              >
+                <option value="asc">遞增</option>
+                <option value="desc">遞減</option>
+              </select>
+              <button className="icon-btn tiny" aria-label="移除排序" onClick={() => patch({ sorts: view.sorts.filter((_, j) => j !== i) })}>
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          ))}
+          <button className="btn ghost full" onClick={() => patch({ sorts: [...view.sorts, { key: 'name', dir: 'asc' }] })}>
+            <Icon name="plus" /> 新增排序
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FilterRow({ f, usable, onChange, onRemove }: { f: Filter; usable: Relation[]; onChange: (f: Filter) => void; onRemove: () => void }) {
+  const rel = usable.find((r) => r.key === f.key) ?? usable[0];
+  const ops = opsFor(rel);
+  const needsValue = !['empty', 'notEmpty', 'checked', 'unchecked'].includes(f.op);
+  return (
+    <div className="filter-row">
+      <select
+        className="input"
+        value={f.key}
+        onChange={(e) => {
+          const r = usable.find((x) => x.key === e.target.value)!;
+          onChange({ ...f, key: r.key, op: opsFor(r)[0], value: undefined });
+        }}
+      >
+        {usable.map((r) => (
+          <option key={r.key} value={r.key}>
+            {r.name}
+          </option>
+        ))}
+      </select>
+      <select className="input" value={f.op} onChange={(e) => onChange({ ...f, op: e.target.value as FilterOp })}>
+        {ops.map((o) => (
+          <option key={o} value={o}>
+            {OPS[o]}
+          </option>
+        ))}
+      </select>
+      {needsValue &&
+        (rel.format === 'select' || rel.format === 'tag' ? (
+          <select className="input" value={String(f.value ?? '')} onChange={(e) => onChange({ ...f, value: e.target.value || undefined })}>
+            <option value="">—</option>
+            {rel.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        ) : rel.format === 'date' ? (
+          <input
+            className="input"
+            type="date"
+            onChange={(e) => {
+              const [y, m, d] = e.target.value.split('-').map(Number);
+              onChange({ ...f, value: e.target.value ? new Date(y, m - 1, d, 12).getTime() : undefined });
+            }}
+          />
+        ) : (
+          <input
+            className="input"
+            placeholder="值"
+            type={rel.format === 'number' ? 'number' : 'text'}
+            defaultValue={f.value == null ? '' : String(f.value)}
+            onBlur={(e) => onChange({ ...f, value: rel.format === 'number' ? Number(e.target.value) : e.target.value })}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        ))}
+      <button className="icon-btn tiny" aria-label="移除篩選" onClick={onRemove}>
+        <Icon name="close" size={12} />
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- row menu
+
+function RowMenu({ o, container }: { o: EyesObject; container: EyesObject }) {
+  const pop = usePopover();
+  return (
+    <>
+      <button
+        className="icon-btn tiny row-menu"
+        aria-label="物件選單"
+        onClick={(e) => {
+          e.stopPropagation();
+          pop.open(e);
+        }}
+      >
+        <Icon name="more" size={14} />
+      </button>
+      {pop.anchor && (
+        <Popover anchor={pop.anchor} onClose={pop.close} width={200}>
+          <MenuList
+            onClose={pop.close}
+            items={[
+              { label: '開啟', icon: 'forward', onClick: () => openObject(o.id) },
+              { label: o.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
+              ...(container.items
+                ? [{ label: '從收藏集移除', icon: 'close' as const, onClick: () => void removeFromCollection(container.id, [o.id]) }]
+                : []),
+              'sep',
+              { label: '移到垃圾桶', icon: 'bin', danger: true, onClick: () => void setArchived([o.id], true) },
+            ]}
+          />
+        </Popover>
+      )}
+    </>
+  );
+}
+
+function NameCell({ o }: { o: EyesObject }) {
+  const ctx = useSpace();
+  const type = ctx.typeOf(o);
+  return (
+    <button className="name-cell" onClick={() => openObject(o.id)}>
+      {type?.layout === 'todo' && !o.icon ? (
+        <span
+          className={`checkbox ${o.relations.done ? 'on' : ''}`}
+          role="checkbox"
+          aria-checked={!!o.relations.done}
+          onClick={(e) => {
+            e.stopPropagation();
+            void setRelationValue(o.id, 'done', !o.relations.done);
+          }}
+        >
+          {o.relations.done ? <Icon name="check" size={12} /> : null}
+        </span>
+      ) : (
+        <ObjIcon obj={o} type={type} />
+      )}
+      <span className={`ellipsis ${type?.layout === 'todo' && o.relations.done ? 'struck' : ''}`}>{displayName(o, type?.layout)}</span>
+    </button>
+  );
+}
+
+export function displayName(o: EyesObject, layout?: string): string {
+  if (o.name) return o.name;
+  if (layout === 'note') {
+    const first = o.blocks.map((b) => htmlToText(b.text)).find((t) => t.trim());
+    if (first) return first.slice(0, 80);
+  }
+  return '未命名';
+}
+
+// ---------------------------------------------------------------- grid
+
+function GridView({ rows, columns, view, obj }: { rows: EyesObject[]; columns: Relation[]; view: View; obj: EyesObject }) {
+  const toggleSort = (key: string) => {
+    const cur = view.sorts[0];
+    const dir = cur?.key === key && cur.dir === 'asc' ? 'desc' : 'asc';
+    void updateView(obj.id, view.id, { sorts: [{ key, dir }] });
+  };
+  return (
+    <div className="grid-scroll">
+      <table className="grid">
+        <thead>
+          <tr>
+            <th className="col-name" onClick={() => toggleSort('name')}>
+              <span className="rel-icon">Aa</span> 名稱 {view.sorts[0]?.key === 'name' ? (view.sorts[0].dir === 'asc' ? '↑' : '↓') : ''}
+            </th>
+            {columns.map((c) => (
+              <th key={c.key} onClick={() => toggleSort(c.key)}>
+                <span className="rel-icon">{FORMAT_ICON[c.format]}</span> {c.name}{' '}
+                {view.sorts[0]?.key === c.key ? (view.sorts[0].dir === 'asc' ? '↑' : '↓') : ''}
+              </th>
+            ))}
+            <th className="col-menu" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((o) => (
+            <tr key={o.id}>
+              <td className="col-name">
+                <NameCell o={o} />
+              </td>
+              {columns.map((c) => (
+                <td key={c.key}>
+                  <ValueEditor obj={o} rel={c} placeholder="" cell />
+                </td>
+              ))}
+              <td className="col-menu">
+                <RowMenu o={o} container={obj} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- list
+
+function ListView({ rows, columns, obj }: { rows: EyesObject[]; columns: Relation[]; obj: EyesObject }) {
+  return (
+    <div className="list-view">
+      {rows.map((o) => (
+        <div key={o.id} className="list-row">
+          <NameCell o={o} />
+          <div className="list-fields">
+            {columns.map((c) => (
+              <span key={c.key} className="list-field">
+                <ValueView obj={o} rel={c} />
+              </span>
+            ))}
+          </div>
+          <RowMenu o={o} container={obj} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- gallery
+
+function GalleryView({ rows, columns, view }: { rows: EyesObject[]; columns: Relation[]; view: View }) {
+  const ctx = useSpace();
+  return (
+    <div className="gallery">
+      {rows.map((o) => {
+        const type = ctx.typeOf(o);
+        const preview = o.blocks
+          .map((b) => htmlToText(b.text))
+          .filter(Boolean)
+          .join(' ')
+          .slice(0, 140);
+        return (
+          <button key={o.id} className="card" onClick={() => openObject(o.id)}>
+            {view.showCover !== false && (
+              <div className="card-cover" style={coverStyle(o.cover)}>
+                {!o.cover && <span className="card-cover-text">{preview}</span>}
+              </div>
+            )}
+            <div className="card-body">
+              <div className="card-title">
+                <ObjIcon obj={o} type={type} /> <span className="ellipsis">{displayName(o, type?.layout)}</span>
+              </div>
+              {columns.map((c) => (
+                <div key={c.key} className="card-field">
+                  <ValueView obj={o} rel={c} />
+                </div>
+              ))}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- kanban
+
+function KanbanView({
+  rows,
+  columns,
+  view,
+  obj,
+  onCreate,
+}: {
+  rows: EyesObject[];
+  columns: Relation[];
+  view: View;
+  obj: EyesObject;
+  onCreate: (preset: Record<string, RelationValue>) => void;
+}) {
+  const ctx = useSpace();
+  const key = view.groupBy ?? 'status';
+  const rel = ctx.relations.get(key);
+  const groups = groupObjects(rows, key, ctx);
+  const [drag, setDrag] = useState<{ id: string; from: string } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+
+  const valueFor = (groupId: string, o?: EyesObject): RelationValue => {
+    if (!rel) return null;
+    if (rel.format === 'checkbox') return groupId === 'true';
+    if (rel.format === 'tag') {
+      const cur = o ? getValue(o, key, ctx) : [];
+      const list = (Array.isArray(cur) ? cur : []).filter((x) => x !== drag?.from);
+      return groupId ? [...new Set([...list, groupId])] : list;
+    }
+    return groupId || null;
+  };
+
+  const drop = (groupId: string) => {
+    if (!drag || drag.from === groupId) return;
+    const o = ctx.objects.get(drag.id);
+    void setRelationValue(drag.id, key, valueFor(groupId, o));
+    setDrag(null);
+    setOver(null);
+  };
+
+  return (
+    <div className="kanban">
+      {groups.map((g) => (
+        <div
+          key={g.id}
+          className={`kanban-col ${over === g.id ? 'over' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(g.id);
+          }}
+          onDragLeave={() => setOver((x) => (x === g.id ? null : x))}
+          onDrop={() => drop(g.id)}
+        >
+          <div className="kanban-head">
+            {g.color ? <Tag label={g.label} color={g.color} /> : <span className="muted">{g.label}</span>}
+            <span className="count">{g.objects.length}</span>
+          </div>
+          <div className="kanban-cards">
+            {g.objects.map((o) => {
+              const type = ctx.typeOf(o);
+              return (
+                <div
+                  key={o.id}
+                  className="kanban-card"
+                  draggable
+                  onDragStart={() => setDrag({ id: o.id, from: g.id })}
+                  onDragEnd={() => {
+                    setDrag(null);
+                    setOver(null);
+                  }}
+                  onClick={() => openObject(o.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === 'Enter' && openObject(o.id)}
+                >
+                  <div className="card-title">
+                    <NameCell o={o} />
+                    <RowMenu o={o} container={obj} />
+                  </div>
+                  {columns
+                    .filter((c) => c.key !== key)
+                    .map((c) => (
+                      <div key={c.key} className="card-field" onClick={(e) => e.stopPropagation()}>
+                        <ValueView obj={o} rel={c} />
+                      </div>
+                    ))}
+                  {type?.layout === 'note' && <div className="muted small">{displayName(o, 'note')}</div>}
+                </div>
+              );
+            })}
+            <button className="kanban-add" onClick={() => onCreate(rel ? { [key]: valueFor(g.id) } : {})}>
+              <Icon name="plus" size={14} /> 新增
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'react';
+import { createObject, ensureFirstSpace } from './db/repo';
+import { db, requestPersistence } from './db/db';
+import { SpaceProvider, useSpace } from './state/space';
+import { navigate, openObject, useRoute } from './state/router';
+import { useUI } from './state/ui';
+import { Sidebar } from './components/Sidebar';
+import { ObjectPage } from './components/ObjectPage';
+import { SearchPalette } from './components/SearchPalette';
+import { Home, Bin, Settings } from './components/Pages';
+import { Library, TypePage } from './components/Library';
+import { GraphView } from './components/Graph';
+import { Icon } from './components/common';
+
+function useTheme() {
+  const theme = useUI((s) => s.theme);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && mq.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#15151a' : '#fbfaf7');
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [theme]);
+}
+
+export default function App() {
+  useTheme();
+  const { spaceId, setSpace } = useUI();
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const first = await ensureFirstSpace();
+      const current = spaceId ? await db.spaces.get(spaceId) : undefined;
+      if (!current || current.deletedAt) setSpace(first.id);
+      void requestPersistence();
+      setReady(true);
+    })().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (error) return <div className="boot">無法開啟本機資料庫：{error}</div>;
+  if (!ready || !spaceId) return <div className="boot">👁️</div>;
+  return (
+    <SpaceProvider spaceId={spaceId} fallback={<div className="boot">👁️</div>}>
+      <Shell />
+    </SpaceProvider>
+  );
+}
+
+function Shell() {
+  const route = useRoute();
+  const space = useSpace();
+  const { sidebarOpen, setSidebar, searchOpen, openSearch, toast } = useUI();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openSearch();
+      } else if (mod && e.key === '\\') {
+        e.preventDefault();
+        setSidebar(!useUI.getState().sidebarOpen);
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        void createObject(space.space.id, `${space.space.id}:type:page`).then((o) => openObject(o.id));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [space.space.id, openSearch, setSidebar]);
+
+  // Collapse the sidebar when the window becomes narrow.
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 900px)');
+    const on = () => mq.matches && setSidebar(false);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [setSidebar]);
+
+  let page;
+  switch (route.name) {
+    case 'object':
+      page = <ObjectPage id={route.id} />;
+      break;
+    case 'type':
+      page = <TypePage id={route.id} />;
+      break;
+    case 'library':
+      page = <Library tab={route.tab} />;
+      break;
+    case 'graph':
+      page = <GraphView />;
+      break;
+    case 'bin':
+      page = <Bin />;
+      break;
+    case 'settings':
+      page = <Settings />;
+      break;
+    default:
+      page = <Home />;
+  }
+
+  return (
+    <div className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+      {sidebarOpen && <div className="scrim" onClick={() => setSidebar(false)} />}
+      {sidebarOpen && <Sidebar />}
+      {page}
+      <MobileNav />
+      {searchOpen && <SearchPalette />}
+      {toast && (
+        <div className="toast" role="status" key={toast.id}>
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MobileNav() {
+  const space = useSpace();
+  const { openSearch, setSidebar } = useUI();
+  const route = useRoute();
+  return (
+    <nav className="mobile-nav" aria-label="主要導覽">
+      <button aria-label="返回" onClick={() => history.back()}>
+        <Icon name="back" size={22} />
+      </button>
+      <button aria-label="首頁" className={route.name === 'home' ? 'on' : ''} onClick={() => navigate({ name: 'home' })}>
+        <Icon name="home" size={22} />
+      </button>
+      <button
+        aria-label="新增物件"
+        className="fab"
+        onClick={async () => {
+          const o = await createObject(space.space.id, `${space.space.id}:type:page`);
+          openObject(o.id);
+        }}
+      >
+        <Icon name="plus" size={24} />
+      </button>
+      <button aria-label="搜尋" onClick={openSearch}>
+        <Icon name="search" size={22} />
+      </button>
+      <button aria-label="側欄" onClick={() => setSidebar(true)}>
+        <Icon name="widget" size={22} />
+      </button>
+    </nav>
+  );
+}

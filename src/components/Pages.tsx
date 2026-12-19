@@ -1,0 +1,327 @@
+import { useEffect, useState } from 'react';
+import type { EyesObject } from '../db/schema';
+import { createObject, deleteForever, deleteSpace, setArchived, updateSpace } from '../db/repo';
+import { exportBackup, importBackup, parseBackup } from '../db/backup';
+import { requestPersistence } from '../db/db';
+import { openTextFile, saveTextFile, isTauri } from '../lib/platform';
+import { useSpace } from '../state/space';
+import { navigate, openObject } from '../state/router';
+import { useUI, type Theme } from '../state/ui';
+import { EmojiPicker, Icon, ObjIcon, Popover, coverStyle, formatDate, relativeTime, usePopover } from './common';
+import { TopBar } from './TopBar';
+import { displayName } from './sets/SetView';
+
+// ---------------------------------------------------------------- home
+
+export function Home() {
+  const space = useSpace();
+  const openSearch = useUI((s) => s.openSearch);
+  const live = space.all.filter((o) => !o.isArchived && !o.isTemplate);
+  const favorites = live.filter((o) => o.isFavorite);
+  const recent = [...live].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
+  const quick = space.typeList.filter((t) => t.layout !== 'collection').slice(0, 6);
+  const hour = new Date().getHours();
+  const greet = hour < 5 ? '夜深了' : hour < 12 ? '早安' : hour < 18 ? '午安' : '晚安';
+
+  const card = (o: EyesObject) => {
+    const type = space.typeOf(o);
+    return (
+      <button key={o.id} className="home-card" onClick={() => openObject(o.id)}>
+        <div className="home-card-cover" style={coverStyle(o.cover)} />
+        <div className="home-card-body">
+          <ObjIcon obj={o} type={type} size={22} />
+          <span className="ellipsis">{displayName(o, type?.layout)}</span>
+        </div>
+        <div className="muted small">
+          {type?.name} · {relativeTime(o.updatedAt)}
+        </div>
+      </button>
+    );
+  };
+
+  return (
+    <div className="main">
+      <TopBar title="首頁" />
+      <div className="page-scroll">
+        <div className="home">
+          <h1 className="home-greet">
+            {greet}，<span className="muted">{space.space.icon} {space.space.name}</span>
+          </h1>
+          <button className="home-search" onClick={openSearch}>
+            <Icon name="search" /> 搜尋或建立物件… <span className="kbd hide-mobile">Ctrl K</span>
+          </button>
+          <div className="quick-create">
+            {quick.map((t) => (
+              <button
+                key={t.id}
+                className="quick-btn"
+                onClick={async () => {
+                  const o = await createObject(space.space.id, t.id);
+                  openObject(o.id);
+                }}
+              >
+                <span className="quick-icon">{t.icon}</span>
+                <span>{t.name}</span>
+              </button>
+            ))}
+          </div>
+          {favorites.length > 0 && (
+            <>
+              <h2 className="section-title">⭐ 我的最愛</h2>
+              <div className="home-grid">{favorites.map(card)}</div>
+            </>
+          )}
+          <h2 className="section-title">🕘 最近編輯</h2>
+          <div className="home-list">
+            {recent.map((o) => {
+              const type = space.typeOf(o);
+              return (
+                <button key={o.id} className="home-row" onClick={() => openObject(o.id)}>
+                  <ObjIcon obj={o} type={type} />
+                  <span className="ellipsis grow">{displayName(o, type?.layout)}</span>
+                  <span className="muted small">{type?.name}</span>
+                  <span className="muted small">{relativeTime(o.updatedAt)}</span>
+                </button>
+              );
+            })}
+            {recent.length === 0 && <div className="menu-empty">建立第一個物件吧！</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- bin
+
+export function Bin() {
+  const space = useSpace();
+  const archived = space.all.filter((o) => o.isArchived).sort((a, b) => b.updatedAt - a.updatedAt);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => {
+    const n = new Set(sel);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setSel(n);
+  };
+  const ids = sel.size ? [...sel] : archived.map((o) => o.id);
+  return (
+    <div className="main">
+      <TopBar title="垃圾桶" />
+      <div className="page-scroll">
+        <div className="page-inner narrow">
+          <h1 className="page-title">🗑 垃圾桶</h1>
+          <p className="muted">移到垃圾桶的物件仍保留在裝置上，可以還原；永久刪除後只會留下同步用的刪除記錄。</p>
+          {archived.length > 0 && (
+            <div className="row gap">
+              <button
+                className="btn"
+                onClick={() => {
+                  void setArchived(ids, false);
+                  setSel(new Set());
+                }}
+              >
+                <Icon name="restore" /> {sel.size ? `還原 ${sel.size} 個` : '全部還原'}
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  if (!confirm(`永久刪除 ${ids.length} 個物件？此操作無法復原。`)) return;
+                  void deleteForever(ids);
+                  setSel(new Set());
+                }}
+              >
+                <Icon name="bin" /> {sel.size ? `永久刪除 ${sel.size} 個` : '清空垃圾桶'}
+              </button>
+            </div>
+          )}
+          <div className="home-list">
+            {archived.map((o) => {
+              const type = space.typeOf(o);
+              return (
+                <div key={o.id} className="home-row">
+                  <input type="checkbox" checked={sel.has(o.id)} onChange={() => toggle(o.id)} aria-label="選取" />
+                  <button className="row-link grow" onClick={() => openObject(o.id)}>
+                    <ObjIcon obj={o} type={type} /> <span className="ellipsis">{displayName(o, type?.layout)}</span>
+                  </button>
+                  <span className="muted small">{relativeTime(o.updatedAt)}</span>
+                </div>
+              );
+            })}
+            {archived.length === 0 && <div className="menu-empty">垃圾桶是空的</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- settings
+
+export function Settings() {
+  const space = useSpace();
+  const { theme, setTheme, showToast, setSpace } = useUI();
+  const iconPop = usePopover();
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [usage, setUsage] = useState<string>('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void navigator.storage?.persisted?.().then(setPersisted);
+    void navigator.storage?.estimate?.().then((e) => {
+      if (e.usage != null) setUsage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`);
+    });
+  }, []);
+
+  const doExport = async (all: boolean) => {
+    const data = await exportBackup(all ? undefined : space.space.id);
+    const stamp = formatDate(Date.now()).replace(/\//g, '-');
+    const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}-${stamp}.json`, JSON.stringify(data), 'json');
+    if (ok) showToast('備份已匯出');
+  };
+
+  const doImport = async () => {
+    setBusy(true);
+    try {
+      const text = await openTextFile('json');
+      if (!text) return;
+      const stats = await importBackup(parseBackup(text));
+      showToast(`合併完成：新增 ${stats.added}、更新 ${stats.updated}、略過 ${stats.skipped}`);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="main">
+      <TopBar title="設定" />
+      <div className="page-scroll">
+        <div className="page-inner narrow settings">
+          <h1 className="page-title">設定</h1>
+
+          <section className="settings-card">
+            <h2>空間</h2>
+            <div className="row gap">
+              <button className="space-icon big" onClick={iconPop.open} aria-label="變更空間圖示">
+                {space.space.icon}
+              </button>
+              <input
+                className="input grow"
+                defaultValue={space.space.name}
+                key={space.space.id}
+                aria-label="空間名稱"
+                onBlur={(e) => e.target.value.trim() && void updateSpace(space.space.id, { name: e.target.value.trim() })}
+              />
+            </div>
+            <p className="muted small">建立於 {formatDate(space.space.createdAt)} · {space.all.length} 個物件</p>
+            {space.spaces.length > 1 && (
+              <button
+                className="btn danger small"
+                onClick={() => {
+                  if (!confirm(`刪除空間「${space.space.name}」與其中所有物件？`)) return;
+                  const other = space.spaces.find((s) => s.id !== space.space.id)!;
+                  void deleteSpace(space.space.id).then(() => {
+                    setSpace(other.id);
+                    navigate({ name: 'home' }, true);
+                  });
+                }}
+              >
+                刪除此空間
+              </button>
+            )}
+          </section>
+
+          <section className="settings-card">
+            <h2>外觀</h2>
+            <div className="seg">
+              {(
+                [
+                  ['light', '淺色'],
+                  ['dark', '深色'],
+                  ['system', '跟隨系統'],
+                ] as [Theme, string][]
+              ).map(([k, label]) => (
+                <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="settings-card">
+            <h2>離線資料與備份</h2>
+            <p>
+              EYES 是<b>離線優先</b>的：所有物件都儲存在這台裝置的本機資料庫，不需要帳號或網路。
+              {usage && <> 目前使用 {usage}。</>}
+            </p>
+            <p className="muted small">
+              {isTauri() ? '桌面／手機 App 的資料存放在應用程式資料夾中。' : '瀏覽器版本的資料存放在此網站的 IndexedDB。'}
+              {persisted === false && ' 系統可能在空間不足時清除資料。'}
+              {persisted === true && ' 已啟用永久儲存。'}
+            </p>
+            {persisted === false && (
+              <button className="btn small" onClick={async () => setPersisted(await requestPersistence())}>
+                要求永久儲存
+              </button>
+            )}
+            <div className="row gap wrap">
+              <button className="btn" onClick={() => void doExport(false)}>
+                <Icon name="export" /> 匯出此空間
+              </button>
+              <button className="btn" onClick={() => void doExport(true)}>
+                <Icon name="export" /> 匯出全部
+              </button>
+              <button className="btn primary" disabled={busy} onClick={() => void doImport()}>
+                <Icon name="restore" /> 匯入並合併…
+              </button>
+            </div>
+            <p className="muted small">
+              匯入會<b>合併</b>而不是覆蓋：每個物件保留最後修改的版本，刪除記錄也會同步。可以用這個方式在電腦與手機之間交換資料（例如透過隨身碟或雲端硬碟資料夾）。
+            </p>
+          </section>
+
+          <section className="settings-card">
+            <h2>快捷鍵</h2>
+            <table className="shortcuts">
+              <tbody>
+                {[
+                  ['Ctrl K', '搜尋 / 建立物件'],
+                  ['Ctrl N', '新增頁面'],
+                  ['Ctrl \\', '開關側欄'],
+                  ['/', '區塊選單'],
+                  ['@', '提及物件'],
+                  ['Ctrl B / I / U', '粗體 / 斜體 / 底線'],
+                  ['Ctrl Shift S', '刪除線'],
+                  ['Ctrl E', '行內程式碼'],
+                  ['Tab / Shift Tab', '縮排 / 取消縮排'],
+                  ['# ␣  - ␣  [] ␣  > ␣', 'Markdown 快捷'],
+                ].map(([k, v]) => (
+                  <tr key={k}>
+                    <td>
+                      <span className="kbd">{k}</span>
+                    </td>
+                    <td>{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <p className="muted small center">EYES 0.1.0 · A place to store and watch your thoughts grow.</p>
+        </div>
+      </div>
+      {iconPop.anchor && (
+        <Popover anchor={iconPop.anchor} onClose={iconPop.close} width={320}>
+          <EmojiPicker
+            onPick={(icon) => {
+              void updateSpace(space.space.id, { icon });
+              iconPop.close();
+            }}
+          />
+        </Popover>
+      )}
+    </div>
+  );
+}

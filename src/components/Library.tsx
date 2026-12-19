@@ -1,0 +1,362 @@
+import { useState } from 'react';
+import type { Layout, Relation, RelationFormat } from '../db/schema';
+import { createObject, createRelation, createType, deleteRelation, deleteType, setAsDefaultTemplate, updateRelation, updateType } from '../db/repo';
+import { useSpace } from '../state/space';
+import { navigate, openObject } from '../state/router';
+import { EmojiPicker, Icon, ObjIcon, Popover, relativeTime, usePopover } from './common';
+import { FORMAT_ICON, FORMAT_LABEL, ValueEditor } from './RelationValue';
+import { RelationPicker } from './RelationsPanel';
+import { TopBar } from './TopBar';
+import { displayName } from './sets/SetView';
+
+const LAYOUT_LABEL: Record<Layout, string> = {
+  basic: '基本（標題 + 內容）',
+  note: '筆記（無標題）',
+  todo: '待辦（勾選框）',
+  profile: '人物（圓形頭像）',
+  set: '集合查詢',
+  collection: '收藏集',
+};
+
+export function Library({ tab }: { tab: 'types' | 'relations' }) {
+  const space = useSpace();
+  const [newRel, setNewRel] = useState<{ name: string; format: RelationFormat } | null>(null);
+  const counts = new Map<string, number>();
+  for (const o of space.all) if (!o.isArchived && !o.isTemplate) counts.set(o.typeId, (counts.get(o.typeId) ?? 0) + 1);
+  const relUse = (key: string) => space.typeList.filter((t) => t.relationKeys.includes(key)).length;
+
+  return (
+    <div className="main">
+      <TopBar title="資料庫" />
+      <div className="page-scroll">
+        <div className="page-inner">
+          <h1 className="page-title">資料庫</h1>
+          <div className="seg big">
+            <button className={tab === 'types' ? 'on' : ''} onClick={() => navigate({ name: 'library', tab: 'types' }, true)}>
+              類型
+            </button>
+            <button className={tab === 'relations' ? 'on' : ''} onClick={() => navigate({ name: 'library', tab: 'relations' }, true)}>
+              關聯
+            </button>
+          </div>
+
+          {tab === 'types' && (
+            <div className="type-grid">
+              {space.typeList.map((t) => (
+                <button key={t.id} className="type-card" onClick={() => navigate({ name: 'type', id: t.id })}>
+                  <span className="type-icon">{t.icon}</span>
+                  <span className="type-name">{t.name}</span>
+                  <span className="muted small">
+                    {counts.get(t.id) ?? 0} 個物件 · {t.system ? '內建' : '自訂'}
+                  </span>
+                </button>
+              ))}
+              <button
+                className="type-card add"
+                onClick={async () => {
+                  const t = await createType(space.space.id, { name: '新類型' });
+                  navigate({ name: 'type', id: t.id });
+                }}
+              >
+                <Icon name="plus" size={22} />
+                <span>新增類型</span>
+              </button>
+            </div>
+          )}
+
+          {tab === 'relations' && (
+            <div className="rel-table">
+              {space.relationList
+                .filter((r) => !r.key.startsWith('__'))
+                .sort((a, b) => Number(!!a.readonly) - Number(!!b.readonly) || a.createdAt - b.createdAt)
+                .map((r) => (
+                  <RelationRow key={r.id} rel={r} uses={relUse(r.key)} />
+                ))}
+              {newRel ? (
+                <div className="rel-table-row">
+                  <input
+                    className="input grow"
+                    autoFocus
+                    placeholder="關聯名稱"
+                    value={newRel.name}
+                    onChange={(e) => setNewRel({ ...newRel, name: e.target.value })}
+                  />
+                  <select className="input" value={newRel.format} onChange={(e) => setNewRel({ ...newRel, format: e.target.value as RelationFormat })}>
+                    {(Object.keys(FORMAT_LABEL) as RelationFormat[]).map((f) => (
+                      <option key={f} value={f}>
+                        {FORMAT_LABEL[f]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="btn primary small"
+                    disabled={!newRel.name.trim()}
+                    onClick={async () => {
+                      await createRelation(space.space.id, newRel.name, newRel.format);
+                      setNewRel(null);
+                    }}
+                  >
+                    建立
+                  </button>
+                  <button className="btn ghost small" onClick={() => setNewRel(null)}>
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button className="btn ghost" onClick={() => setNewRel({ name: '', format: 'text' })}>
+                  <Icon name="plus" /> 新增關聯
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
+  return (
+    <div className="rel-table-row">
+      <span className="rel-icon">{FORMAT_ICON[rel.format]}</span>
+      {rel.readonly ? (
+        <span className="grow">{rel.name}</span>
+      ) : (
+        <input
+          className="input ghost-input grow"
+          defaultValue={rel.name}
+          aria-label="關聯名稱"
+          onBlur={(e) => e.target.value.trim() && e.target.value !== rel.name && void updateRelation(rel.id, { name: e.target.value.trim() })}
+        />
+      )}
+      <span className="muted small">{FORMAT_LABEL[rel.format]}</span>
+      <span className="muted small rel-uses">{rel.readonly ? '系統' : `${uses} 個類型`}</span>
+      {!rel.system ? (
+        <button
+          className="icon-btn tiny"
+          aria-label="刪除關聯"
+          onClick={() => confirm(`刪除關聯「${rel.name}」？已填入的值會保留在物件中但不再顯示。`) && void deleteRelation(rel.id)}
+        >
+          <Icon name="bin" size={14} />
+        </button>
+      ) : (
+        <span className="icon-spacer" />
+      )}
+    </div>
+  );
+}
+
+export function TypePage({ id }: { id: string }) {
+  const space = useSpace();
+  const type = space.types.get(id);
+  const iconPop = usePopover();
+  const relPop = usePopover();
+  if (!type || type.deletedAt) {
+    return (
+      <div className="main">
+        <TopBar title="類型" />
+        <div className="center-msg">找不到這個類型。</div>
+      </div>
+    );
+  }
+  const objects = space.all.filter((o) => o.typeId === type.id && !o.isArchived && !o.isTemplate).sort((a, b) => b.updatedAt - a.updatedAt);
+  const templates = space.all.filter((o) => o.typeId === type.id && o.isTemplate && !o.isArchived);
+  const rels = type.relationKeys.map((k) => space.relations.get(k)).filter((r): r is Relation => !!r);
+  const fixedLayout = type.layout === 'set' || type.layout === 'collection';
+
+  const move = (i: number, d: -1 | 1) => {
+    const keys = [...type.relationKeys];
+    const j = i + d;
+    if (j < 0 || j >= keys.length) return;
+    [keys[i], keys[j]] = [keys[j], keys[i]];
+    void updateType(type.id, { relationKeys: keys });
+  };
+
+  return (
+    <div className="main">
+      <TopBar title={`類型：${type.name}`} />
+      <div className="page-scroll">
+        <div className="page-inner">
+          <div className="type-head">
+            <button className="type-icon big" onClick={iconPop.open} aria-label="變更類型圖示">
+              {type.icon}
+            </button>
+            <div className="grow">
+              <input
+                key={type.id + 'n'}
+                className="input title-like"
+                defaultValue={type.name}
+                aria-label="類型名稱"
+                onBlur={(e) => e.target.value.trim() && void updateType(type.id, { name: e.target.value.trim() })}
+              />
+              <div className="row gap wrap">
+                <label className="field inline">
+                  <span>複數名稱</span>
+                  <input
+                    key={type.id + 'p'}
+                    className="input"
+                    defaultValue={type.pluralName}
+                    onBlur={(e) => e.target.value.trim() && void updateType(type.id, { pluralName: e.target.value.trim() })}
+                  />
+                </label>
+                <label className="field inline">
+                  <span>版面</span>
+                  <select className="input" value={type.layout} disabled={fixedLayout} onChange={(e) => void updateType(type.id, { layout: e.target.value as Layout })}>
+                    {(Object.keys(LAYOUT_LABEL) as Layout[])
+                      .filter((l) => fixedLayout || (l !== 'set' && l !== 'collection'))
+                      .map((l) => (
+                        <option key={l} value={l}>
+                          {LAYOUT_LABEL[l]}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+            {!type.system && (
+              <button
+                className="btn danger small"
+                onClick={() => {
+                  if (!confirm(`刪除類型「${type.name}」？現有物件會保留，但需要變更類型。`)) return;
+                  void deleteType(type.id);
+                  navigate({ name: 'library', tab: 'types' }, true);
+                }}
+              >
+                刪除類型
+              </button>
+            )}
+          </div>
+
+          {!fixedLayout && (
+            <>
+              <h2 className="section-title">建議關聯</h2>
+              <p className="muted small">這些關聯會顯示在每個「{type.name}」物件上。</p>
+              <div className="rel-table">
+                {rels.map((r, i) => (
+                  <div key={r.key} className="rel-table-row">
+                    <span className="rel-icon">{FORMAT_ICON[r.format]}</span>
+                    <span className="grow">{r.name}</span>
+                    <span className="muted small">{FORMAT_LABEL[r.format]}</span>
+                    <button className="icon-btn tiny" aria-label="上移" onClick={() => move(i, -1)}>
+                      ↑
+                    </button>
+                    <button className="icon-btn tiny" aria-label="下移" onClick={() => move(i, 1)}>
+                      ↓
+                    </button>
+                    <button
+                      className="icon-btn tiny"
+                      aria-label="移除"
+                      onClick={() => void updateType(type.id, { relationKeys: type.relationKeys.filter((k) => k !== r.key) })}
+                    >
+                      <Icon name="close" size={12} />
+                    </button>
+                  </div>
+                ))}
+                <button className="btn ghost" onClick={relPop.open}>
+                  <Icon name="plus" /> 新增關聯
+                </button>
+              </div>
+
+              <h2 className="section-title">範本</h2>
+              <div className="template-row">
+                {templates.map((t) => (
+                  <div key={t.id} className={`template-card ${t.relations.__defaultTemplate ? 'default' : ''}`}>
+                    <button className="template-open" onClick={() => openObject(t.id)}>
+                      <ObjIcon obj={t} type={type} size={22} />
+                      <span className="ellipsis">{t.name || '未命名範本'}</span>
+                    </button>
+                    {t.relations.__defaultTemplate ? (
+                      <span className="muted small">預設</span>
+                    ) : (
+                      <button className="btn ghost small" onClick={() => void setAsDefaultTemplate(t.id)}>
+                        設為預設
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  className="template-card add"
+                  onClick={async () => {
+                    const t = await createObject(space.space.id, type.id, { isTemplate: true, name: `${type.name}範本` });
+                    openObject(t.id);
+                  }}
+                >
+                  <Icon name="plus" /> 新範本
+                </button>
+              </div>
+            </>
+          )}
+
+          <div className="row between">
+            <h2 className="section-title">
+              {type.pluralName} · {objects.length}
+            </h2>
+            <button
+              className="btn primary small"
+              onClick={async () => {
+                const o = await createObject(space.space.id, type.id);
+                openObject(o.id);
+              }}
+            >
+              <Icon name="plus" size={14} /> 新增{type.name}
+            </button>
+          </div>
+          <div className="grid-scroll">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th className="col-name">名稱</th>
+                  {rels.slice(0, 5).map((r) => (
+                    <th key={r.key}>
+                      <span className="rel-icon">{FORMAT_ICON[r.format]}</span> {r.name}
+                    </th>
+                  ))}
+                  <th>修改</th>
+                </tr>
+              </thead>
+              <tbody>
+                {objects.map((o) => (
+                  <tr key={o.id}>
+                    <td className="col-name">
+                      <button className="name-cell" onClick={() => openObject(o.id)}>
+                        <ObjIcon obj={o} type={type} /> <span className="ellipsis">{displayName(o, type.layout)}</span>
+                      </button>
+                    </td>
+                    {rels.slice(0, 5).map((r) => (
+                      <td key={r.key}>
+                        <ValueEditor obj={o} rel={r} placeholder="" cell />
+                      </td>
+                    ))}
+                    <td className="muted small">{relativeTime(o.updatedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {objects.length === 0 && <div className="menu-empty">還沒有{type.name}</div>}
+          </div>
+        </div>
+      </div>
+      {iconPop.anchor && (
+        <Popover anchor={iconPop.anchor} onClose={iconPop.close} width={320}>
+          <EmojiPicker
+            onPick={(icon) => {
+              void updateType(type.id, { icon });
+              iconPop.close();
+            }}
+          />
+        </Popover>
+      )}
+      {relPop.anchor && (
+        <Popover anchor={relPop.anchor} onClose={relPop.close} width={300}>
+          <RelationPicker
+            exclude={type.relationKeys}
+            onPick={(key) => {
+              relPop.close();
+              void updateType(type.id, { relationKeys: [...type.relationKeys, key] });
+            }}
+          />
+        </Popover>
+      )}
+    </div>
+  );
+}

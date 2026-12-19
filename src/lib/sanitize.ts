@@ -1,0 +1,108 @@
+// Inline rich text is stored as a tiny, allowlisted subset of HTML.
+// Anything else (scripts, styles, event handlers, unknown tags) is removed.
+
+const ALLOWED: Record<string, string[]> = {
+  B: [],
+  STRONG: [],
+  I: [],
+  EM: [],
+  U: [],
+  S: [],
+  STRIKE: [],
+  CODE: [],
+  A: ['href'],
+  SPAN: ['data-mention', 'class'],
+  BR: [],
+};
+
+const RENAME: Record<string, string> = { STRONG: 'b', EM: 'i', STRIKE: 's' };
+
+function safeHref(href: string): string | null {
+  const v = href.trim();
+  if (/^(https?:|mailto:|tel:)/i.test(v)) return v;
+  return null;
+}
+
+function cleanNode(node: Node, out: Document): Node | null {
+  if (node.nodeType === Node.TEXT_NODE) return out.createTextNode(node.textContent ?? '');
+  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  const el = node as Element;
+  const tag = el.tagName.toUpperCase();
+  const children = Array.from(el.childNodes)
+    .map((c) => cleanNode(c, out))
+    .filter((c): c is Node => c !== null);
+
+  if (!(tag in ALLOWED)) {
+    // Unwrap unknown elements but keep their text; drop dangerous ones entirely.
+    if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE'].includes(tag)) return null;
+    const frag = out.createDocumentFragment();
+    if (tag === 'DIV' || tag === 'P') {
+      // contentEditable may wrap lines in divs; keep them as line breaks.
+      if (frag.childNodes.length === 0 && el.previousSibling) frag.appendChild(out.createElement('br'));
+    }
+    children.forEach((c) => frag.appendChild(c));
+    return frag;
+  }
+
+  const copy = out.createElement(RENAME[tag] ?? tag.toLowerCase());
+  for (const attr of ALLOWED[tag]) {
+    const v = el.getAttribute(attr);
+    if (v == null) continue;
+    if (attr === 'href') {
+      const href = safeHref(v);
+      if (href) copy.setAttribute('href', href);
+    } else if (attr === 'class') {
+      if (v === 'mention') copy.setAttribute('class', 'mention');
+    } else if (attr === 'data-mention') {
+      if (/^[\w:-]+$/.test(v)) copy.setAttribute('data-mention', v);
+    }
+  }
+  if (tag === 'SPAN' && !copy.hasAttribute('data-mention')) {
+    // Plain spans carry no meaning; unwrap them.
+    const frag = out.createDocumentFragment();
+    children.forEach((c) => frag.appendChild(c));
+    return frag;
+  }
+  if (tag === 'A') {
+    copy.setAttribute('target', '_blank');
+    copy.setAttribute('rel', 'noopener noreferrer');
+  }
+  if (tag === 'SPAN') copy.setAttribute('contenteditable', 'false');
+  children.forEach((c) => copy.appendChild(c));
+  return copy;
+}
+
+export function sanitizeInline(html: string): string {
+  if (!html) return '';
+  const parsed = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const out = document.implementation.createHTMLDocument('');
+  const wrap = out.createElement('div');
+  Array.from(parsed.body.childNodes).forEach((n) => {
+    const c = cleanNode(n, out);
+    if (c) wrap.appendChild(c);
+  });
+  let result = wrap.innerHTML;
+  // A lone trailing <br> is a contentEditable artifact.
+  result = result.replace(/(<br>)+$/, '');
+  return result;
+}
+
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Plain text of stored inline HTML (for search, titles, exports). */
+export function htmlToText(html: string): string {
+  if (!html) return '';
+  const doc = new DOMParser().parseFromString(`<body>${html.replace(/<br\s*\/?>/gi, '\n')}</body>`, 'text/html');
+  return doc.body.textContent ?? '';
+}
+
+/** Object ids mentioned inline. */
+export function mentionIds(html: string): string[] {
+  const ids: string[] = [];
+  const re = /data-mention="([\w:-]+)"/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) ids.push(m[1]);
+  return ids;
+}

@@ -1,0 +1,391 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { EyesObject, ObjectType, OptionColor } from '../db/schema';
+
+// ---------------------------------------------------------------- icons
+
+export function ObjIcon({ obj, type, size = 18 }: { obj?: EyesObject; type?: ObjectType; size?: number }) {
+  const style: CSSProperties = { width: size, height: size, fontSize: size * 0.82, lineHeight: `${size}px` };
+  if (obj?.icon) return <span className="obj-icon" style={style}>{obj.icon}</span>;
+  if (type?.layout === 'todo' && obj) {
+    return <span className={`obj-icon todo-box ${obj.relations.done ? 'done' : ''}`} style={style} />;
+  }
+  if (type?.layout === 'profile' && obj) {
+    const letter = (obj.name || '?').trim().charAt(0).toUpperCase() || '?';
+    return (
+      <span className="obj-icon avatar" style={{ ...style, fontSize: size * 0.55 }}>
+        {letter}
+      </span>
+    );
+  }
+  const fallback = type?.icon ?? '📄';
+  return (
+    <span className="obj-icon faded" style={style}>
+      {fallback}
+    </span>
+  );
+}
+
+export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+  return (
+    <svg className="ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+export type IconName = keyof typeof ICONS;
+const ICONS = {
+  plus: <path d="M12 5v14M5 12h14" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </>
+  ),
+  back: <path d="m15 18-6-6 6-6" />,
+  forward: <path d="m9 18 6-6-6-6" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.2" fill="currentColor" />
+    </>
+  ),
+  star: <path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" />,
+  relations: (
+    <>
+      <path d="M4 6h10M4 12h16M4 18h7" />
+      <circle cx="18" cy="6" r="2" />
+      <circle cx="15" cy="18" r="2" />
+    </>
+  ),
+  library: (
+    <>
+      <rect x="4" y="4" width="6" height="6" rx="1.5" />
+      <rect x="14" y="4" width="6" height="6" rx="1.5" />
+      <rect x="4" y="14" width="6" height="6" rx="1.5" />
+      <circle cx="17" cy="17" r="3" />
+    </>
+  ),
+  graph: (
+    <>
+      <circle cx="6" cy="6" r="2.2" />
+      <circle cx="18" cy="8" r="2.2" />
+      <circle cx="10" cy="18" r="2.2" />
+      <path d="M8 7l8 1M7 8l2 8M12 17l5-7" />
+    </>
+  ),
+  bin: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </>
+  ),
+  home: <path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  drag: (
+    <>
+      <circle cx="9" cy="6" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="6" r="1.2" fill="currentColor" />
+      <circle cx="9" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="9" cy="18" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="18" r="1.2" fill="currentColor" />
+    </>
+  ),
+  chevron: <path d="m9 6 6 6-6 6" />,
+  down: <path d="m6 9 6 6 6-6" />,
+  grid: <path d="M3 5h18M3 12h18M3 19h18M9 5v14M15 5v14" />,
+  list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
+  gallery: (
+    <>
+      <rect x="3" y="3" width="8" height="8" rx="1.5" />
+      <rect x="13" y="3" width="8" height="8" rx="1.5" />
+      <rect x="3" y="13" width="8" height="8" rx="1.5" />
+      <rect x="13" y="13" width="8" height="8" rx="1.5" />
+    </>
+  ),
+  kanban: (
+    <>
+      <rect x="3" y="4" width="5" height="16" rx="1.5" />
+      <rect x="10" y="4" width="5" height="10" rx="1.5" />
+      <rect x="17" y="4" width="4" height="13" rx="1.5" />
+    </>
+  ),
+  filter: <path d="M3 5h18l-7 8v6l-4 2v-8z" />,
+  sort: <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />,
+  eye: (
+    <>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  link: <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />,
+  check: <path d="m5 12 5 5 9-10" />,
+  offline: (
+    <>
+      <path d="M12 3v12M7 10l5 5 5-5" />
+      <path d="M4 19h16" />
+    </>
+  ),
+  restore: <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />,
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+    </>
+  ),
+  archive: <path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" />,
+  export: <path d="M12 3v12M7 8l5-5 5 5M5 15v5h14v-5" />,
+  template: <path d="M4 4h16v5H4zM4 13h7v7H4zM15 13h5v7h-5z" />,
+  widget: (
+    <>
+      <rect x="3" y="3" width="7" height="9" rx="1.5" />
+      <rect x="14" y="3" width="7" height="5" rx="1.5" />
+      <rect x="14" y="12" width="7" height="9" rx="1.5" />
+      <rect x="3" y="16" width="7" height="5" rx="1.5" />
+    </>
+  ),
+  type: (
+    <>
+      <path d="M12 3 3 8l9 5 9-5z" />
+      <path d="m3 13 9 5 9-5" />
+    </>
+  ),
+};
+
+// ---------------------------------------------------------------- popover
+
+export interface Anchor {
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+}
+
+export function anchorOf(el: Element | null): Anchor {
+  const r = el?.getBoundingClientRect();
+  return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: 100, y: 100 };
+}
+
+/** A floating panel placed under an anchor, kept on screen, closed on outside click / Escape. */
+export function Popover({
+  anchor,
+  onClose,
+  children,
+  width = 260,
+  className = '',
+  placement = 'below',
+}: {
+  anchor: Anchor;
+  onClose: () => void;
+  children: ReactNode;
+  width?: number;
+  className?: string;
+  placement?: 'below' | 'right';
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = Math.min(width, vw - 16);
+    let left = placement === 'right' ? anchor.x + (anchor.w ?? 0) + 4 : anchor.x;
+    let top = placement === 'right' ? anchor.y : anchor.y + (anchor.h ?? 0) + 6;
+    left = Math.max(8, Math.min(left, vw - w - 8));
+    const h = el.offsetHeight;
+    const spaceBelow = vh - top - 8;
+    if (h > spaceBelow && anchor.y > vh / 2) {
+      // Flip above the anchor.
+      const above = anchor.y - 6;
+      top = Math.max(8, above - h);
+      setPos({ left, top, maxH: above - 8 });
+    } else {
+      setPos({ left, top, maxH: Math.max(160, spaceBelow) });
+    }
+  }, [anchor.x, anchor.y, anchor.w, anchor.h, width, placement]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="pop-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onTouchStart={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={ref}
+        className={`popover ${className}`}
+        style={{ left: pos.left, top: pos.top, width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxH }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export interface MenuItem {
+  label: string;
+  icon?: IconName | string;
+  danger?: boolean;
+  hint?: string;
+  checked?: boolean;
+  onClick: () => void;
+}
+
+export function MenuList({ items, onClose }: { items: (MenuItem | 'sep')[]; onClose: () => void }) {
+  return (
+    <div className="menu" role="menu">
+      {items.map((it, i) =>
+        it === 'sep' ? (
+          <div key={i} className="menu-sep" />
+        ) : (
+          <button
+            key={i}
+            role="menuitem"
+            className={`menu-item ${it.danger ? 'danger' : ''}`}
+            onClick={() => {
+              onClose();
+              it.onClick();
+            }}
+          >
+            {it.icon && (it.icon in ICONS ? <Icon name={it.icon as IconName} /> : <span className="menu-emoji">{it.icon}</span>)}
+            <span className="grow">{it.label}</span>
+            {it.checked && <Icon name="check" />}
+            {it.hint && <span className="hint">{it.hint}</span>}
+          </button>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** Hook for "button that opens a popover". */
+export function usePopover() {
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  return {
+    anchor,
+    open: (e: { currentTarget: Element }) => setAnchor(anchorOf(e.currentTarget)),
+    openAt: (a: Anchor) => setAnchor(a),
+    close: () => setAnchor(null),
+  };
+}
+
+// ---------------------------------------------------------------- emoji picker
+
+const EMOJI_GROUPS: [string, string][] = [
+  ['常用', '📄 🗒️ ✅ ☑️ 📌 ⭐ 💡 🔥 🎯 🚀 📚 📖 ✏️ 🧠 💭 🌱 🌳 🌸 🌙 ☀️ 👁️ 🔖 🗂️ 🔎'],
+  ['表情', '😀 😄 😊 🙂 😉 😍 🤔 😴 😎 🥳 😢 😡 🤯 😇 🤗 🙃'],
+  ['人物', '👤 👥 🧑‍💻 👩‍🎨 🧑‍🍳 👨‍🏫 🧑‍🔬 🦸 🧘 🏃 👋 👏 🙏 💪'],
+  ['物品', '💼 📦 🧰 🔧 🔑 🎁 📷 🎧 🎮 🖥️ 📱 ⌚ 💰 🧾 📅 🗓️ ⏰ 🏷️ 📎 ✂️'],
+  ['自然', '🌍 🌊 ⛰️ 🌲 🍀 🌻 🍁 🌈 ❄️ ⚡ 🐱 🐶 🦊 🐦 🦋 🐝'],
+  ['飲食', '☕ 🍵 🍰 🍎 🍋 🍕 🍜 🍣 🥗 🍷'],
+  ['符號', '❤️ 🧡 💛 💚 💙 💜 🖤 ✨ ⚠️ ❓ ❗ ➕ 🔴 🟠 🟡 🟢 🔵 🟣'],
+];
+
+export function EmojiPicker({ onPick, onRemove }: { onPick: (e: string) => void; onRemove?: () => void }) {
+  const [custom, setCustom] = useState('');
+  return (
+    <div className="emoji-picker">
+      <div className="emoji-top">
+        <input
+          className="input"
+          placeholder="貼上任何表情符號…"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && custom.trim() && onPick(Array.from(custom.trim())[0] ?? '')}
+        />
+        {onRemove && (
+          <button className="btn ghost small" onClick={onRemove}>
+            移除
+          </button>
+        )}
+      </div>
+      <div className="emoji-scroll">
+        {EMOJI_GROUPS.map(([label, list]) => (
+          <div key={label}>
+            <div className="emoji-label">{label}</div>
+            <div className="emoji-grid">
+              {list.split(' ').map((e) => (
+                <button key={e} className="emoji" onClick={() => onPick(e)}>
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- bits
+
+export function Tag({ label, color }: { label: string; color: OptionColor | string }) {
+  return <span className={`tag c-${color}`}>{label}</span>;
+}
+
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="modal-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
+        <div className="modal-head">
+          <h3>{title}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label="關閉">
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function formatDate(t: number | null | undefined, withTime = false): string {
+  if (!t) return '';
+  const d = new Date(t);
+  const date = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+  if (!withTime) return date;
+  return `${date} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function relativeTime(t: number): string {
+  const diff = Date.now() - t;
+  if (diff < 60_000) return '剛剛';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分鐘前`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小時前`;
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`;
+  return formatDate(t);
+}
+
+export const COVERS: Record<string, string> = {
+  'gradient:dawn': 'linear-gradient(120deg, #f6d5c4 0%, #e9c7e8 45%, #b9c8f5 100%)',
+  'gradient:sea': 'linear-gradient(120deg, #a8e6cf 0%, #6fb7d9 60%, #4a6fd1 100%)',
+  'gradient:dusk': 'linear-gradient(120deg, #2b2d5b 0%, #6b4a8a 50%, #e48f7a 100%)',
+  'gradient:moss': 'linear-gradient(120deg, #d8e6b8 0%, #8fbf8f 55%, #3f7b6a 100%)',
+  'gradient:sand': 'linear-gradient(120deg, #f4ece0 0%, #e8d2b0 60%, #c9a27a 100%)',
+  'color:ink': '#1e1d24',
+  'color:sky': '#cfe1ff',
+  'color:rose': '#f8d7de',
+};
+
+export function coverStyle(cover: string): CSSProperties {
+  if (!cover) return {};
+  if (COVERS[cover]) return { background: COVERS[cover] };
+  if (/^(https?:|data:image\/)/.test(cover)) return { backgroundImage: `url("${cover.replace(/"/g, '%22')}")`, backgroundSize: 'cover', backgroundPosition: 'center' };
+  return {};
+}
