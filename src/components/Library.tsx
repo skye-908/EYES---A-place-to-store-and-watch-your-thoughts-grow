@@ -5,7 +5,7 @@ import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { Select } from './Select';
 import { EmojiPicker, Icon, ObjIcon, Popover, relativeTime, usePopover } from './common';
-import { FORMAT_ICON, FORMAT_LABEL, ValueEditor } from './RelationValue';
+import { FORMAT_ICON, FORMAT_LABEL, ProgressRangeEditor, ValueEditor } from './RelationValue';
 import { RelationPicker } from './RelationsPanel';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
@@ -119,6 +119,7 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
 
 function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
   return (
+    <>
     <div className="rel-table-row">
       <span className="rel-icon">{FORMAT_ICON[rel.format]}</span>
       {rel.readonly ? (
@@ -147,6 +148,12 @@ function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
         <span className="icon-spacer" />
       )}
     </div>
+    {rel.format === 'progress' && (
+      <div className="rel-table-sub">
+        <ProgressRangeEditor rel={rel} />
+      </div>
+    )}
+    </>
   );
 }
 

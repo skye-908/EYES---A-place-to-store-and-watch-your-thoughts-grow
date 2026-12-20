@@ -31,6 +31,7 @@ export const FORMAT_LABEL: Record<Relation['format'], string> = {
   email: '電子郵件',
   phone: '電話',
   object: '物件',
+  progress: '數字條',
 };
 
 export const FORMAT_ICON: Record<Relation['format'], string> = {
@@ -44,7 +45,17 @@ export const FORMAT_ICON: Record<Relation['format'], string> = {
   email: '@',
   phone: '☎',
   object: '◇',
+  progress: '▰',
 };
+
+/** A 數字條 property's range (set on the property, shared by every object). */
+export const progressRange = (rel: Relation): [number, number] => [rel.min ?? 0, rel.max ?? 100];
+
+/** How full the bar is for a value, 0–100. */
+export function progressPct(rel: Relation, v: number): number {
+  const [min, max] = progressRange(rel);
+  return max > min ? Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100)) : 0;
+}
 
 /** Read-only rendering of a value. */
 export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Relation; empty?: string }) {
@@ -55,6 +66,19 @@ export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Rela
   }
   if (isEmpty(v)) return <span className="value-empty">{empty}</span>;
   switch (rel.format) {
+    case 'progress': {
+      const n = Number(v);
+      const [min, max] = progressRange(rel);
+      return (
+        <span className="progress-inline" role="meter" aria-valuemin={min} aria-valuemax={max} aria-valuenow={n} aria-label={rel.name}>
+          <b>{n}</b>
+          <span className="progress-inline-track">
+            <span className={`progress-inline-fill ${n > max || n < min ? 'over' : ''}`} style={{ width: `${progressPct(rel, n)}%` }} />
+          </span>
+          <span className="muted small">/{max}</span>
+        </span>
+      );
+    }
     case 'date':
       return <span>{formatDate(Number(v), rel.key === 'updatedAt' || rel.key === 'createdAt' || rel.key === 'lastOpenedAt')}</span>;
     case 'select':
@@ -133,7 +157,7 @@ export function ValueEditor({ obj, rel, placeholder = '空白', cell }: { obj: E
     );
   }
 
-  const inline = ['text', 'number', 'url', 'email', 'phone'].includes(rel.format);
+  const inline = ['text', 'number', 'url', 'email', 'phone', 'progress'].includes(rel.format);
   if (inline && editing && !readonly) {
     return <InlineInput obj={obj} rel={rel} onDone={() => setEditing(false)} />;
   }
@@ -178,8 +202,9 @@ function InlineInput({ obj, rel, onDone }: { obj: EyesObject; rel: Relation; onD
   useEffect(() => ref.current?.focus(), []);
   const save = () => {
     let value: RelationValue = text.trim();
-    if (rel.format === 'number') value = text.trim() === '' ? null : Number(text);
-    if (rel.format === 'number' && Number.isNaN(value)) value = null;
+    const numeric = rel.format === 'number' || rel.format === 'progress';
+    if (numeric) value = text.trim() === '' ? null : Number(text);
+    if (numeric && Number.isNaN(value)) value = null;
     if (rel.format === 'url' && value && !/^[a-z]+:/i.test(String(value))) value = `https://${value}`;
     if (value !== cur) void setRelationValue(obj.id, rel.key, value === '' ? null : value);
     onDone();
@@ -188,7 +213,7 @@ function InlineInput({ obj, rel, onDone }: { obj: EyesObject; rel: Relation; onD
     <input
       ref={ref}
       className="input value-input"
-      type={rel.format === 'number' ? 'number' : rel.format === 'email' ? 'email' : rel.format === 'phone' ? 'tel' : 'text'}
+      type={rel.format === 'number' || rel.format === 'progress' ? 'number' : rel.format === 'email' ? 'email' : rel.format === 'phone' ? 'tel' : 'text'}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={save}
@@ -390,6 +415,77 @@ export function TypeChooser({ obj, onClose }: { obj: EyesObject; onClose: () => 
           {t.id === obj.typeId && <Icon name="check" />}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * A 數字條 property shown large (in a page's relation block): the value, a bar,
+ * and the range, which belongs to the property: changing it changes it for every object.
+ */
+export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) {
+  const ctx = useSpace();
+  const [min, max] = progressRange(rel);
+  const raw = getValue(obj, rel.key, ctx);
+  const value = isEmpty(raw) ? null : Number(raw);
+  const [edit, setEdit] = useState(false);
+  const num = (v: string, fallback: number) => {
+    const n = Number(v);
+    return v.trim() !== '' && Number.isFinite(n) ? n : fallback;
+  };
+  return (
+    <div className="progress-block progress-rel" onKeyDown={(e) => e.stopPropagation()}>
+      <div className="progress-top">
+        <span className="progress-label">
+          <span className="rel-icon">{FORMAT_ICON.progress}</span> {rel.name}
+        </span>
+        <input
+          key={`v${value}`}
+          className="progress-value"
+          type="number"
+          inputMode="decimal"
+          aria-label={`${rel.name}數值`}
+          placeholder="—"
+          defaultValue={value ?? ''}
+          onBlur={(e) => {
+            const t = e.target.value.trim();
+            const n = t === '' ? null : num(t, value ?? min);
+            if (n !== value) void setRelationValue(obj.id, rel.key, n);
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        <span className="muted small progress-range">/ {max}</span>
+        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label="設定上下限" title="設定上下限（屬性的設定，所有物件共用）" onClick={() => setEdit(!edit)}>
+          <Icon name="settings" size={13} />
+        </button>
+      </div>
+      <div className="progress-track" role="meter" aria-valuemin={min} aria-valuemax={max} aria-valuenow={value ?? min} aria-label={rel.name}>
+        <div className={`progress-fill ${value !== null && (value > max || value < min) ? 'over' : ''}`} style={{ width: `${value === null ? 0 : progressPct(rel, value)}%` }} />
+      </div>
+      {edit && <ProgressRangeEditor rel={rel} />}
+    </div>
+  );
+}
+
+/** 下限 / 上限 of a 數字條 property. */
+export function ProgressRangeEditor({ rel }: { rel: Relation }) {
+  const [min, max] = progressRange(rel);
+  const set = (k: 'min' | 'max', v: string) => {
+    const n = Number(v);
+    if (v.trim() === '' || !Number.isFinite(n) || n === (k === 'min' ? min : max)) return;
+    void updateRelation(rel.id, { [k]: n });
+  };
+  return (
+    <div className="progress-limits">
+      <label>
+        下限
+        <input className="input" type="number" inputMode="decimal" aria-label="下限" defaultValue={min} key={`min${min}`} onBlur={(e) => set('min', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      </label>
+      <label>
+        上限
+        <input className="input" type="number" inputMode="decimal" aria-label="上限" defaultValue={max} key={`max${max}`} onBlur={(e) => set('max', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      </label>
+      <span className="muted small">「{rel.name}」的設定，所有物件共用</span>
     </div>
   );
 }

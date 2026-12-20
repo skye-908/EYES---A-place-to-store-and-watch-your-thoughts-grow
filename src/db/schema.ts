@@ -42,7 +42,8 @@ export type RelationFormat =
   | 'url'
   | 'email'
   | 'phone'
-  | 'object';
+  | 'object'
+  | 'progress';
 
 export interface SelectOption {
   id: Id;
@@ -70,6 +71,9 @@ export interface Relation {
   name: string;
   format: RelationFormat;
   options: SelectOption[];
+  /** For `progress` (數字條) relations: the range every object's value is shown in (0 and 100 by default). */
+  min?: number;
+  max?: number;
   /** For `object` relations: limit targets to these type ids (empty = any). */
   objectTypes?: Id[];
   /** Read-only relations computed by the app (created, modified, type...). */

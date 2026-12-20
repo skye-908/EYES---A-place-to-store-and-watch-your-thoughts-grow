@@ -63,25 +63,6 @@ test('phone keyboards: / and @ open their menus without key events; " and > star
   await expect(page.locator('.editor .b-toggle')).toContainText('折疊標題');
 });
 
-test('數字條: a number between limits, shown with a bar; it survives a reload', async ({ page }) => {
-  await newPageTitled(page, '數字條測試');
-  await slash(page, '數字條');
-  const bar = page.locator('.progress-block');
-  await expect(bar.getByRole('meter')).toHaveAttribute('aria-valuenow', '50');
-  await bar.getByLabel('數值').fill('30');
-  await bar.getByLabel('數值').press('Enter');
-  await expect(bar.getByRole('meter')).toHaveAttribute('aria-valuenow', '30');
-  await bar.getByRole('button', { name: '設定上下限' }).click();
-  await bar.getByLabel('上限').fill('60');
-  await bar.getByLabel('上限').press('Enter');
-  await expect(bar.locator('.progress-range')).toHaveText('/ 60');
-  await expect(bar.locator('.progress-fill')).toHaveAttribute('style', /width: 50%/);
-  await page.waitForTimeout(600);
-  await page.reload();
-  await expect(page.locator('.progress-block').getByRole('meter')).toHaveAttribute('aria-valuemax', '60');
-  await expect(page.locator('.progress-block').getByRole('meter')).toHaveAttribute('aria-valuenow', '30');
-});
-
 test('the home page is edited like a page, with recent edits, and blocks pinned from pages', async ({ page }) => {
   await newPageTitled(page, '釘選來源');
   await page.keyboard.type('要放在首頁的話');
@@ -233,4 +214,34 @@ test('the loading screen shows the eye, a bar and the words, then goes', async (
   await expect(page.locator('.splash .splash-text')).toContainText('正在進入系統');
   await expect(page.locator('.home')).toBeVisible();
   await expect(page.locator('.splash')).toHaveCount(0, { timeout: 4000 });
+});
+
+test('數字條 properties: the range is set on the property and shared; pages show the bar', async ({ page }) => {
+  await newPageTitled(page, '好感度A');
+  await page.keyboard.type('/');
+  await page.keyboard.type('數字條', { delay: 20 });
+  await page.keyboard.press('Enter');
+  const prompt = page.getByRole('alertdialog');
+  await prompt.getByRole('textbox').fill('好感度');
+  await prompt.getByRole('button', { name: '建立' }).click();
+  const bar = page.locator('.progress-rel');
+  await bar.getByLabel('好感度數值').fill('30');
+  await bar.getByLabel('好感度數值').press('Enter');
+  await expect(bar.getByRole('meter')).toHaveAttribute('aria-valuenow', '30');
+  await bar.getByRole('button', { name: '設定上下限' }).click();
+  await bar.getByLabel('上限').fill('60');
+  await bar.getByLabel('上限').press('Enter');
+  await expect(bar.locator('.progress-fill')).toHaveAttribute('style', /width: 50%/);
+  await page.waitForTimeout(500);
+
+  // A second page with the same property: same range.
+  await newPageTitled(page, '好感度B');
+  await page.keyboard.type('/');
+  await page.keyboard.type('數字條', { delay: 20 });
+  await page.keyboard.press('Enter');
+  await page.getByRole('alertdialog').getByRole('option', { name: /好感度/ }).click();
+  await expect(page.locator('.progress-rel .progress-range')).toHaveText('/ 60');
+  // The property's range is in the library too.
+  await page.goto('/#/library/relations');
+  await expect(page.locator('.rel-table-sub').getByLabel('上限')).toHaveValue('60');
 });

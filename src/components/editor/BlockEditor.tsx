@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
-import { createObject, pinToHome, setBlocks, updateObject } from '../../db/repo';
+import { createObject, createRelation, pinToHome, setBlocks, updateObject } from '../../db/repo';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
 import { EmojiPicker, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
 import { openProps } from '../ObjectOpen';
-import { FORMAT_ICON, ValueEditor } from '../RelationValue';
+import { FORMAT_ICON, ProgressValue, ValueEditor } from '../RelationValue';
 import {
   caretAtEnd,
   caretAtStart,
@@ -38,7 +38,7 @@ import { CODE_EMBEDS } from '../../lib/embeds';
 import { suggestLines, type Suggestion } from '../../lib/suggest';
 import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
-import { appAlert, appConfirm, appPair, appPrompt } from '../dialogs';
+import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
 import { allBlocks, editTodoName } from '../../lib/blocks';
 import { FOCUS_BLOCK_KEY } from '../EditTodos';
 
@@ -372,6 +372,32 @@ function BlockList({
       case 'mention':
         startMention(id, caretOffset(el), false);
         break;
+      case 'progressRelation': {
+        // A 數字條 property in the page: an existing one, or a new one.
+        const insert = (key: string) => replaceOrInsert(mkBlock('relation', '', { relationKey: key }));
+        const existing = space.relationList.filter((r) => r.format === 'progress');
+        void (async () => {
+          let key: string | null = null;
+          if (existing.length) {
+            key = await appChoose('數字條屬性', [
+              ...existing.map((r) => ({ value: r.key, label: r.name, icon: FORMAT_ICON.progress, hint: `${r.min ?? 0}–${r.max ?? 100}` })),
+              { value: '__new', label: '新增數字條屬性…', icon: '＋' },
+            ]);
+            if (key === null) return;
+          }
+          if (!key || key === '__new') {
+            const name = await appPrompt('數字條屬性名稱', '進度', { ok: '建立' });
+            if (!name?.trim()) return;
+            key = (await createRelation(space.space.id, name.trim(), 'progress')).key;
+          }
+          // It becomes one of the page's properties (in its 關聯 panel, in sets' columns).
+          const o = editorObj && space.objects.get(editorObj.id);
+          const typeKeys = o ? (space.typeOf(o)?.relationKeys ?? []) : [];
+          if (o && !typeKeys.includes(key) && !o.extraRelationKeys.includes(key)) await updateObject(o.id, { extraRelationKeys: [...o.extraRelationKeys, key] });
+          insert(key);
+        })();
+        break;
+      }
       case 'relation': {
         const r = caretRect();
         setRelPick({ anchor: r ? { x: r.left, y: r.top, w: r.width, h: r.height || 20 } : anchorOf(el), pick: (key) => replaceOrInsert(mkBlock('relation', '', { relationKey: key })) });
@@ -1252,6 +1278,12 @@ function RelationBlock({ relKey }: { relKey?: string }) {
   const space = useSpace();
   const rel = relKey ? space.relations.get(relKey) : undefined;
   if (!obj || !rel || rel.deletedAt) return <div className="rel-block missing">已刪除的關聯</div>;
+  if (rel.format === 'progress')
+    return (
+      <div contentEditable={false}>
+        <ProgressValue obj={obj} rel={rel} />
+      </div>
+    );
   return (
     <div className="rel-block" contentEditable={false}>
       <span className="rel-block-name" title={rel.name}>

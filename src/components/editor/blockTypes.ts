@@ -9,7 +9,7 @@ export interface SlashItem {
   keywords: string;
   /** Block type to turn into; or an action. */
   type?: BlockType;
-  action?: 'link' | 'newPage' | 'inlineSet' | 'newCollection' | 'newSet' | 'mention' | 'relation';
+  action?: 'link' | 'newPage' | 'inlineSet' | 'newCollection' | 'newSet' | 'mention' | 'relation' | 'progressRelation';
   /** Builds the block to insert, for blocks that start with content. */
   make?: () => Block;
   group: string;
@@ -35,7 +35,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'columns2', label: '兩欄', hint: '並排內容', icon: '◫', keywords: 'columns layout two liang lan', group: '版面', make: columns(2) },
   { id: 'columns3', label: '三欄', hint: '並排內容', icon: '▥', keywords: 'columns layout three san lan', group: '版面', make: columns(3) },
   { id: 'toc', label: '目錄', hint: '列出標題', icon: '☰', keywords: 'toc table of contents mulu', group: '版面', make: () => mkBlock('toc') },
-  { id: 'progress', label: '數字條', hint: '數字與比例條', icon: '▰', keywords: 'progress number bar meter shuzi bili', group: '版面', make: () => mkBlock('progress', '', { value: 50, min: 0, max: 100 }) },
+  { id: 'progress', action: 'progressRelation', label: '數字條', hint: '數字條屬性（上下限在屬性設定）', icon: '▰', keywords: 'progress number bar meter shuzi bili', group: '物件' },
   { id: 'recent', label: '最近編輯', hint: '最近修改的物件', icon: '🕘', keywords: 'recent edited zuijin bianji', group: '物件', make: () => mkBlock('recent', '', { limit: 8 }) },
   { id: 'favorites', label: '我的最愛', hint: '加入最愛的物件', icon: '⭐', keywords: 'favorites star zuiai', group: '物件', make: () => mkBlock('favorites', '', { limit: 8 }) },
   { id: 'image', label: '圖片', hint: '上傳或網址', icon: '🖼', keywords: 'image picture photo tupian', group: '媒體', make: () => mkBlock('file', '', { processor: 'image' }) },

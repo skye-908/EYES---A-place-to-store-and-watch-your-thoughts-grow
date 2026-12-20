@@ -74,6 +74,7 @@ function opsFor(rel: Relation): FilterOp[] {
     case 'date':
       return ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'empty', 'notEmpty'];
     case 'number':
+    case 'progress':
       return ['eq', 'gt', 'gte', 'lt', 'lte', 'empty', 'notEmpty'];
     case 'select':
     case 'tag':
@@ -723,9 +724,9 @@ function FilterRow({
           <input
             className="input"
             placeholder="值"
-            type={rel.format === 'number' ? 'number' : 'text'}
+            type={rel.format === 'number' || rel.format === 'progress' ? 'number' : 'text'}
             defaultValue={f.value == null ? '' : String(f.value)}
-            onBlur={(e) => onChange({ ...f, value: rel.format === 'number' ? Number(e.target.value) : e.target.value })}
+            onBlur={(e) => onChange({ ...f, value: rel.format === 'number' || rel.format === 'progress' ? Number(e.target.value) : e.target.value })}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
         ))}

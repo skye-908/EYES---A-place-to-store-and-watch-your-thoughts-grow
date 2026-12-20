@@ -4139,3 +4139,50 @@ figure:hover .file-caption.empty {
   font: inherit;
   padding: 8px 10px;
 }
+
+/* ---- 數字條 properties: the value with a small bar (lists, cards, the properties panel) */
+.progress-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.progress-inline b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.progress-inline-track {
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+  flex: none;
+}
+.progress-inline-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.progress-inline-fill.over {
+  background: var(--danger);
+}
+.progress-rel .progress-label {
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.progress-limits {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.rel-table-sub {
+  padding: 0 8px 8px 36px;
+  border-bottom: 1px solid var(--line);
+}
+.rel-table-sub .progress-limits {
+  margin-top: 0;
+}
