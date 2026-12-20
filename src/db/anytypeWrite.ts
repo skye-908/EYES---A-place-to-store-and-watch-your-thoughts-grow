@@ -23,8 +23,25 @@ async function reviveDeleted(c: Converted): Promise<void> {
   });
 }
 
+/**
+ * When the export has its own sidebar, it replaces the space's sidebar: the
+ * EYES defaults and widgets from earlier imports go (marked deleted, so the
+ * removal syncs).
+ */
+async function replaceSidebar(c: Converted): Promise<void> {
+  const fromAnytype = c.widgets.some((w) => w.id.includes('_any_'));
+  if (!fromAnytype) return;
+  const keep = new Set(c.widgets.map((w) => w.id));
+  const t = Date.now();
+  await db.transaction('rw', db.widgets, async () => {
+    const stale = (await db.widgets.where('spaceId').equals(c.space.id).toArray()).filter((w) => !keep.has(w.id) && !w.deletedAt);
+    if (stale.length) await db.widgets.bulkPut(stale.map((w) => ({ ...w, deletedAt: t, updatedAt: t })));
+  });
+}
+
 export async function writeConverted(c: Converted, onProgress: (done: number, total: number) => void = () => {}): Promise<MergeStats> {
   await reviveDeleted(c);
+  await replaceSidebar(c);
   return importRecords(
     { spaces: [c.space], types: c.types, relations: c.relations, objects: c.objects, widgets: c.widgets },
     c.files,

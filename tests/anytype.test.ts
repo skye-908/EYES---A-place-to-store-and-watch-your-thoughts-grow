@@ -156,6 +156,19 @@ describe('Anytype import', () => {
     expect(main?.blocks.length).toBeGreaterThan(5);
   });
 
+  it("the export's sidebar replaces the space's default and earlier widgets", async () => {
+    const zip = exportZip();
+    const c = convertAnytype(await readExport([{ name: 'Anytype.zip', mime: 'application/zip', data: zip.buffer as ArrayBuffer }]));
+    // Left from an earlier import: the EYES defaults, and a widget Anytype no longer has.
+    await db.widgets.bulkPut([
+      { id: `w_${c.space.id}_sets`, spaceId: c.space.id, kind: 'sets', layout: 'list', limit: 6, order: 1, updatedAt: 1 },
+      { id: `w_${c.space.id}_any_old`, spaceId: c.space.id, kind: 'recent', layout: 'list', limit: 6, order: 3, updatedAt: 1 },
+    ]);
+    await writeAnytypeImport(c);
+    const alive = (await db.widgets.where('spaceId').equals(c.space.id).toArray()).filter((w) => !w.deletedAt);
+    expect(alive.map((w) => w.id).sort()).toEqual(c.widgets.map((w) => w.id).sort());
+  });
+
   it('explains what to do with a wrong export', () => {
     expect(() => convertAnytype([{ path: 'notes.md', data: strToU8('# hi') }])).toThrow(/Any-Block/);
   });
