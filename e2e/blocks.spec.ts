@@ -334,7 +334,7 @@ test('an Anytype space can be deleted and imported again', async ({ page }) => {
   await expect(page.locator('.title-input')).toHaveText('讀書計畫');
 });
 
-test('an H1 and everything under it share a panel; H2 sections get a bar; both can be switched off', async ({ page }) => {
+test('an H1 and everything under it form a card; H2 headings get a bar; both can be switched off', async ({ page }) => {
   await newPageTitled(page, '章節');
   await page.keyboard.type('前言');
   await page.keyboard.press('Enter');
@@ -351,20 +351,20 @@ test('an H1 and everything under it share a panel; H2 sections get a bar; both c
   await expect(rows).toHaveCount(6);
   await expect(rows.nth(0)).not.toHaveClass(/\bsec\b/);
   await expect(rows.nth(1)).toHaveClass(/sec-start/);
-  // The H2 and its content stay inside the H1's panel, marked with a bar.
-  await expect(rows.nth(3)).toHaveClass(/\bsec\b.*\bm2\b/);
-  await expect(rows.nth(4)).toHaveClass(/m2.*sec-end|sec-end.*m2/);
+  // The H2 and its content stay inside the H1's card.
+  await expect(rows.nth(3)).toHaveClass(/\bsec\b/);
+  await expect(rows.nth(4)).toHaveClass(/sec-end/);
   await expect(rows.nth(5)).toHaveClass(/sec-start/);
-  await expect(rows.nth(5)).not.toHaveClass(/\bm2\b/);
-  const look = (i: number) => rows.nth(i).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).backgroundImage]);
-  const [panel, bar] = await look(4);
-  expect(panel).not.toBe('rgba(0, 0, 0, 0)');
-  expect(bar).toContain('linear-gradient');
-  expect((await look(2))[1]).toBe('none');
+  expect(await rows.nth(2).evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
+  // Only the H2 heading is marked, not the text under it.
+  const edge = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).borderLeftWidth);
+  expect(await edge('.editor .b-h2')).toBe('4px');
+  expect(await rows.nth(4).locator('.editable').evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px');
   await page.waitForTimeout(500);
   await page.goto('/#/settings');
   await page.getByLabel('標題背景板').uncheck();
   await page.goBack();
   await expect(page.locator('.editor > .block-row').nth(4)).toBeVisible();
-  expect(await page.locator('.editor > .block-row').nth(4).evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).backgroundImage])).toEqual(['rgba(0, 0, 0, 0)', 'none']);
+  expect(await page.locator('.editor > .block-row').nth(4).evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
+  expect(await edge('.editor .b-h2')).toBe('0px');
 });

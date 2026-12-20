@@ -1142,44 +1142,25 @@ function InlineSetName({ id, name, placeholder }: { id: string; name: string; pl
 
 /**
  * 標題背景板. An H1 and everything under it, up to the next H1 (its H2s and
- * H3s included), share a panel; H2 and H3 sections are marked by a bar along
- * their left side instead (the H3 bar thinner, inside the H2's).
- * Returns each visible row's classes: " sec" (in an H1 panel) with
- * " sec-start" / " sec-end" on its first and last row, " m2" and " m3"
- * (in an H2 / H3 section).
+ * H3s included), form a card. (H2 and H3 headings get a bar beside their
+ * text, in CSS.) Returns the classes of each row in a card: " sec", with
+ * " sec-start" on the H1 and " sec-end" on the card's last row.
  */
 function headingSections(visible: Block[]): Map<string, string> {
   const out = new Map<string, string>();
-  let h1 = false;
-  let h2 = false;
-  let h3 = false;
-  let lastInPanel: string | null = null;
+  let open = false;
+  let last: string | null = null;
   const close = () => {
-    if (lastInPanel) out.set(lastInPanel, `${out.get(lastInPanel) ?? ''} sec-end`);
-    lastInPanel = null;
+    if (last) out.set(last, `${out.get(last) ?? ''} sec-end`);
+    last = null;
   };
   for (const b of visible) {
-    const top = !(b.indent ?? 0);
-    let start = false;
-    if (top && b.type === 'h1') {
+    if (b.type === 'h1' && !(b.indent ?? 0)) {
       close();
-      h1 = true;
-      h2 = h3 = false;
-      start = true;
-    } else if (top && b.type === 'h2') {
-      h2 = true;
-      h3 = false;
-    } else if (top && b.type === 'h3') {
-      h3 = true;
-    }
-    let cls = '';
-    if (h1) {
-      cls += start ? ' sec sec-start' : ' sec';
-      lastInPanel = b.id;
-    }
-    if (h2) cls += ' m2';
-    if (h3) cls += ' m3';
-    if (cls) out.set(b.id, cls);
+      open = true;
+      out.set(b.id, ' sec sec-start');
+    } else if (open) out.set(b.id, ' sec');
+    if (open) last = b.id;
   }
   close();
   return out;

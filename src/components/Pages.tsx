@@ -333,7 +333,7 @@ export function Settings() {
             <label className="check-line">
               <input type="checkbox" checked={headingPanels} onChange={(e) => setHeadingPanels(e.target.checked)} /> 標題背景板
             </label>
-            <p className="muted small">標題 1 與其下方的內容（直到下一個標題 1）以同一塊背景顯示；標題 2、標題 3 的內容以左側的線條標示。</p>
+            <p className="muted small">標題 1 與其下方的內容（直到下一個標題 1）組成一張卡片；標題 2、標題 3 在標題旁加上標示線。</p>
             <h3 className="settings-sub">動畫</h3>
             <label className="check-line">
               <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> 介面動畫
