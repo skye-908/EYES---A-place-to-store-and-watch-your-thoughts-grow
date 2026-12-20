@@ -4369,3 +4369,41 @@ figure:hover .file-caption.empty {
 .kbd-open .page-scroll {
   padding-bottom: 72px;
 }
+
+/* ---- 數字條: cells style */
+.progress-cells {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+.progress-cells > span {
+  width: 8px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--hover);
+}
+.progress-cells > span.on {
+  background: var(--accent);
+}
+.progress-cells.over > span.on {
+  background: var(--danger);
+}
+.progress-cells.big {
+  display: flex;
+  width: 100%;
+  gap: 4px;
+}
+.progress-cells.big > span {
+  flex: 1;
+  height: 14px;
+  border-radius: 3px;
+}
+.progress-meter-row {
+  margin-top: 6px;
+}
+.progress-meter-row .progress-track {
+  margin-top: 0;
+}
+.progress-style {
+  flex: none;
+}

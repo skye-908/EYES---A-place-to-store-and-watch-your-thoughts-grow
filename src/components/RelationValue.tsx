@@ -51,6 +51,41 @@ export const FORMAT_ICON: Record<Relation['format'], string> = {
 /** A 數字條 property's range (set on the property, shared by every object). */
 export const progressRange = (rel: Relation): [number, number] => [rel.min ?? 0, rel.max ?? 100];
 
+/** A 數字條 value as a bar or as cells (the property's style); `big` in a page's relation block. */
+export function ProgressMeter({ rel, value, big }: { rel: Relation; value: number | null; big?: boolean }) {
+  const [min, max] = progressRange(rel);
+  const pct = value === null ? 0 : progressPct(rel, value);
+  const over = value !== null && (value > max || value < min);
+  const aria = { role: 'meter', 'aria-valuemin': min, 'aria-valuemax': max, 'aria-valuenow': value ?? min, 'aria-label': rel.name } as const;
+  if (rel.progressStyle === 'cells') {
+    const n = progressCells(rel);
+    const filled = Math.round((pct / 100) * n);
+    return (
+      <span className={`progress-cells ${big ? 'big' : ''} ${over ? 'over' : ''}`} {...aria}>
+        {Array.from({ length: n }, (_, i) => (
+          <span key={i} className={i < filled ? 'on' : ''} />
+        ))}
+      </span>
+    );
+  }
+  return big ? (
+    <div className="progress-track" {...aria}>
+      <div className={`progress-fill ${over ? 'over' : ''}`} style={{ width: `${pct}%` }} />
+    </div>
+  ) : (
+    <span className="progress-inline-track" {...aria}>
+      <span className={`progress-inline-fill ${over ? 'over' : ''}`} style={{ width: `${pct}%` }} />
+    </span>
+  );
+}
+
+/** How many cells: one per step when the range is a small whole number (0–5 → 5), else 10. */
+export function progressCells(rel: Relation): number {
+  const [min, max] = progressRange(rel);
+  const span = max - min;
+  return Number.isInteger(span) && span >= 1 && span <= 20 ? span : 10;
+}
+
 /** How full the bar is for a value, 0–100. */
 export function progressPct(rel: Relation, v: number): number {
   const [min, max] = progressRange(rel);
@@ -68,14 +103,10 @@ export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Rela
   switch (rel.format) {
     case 'progress': {
       const n = Number(v);
-      const [min, max] = progressRange(rel);
       return (
-        <span className="progress-inline" role="meter" aria-valuemin={min} aria-valuemax={max} aria-valuenow={n} aria-label={rel.name}>
+        <span className="progress-inline">
           <b>{n}</b>
-          <span className="progress-inline-track">
-            <span className={`progress-inline-fill ${n > max || n < min ? 'over' : ''}`} style={{ width: `${progressPct(rel, n)}%` }} />
-          </span>
-          <span className="muted small">/{max}</span>
+          <ProgressMeter rel={rel} value={n} />
         </span>
       );
     }
@@ -436,7 +467,7 @@ export function TypeChooser({ obj, onClose }: { obj: EyesObject; onClose: () => 
  */
 export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) {
   const ctx = useSpace();
-  const [min, max] = progressRange(rel);
+  const [min] = progressRange(rel);
   const raw = getValue(obj, rel.key, ctx);
   const value = isEmpty(raw) ? null : Number(raw);
   const [edit, setEdit] = useState(false);
@@ -465,13 +496,12 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
           }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
-        <span className="muted small progress-range">/ {max}</span>
-        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label="設定上下限" title="設定上下限（屬性的設定，所有物件共用）" onClick={() => setEdit(!edit)}>
+        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label="設定上下限" title="設定上下限與樣式（屬性的設定，所有物件共用）" onClick={() => setEdit(!edit)}>
           <Icon name="settings" size={13} />
         </button>
       </div>
-      <div className="progress-track" role="meter" aria-valuemin={min} aria-valuemax={max} aria-valuenow={value ?? min} aria-label={rel.name}>
-        <div className={`progress-fill ${value !== null && (value > max || value < min) ? 'over' : ''}`} style={{ width: `${value === null ? 0 : progressPct(rel, value)}%` }} />
+      <div className="progress-meter-row">
+        <ProgressMeter rel={rel} value={value} big />
       </div>
       {edit && <ProgressRangeEditor rel={rel} />}
     </div>
@@ -496,6 +526,18 @@ export function ProgressRangeEditor({ rel }: { rel: Relation }) {
         上限
         <input className="input" type="number" inputMode="decimal" aria-label="上限" defaultValue={max} key={`max${max}`} onBlur={(e) => set('max', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </label>
+      <div className="seg small progress-style" role="group" aria-label="數字條樣式">
+        {(
+          [
+            ['bar', '一條式'],
+            ['cells', '格子'],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} className={(rel.progressStyle ?? 'bar') === k ? 'on' : ''} aria-pressed={(rel.progressStyle ?? 'bar') === k} onClick={() => void updateRelation(rel.id, { progressStyle: k })}>
+            {label}
+          </button>
+        ))}
+      </div>
       <span className="muted small">「{rel.name}」的設定，所有物件共用</span>
     </div>
   );

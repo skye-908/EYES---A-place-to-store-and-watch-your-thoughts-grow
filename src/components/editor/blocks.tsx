@@ -648,7 +648,6 @@ export function ProgressBlock({ block: b, patch }: BlockProps) {
           }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
-        <span className="muted small progress-range">/ {max}</span>
         <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label="設定上下限" title="設定上下限" onClick={() => setEdit(!edit)}>
           <Icon name="settings" size={13} />
         </button>

@@ -240,10 +240,32 @@ test('數字條 properties: the range is set on the property and shared; pages s
   await page.keyboard.type('數字條', { delay: 20 });
   await page.keyboard.press('Enter');
   await page.getByRole('alertdialog').getByRole('option', { name: /好感度/ }).click();
-  await expect(page.locator('.progress-rel .progress-range')).toHaveText('/ 60');
+  await expect(page.locator('.progress-rel').getByRole('meter')).toHaveAttribute('aria-valuemax', '60');
+  // Only the number shows, not the upper limit.
+  await expect(page.locator('.progress-rel')).not.toContainText('/ 60');
+  // The cells style (the property's, so every page follows).
+  await page.locator('.progress-rel').getByRole('button', { name: '設定上下限' }).click();
+  await page.getByRole('group', { name: '數字條樣式' }).getByRole('button', { name: '格子' }).click();
+  await page.locator('.progress-rel').getByLabel('好感度數值').fill('30');
+  await page.locator('.progress-rel').getByLabel('好感度數值').press('Enter');
+  await expect(page.locator('.progress-rel .progress-cells > span')).toHaveCount(10);
+  await expect(page.locator('.progress-rel .progress-cells > span.on')).toHaveCount(5);
+  // A second 數字條 in the same page: both are the page's properties.
+  await page.locator('.editor .editable').last().click();
+  await page.keyboard.type('/');
+  await page.keyboard.type('數字條', { delay: 20 });
+  await page.keyboard.press('Enter');
+  await page.getByRole('alertdialog').getByRole('option', { name: /新增數字條屬性/ }).click();
+  await page.getByRole('alertdialog').getByRole('textbox').fill('體力');
+  await page.getByRole('alertdialog').getByRole('button', { name: '建立' }).click();
+  await expect(page.locator('.progress-rel')).toHaveCount(2);
+  await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  await expect(page.getByRole('button', { name: '編輯屬性 好感度' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '編輯屬性 體力' })).toBeVisible();
+  if (isMobile(page)) await page.getByRole('button', { name: '關閉關聯面板' }).click();
   // The property's range is in the library too.
   await page.goto('/#/library/relations');
-  await expect(page.locator('.rel-table-sub').getByLabel('上限')).toHaveValue('60');
+  await expect(page.locator('.rel-table-sub', { hasText: '「好感度」' }).getByLabel('上限')).toHaveValue('60');
 });
 
 test('編輯首頁: widgets are removed, reordered and added back', async ({ page }) => {

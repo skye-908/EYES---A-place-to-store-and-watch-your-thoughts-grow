@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
-import { createObject, createRelation, pinToHome, setBlocks, updateObject } from '../../db/repo';
+import { addRelationToObject, createObject, createRelation, pinToHome, setBlocks, updateObject } from '../../db/repo';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
@@ -393,7 +393,8 @@ function BlockList({
           // It becomes one of the page's properties (in its 關聯 panel, in sets' columns).
           const o = editorObj && space.objects.get(editorObj.id);
           const typeKeys = o ? (space.typeOf(o)?.relationKeys ?? []) : [];
-          if (o && !typeKeys.includes(key) && !o.extraRelationKeys.includes(key)) await updateObject(o.id, { extraRelationKeys: [...o.extraRelationKeys, key] });
+          // Read from the database (this render's copy can be stale: two bars added in a row).
+          if (o && !typeKeys.includes(key)) await addRelationToObject(o.id, key);
           insert(key);
         })();
         break;

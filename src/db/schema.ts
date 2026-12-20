@@ -74,6 +74,8 @@ export interface Relation {
   /** For `progress` (數字條) relations: the range every object's value is shown in (0 and 100 by default). */
   min?: number;
   max?: number;
+  /** For `progress` relations: one bar (default) or a row of cells. */
+  progressStyle?: 'bar' | 'cells';
   /** For `object` relations: limit targets to these type ids (empty = any). */
   objectTypes?: Id[];
   /** Read-only relations computed by the app (created, modified, type...). */
