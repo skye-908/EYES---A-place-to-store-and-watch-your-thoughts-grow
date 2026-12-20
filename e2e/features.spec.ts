@@ -245,3 +245,66 @@ test('數字條 properties: the range is set on the property and shared; pages s
   await page.goto('/#/library/relations');
   await expect(page.locator('.rel-table-sub').getByLabel('上限')).toHaveValue('60');
 });
+
+test('編輯首頁: widgets are removed, reordered and added back', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯']);
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  await page.getByRole('button', { name: '移除 我的最愛' }).click();
+  await page.getByRole('button', { name: '移除 編輯代辦事項' }).click();
+  await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
+  await page.getByRole('menuitem', { name: '我的最愛' }).click();
+  await page.getByRole('button', { name: '上移 我的最愛' }).click();
+  await page.getByRole('button', { name: '完成' }).click();
+  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯']);
+  await expect(page.getByRole('region', { name: '編輯代辦事項' })).toHaveCount(0);
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  await page.getByRole('button', { name: '移除 最近編輯' }).click();
+  await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
+  await page.getByRole('menuitem', { name: '編輯代辦事項' }).click();
+  await page.getByRole('button', { name: '完成' }).click();
+  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛']);
+  await expect(page.getByRole('region', { name: '編輯代辦事項' })).toBeVisible();
+});
+
+test('properties: a type gets one from the page panel; its format and options are edited', async ({ page }) => {
+  await newPageTitled(page, '屬性測試');
+  const panel = page.getByRole('complementary', { name: '關聯' });
+  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  await panel.getByRole('button', { name: '編輯類型的屬性' }).click();
+  await expect(page.locator('.title-like')).toHaveValue('頁面');
+  await page.getByRole('button', { name: '新增關聯' }).click();
+  await page.getByPlaceholder('搜尋或建立關聯…').fill('心情');
+  await page.getByRole('button', { name: '建立關聯「心情」' }).click();
+  await page.locator('.popover .menu-item', { hasText: '單選' }).click();
+  await page.getByRole('button', { name: '編輯屬性 心情' }).click();
+  const ed = page.getByLabel('編輯屬性 心情');
+  await ed.getByLabel('新增選項').fill('開心');
+  await ed.getByLabel('新增選項').press('Enter');
+  await expect(ed.getByLabel('選項名稱 開心')).toBeVisible();
+  await ed.getByLabel('屬性名稱').fill('今日心情');
+  await ed.getByLabel('屬性名稱').press('Enter');
+  await expect(page.getByRole('button', { name: '編輯屬性 今日心情' })).toBeVisible();
+});
+
+test('資料庫 › 關聯: properties are filtered by format, by type and by name', async ({ page }) => {
+  await page.goto('/#/library/relations');
+  const rows = page.locator('.rel-table > .rel-table-row');
+  // Names are editable inputs (or plain text for system ones).
+  const names = () => rows.evaluateAll((els) => els.map((e) => (e.querySelector('input') as HTMLInputElement | null)?.value ?? e.querySelector('.grow')?.textContent ?? ''));
+  await expect.poll(names).toContain('截止日期');
+  const all = (await names()).length;
+  const chips = page.getByRole('group', { name: '依格式篩選' });
+  await chips.getByRole('button', { name: /單選/ }).click();
+  await expect.poll(async () => (await names()).sort()).toEqual(['優先度', '狀態'].sort());
+  await chips.getByRole('button', { name: /全部/ }).click();
+  await expect.poll(async () => (await names()).length).toBe(all);
+  await page.getByLabel('搜尋屬性').fill('日期');
+  await expect.poll(names).toContain('截止日期');
+  await expect.poll(names).not.toContain('狀態');
+  await page.getByLabel('搜尋屬性').fill('');
+  await page.getByRole('button', { name: '用在類型' }).click();
+  await page.getByRole('option', { name: '人物' }).click();
+  await expect.poll(names).toContain('電子郵件');
+  await expect.poll(names).not.toContain('優先度');
+});

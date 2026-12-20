@@ -7,7 +7,7 @@ import { useSpace } from '../state/space';
 import { openObject, navigate } from '../state/router';
 import { Icon, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
 
-const COLOR_NAMES: Record<OptionColor, string> = {
+export const COLOR_NAMES: Record<OptionColor, string> = {
   grey: '灰',
   yellow: '黃',
   orange: '橙',
@@ -400,6 +400,17 @@ export function TypeChooser({ obj, onClose }: { obj: EyesObject; onClose: () => 
   const { typeList } = useSpace();
   return (
     <div className="menu">
+      <button
+        className="menu-item"
+        onClick={() => {
+          onClose();
+          navigate({ name: 'type', id: obj.typeId });
+        }}
+      >
+        <Icon name="settings" />
+        <span className="grow">編輯類型的屬性與範本</span>
+      </button>
+      <div className="menu-sep" />
       <div className="menu-header">變更類型</div>
       {typeList.map((t) => (
         <button

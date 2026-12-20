@@ -4186,3 +4186,114 @@ figure:hover .file-caption.empty {
 .rel-table-sub .progress-limits {
   margin-top: 0;
 }
+
+/* ---- 編輯首頁 */
+.home-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.home-head .btn {
+  flex: none;
+  margin-top: 6px;
+}
+.home-editor {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-widget-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.home-widget-icon {
+  width: 26px;
+  text-align: center;
+  flex: none;
+}
+.home-widget-card .icon-btn:disabled {
+  opacity: 0.3;
+}
+.home-widget-add {
+  margin-top: 4px;
+}
+
+/* ---- editing a property */
+.rel-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.rel-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rel-option-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto;
+  align-items: center;
+  gap: 6px;
+}
+.rel-option-row:last-child {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rel-option-row .select-btn {
+  min-width: 0;
+  padding: 0 6px;
+}
+.rel-name-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+.rel-name-btn:hover {
+  background: var(--hover);
+}
+.side-section-label.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ---- 資料庫 › 關聯: filters */
+.rel-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 180px);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.rel-format-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.rel-format-chips .chip.on {
+  background: var(--accent);
+  color: var(--bg);
+}
+.rel-format-chips .chip.on .muted {
+  color: inherit;
+}
+.rel-table-row > .muted.small {
+  white-space: nowrap;
+  flex: none;
+}

@@ -7,6 +7,7 @@ import { Select } from './Select';
 import { EmojiPicker, Icon, ObjIcon, Popover, relativeTime, usePopover } from './common';
 import { FORMAT_ICON, FORMAT_LABEL, ProgressRangeEditor, ValueEditor } from './RelationValue';
 import { RelationPicker } from './RelationsPanel';
+import { RelationEditor } from './RelationEditor';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appConfirm } from './dialogs';
@@ -27,6 +28,22 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
   const counts = new Map<string, number>();
   for (const o of space.all) if (!o.isArchived && !o.isTemplate) counts.set(o.typeId, (counts.get(o.typeId) ?? 0) + 1);
   const relUse = (key: string) => space.typeList.filter((t) => t.relationKeys.includes(key)).length;
+  // 關聯 tab: search, format and type filters (a big import has hundreds of properties).
+  const [relQ, setRelQ] = useState('');
+  const [relFormat, setRelFormat] = useState<RelationFormat | ''>('');
+  const [relType, setRelType] = useState('');
+  const userRels = space.relationList
+    .filter((r) => !r.key.startsWith('__'))
+    .sort((a, b) => Number(!!a.readonly) - Number(!!b.readonly) || a.name.localeCompare(b.name, 'zh-Hant'));
+  const formatCount = new Map<RelationFormat, number>();
+  for (const r of userRels) formatCount.set(r.format, (formatCount.get(r.format) ?? 0) + 1);
+  const typeKeys = relType && relType !== '__none' ? new Set(space.types.get(relType)?.relationKeys ?? []) : null;
+  const shownRels = userRels.filter(
+    (r) =>
+      (!relFormat || r.format === relFormat) &&
+      (!relQ.trim() || r.name.toLowerCase().includes(relQ.trim().toLowerCase())) &&
+      (!relType || (relType === '__none' ? !r.readonly && relUse(r.key) === 0 : typeKeys!.has(r.key))),
+  );
 
   return (
     <div className="main">
@@ -69,10 +86,37 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
 
           {tab === 'relations' && (
             <div className="rel-table">
-              {space.relationList
-                .filter((r) => !r.key.startsWith('__'))
-                .sort((a, b) => Number(!!a.readonly) - Number(!!b.readonly) || a.createdAt - b.createdAt)
-                .map((r) => (
+              <div className="rel-filters">
+                <input className="input" placeholder="搜尋屬性…" aria-label="搜尋屬性" value={relQ} onChange={(e) => setRelQ(e.target.value)} />
+                <Select
+                  ariaLabel="用在類型"
+                  value={relType}
+                  options={[
+                    { value: '', label: '所有類型' },
+                    { value: '__none', label: '沒有類型使用' },
+                    ...space.typeList.map((t) => ({ value: t.id, label: t.name, icon: <span className="menu-emoji">{t.icon}</span> })),
+                  ]}
+                  onChange={setRelType}
+                />
+              </div>
+              <div className="rel-format-chips" role="group" aria-label="依格式篩選">
+                {(['', ...(Object.keys(FORMAT_LABEL) as RelationFormat[])] as (RelationFormat | '')[])
+                  .filter((f) => !f || formatCount.get(f))
+                  .map((f) => (
+                    <button key={f || 'all'} className={`chip ${relFormat === f ? 'on' : ''}`} aria-pressed={relFormat === f} onClick={() => setRelFormat(f)}>
+                      {f ? (
+                        <>
+                          <span className="rel-icon">{FORMAT_ICON[f]}</span> {FORMAT_LABEL[f]}
+                        </>
+                      ) : (
+                        '全部'
+                      )}{' '}
+                      <span className="muted small">{f ? formatCount.get(f) : userRels.length}</span>
+                    </button>
+                  ))}
+              </div>
+              {shownRels.length === 0 && <div className="menu-empty">沒有符合的屬性</div>}
+              {shownRels.map((r) => (
                   <RelationRow key={r.id} rel={r} uses={relUse(r.key)} />
                 ))}
               {newRel ? (
@@ -118,6 +162,7 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
 }
 
 function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
+  const pop = usePopover();
   return (
     <>
     <div className="rel-table-row">
@@ -134,6 +179,16 @@ function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
       )}
       <span className="muted small">{FORMAT_LABEL[rel.format]}</span>
       <span className="muted small rel-uses">{rel.readonly ? '系統' : `${uses} 個類型`}</span>
+      {!rel.readonly && (
+        <button className="icon-btn tiny" aria-label={`編輯屬性 ${rel.name}`} title="編輯屬性（格式、選項…）" onClick={pop.open}>
+          <Icon name="settings" size={14} />
+        </button>
+      )}
+      {pop.anchor && (
+        <Popover anchor={pop.anchor} onClose={pop.close} width={340}>
+          <RelationEditor relKey={rel.key} onClose={pop.close} />
+        </Popover>
+      )}
       {!rel.system ? (
         <button
           className="icon-btn tiny"
@@ -162,6 +217,8 @@ export function TypePage({ id }: { id: string }) {
   const type = space.types.get(id);
   const iconPop = usePopover();
   const relPop = usePopover();
+  const editPop = usePopover();
+  const [editKey, setEditKey] = useState<string | null>(null);
   if (!type || type.deletedAt) {
     return (
       <div className="main">
@@ -240,13 +297,18 @@ export function TypePage({ id }: { id: string }) {
 
           {!fixedLayout && (
             <>
-              <h2 className="section-title">建議關聯</h2>
-              <p className="muted small">這些關聯會顯示在每個「{type.name}」物件上。</p>
+              <h2 className="section-title">屬性（關聯）</h2>
+              <p className="muted small">這些屬性會出現在每個「{type.name}」物件上。點名稱可編輯格式與選項。</p>
               <div className="rel-table">
                 {rels.map((r, i) => (
                   <div key={r.key} className="rel-table-row">
-                    <span className="rel-icon">{FORMAT_ICON[r.format]}</span>
-                    <span className="grow">{r.name}</span>
+                    <button className="rel-name-btn grow" aria-label={`編輯屬性 ${r.name}`} title="編輯屬性" onClick={(e) => {
+                      setEditKey(r.key);
+                      editPop.open(e);
+                    }}>
+                      <span className="rel-icon">{FORMAT_ICON[r.format]}</span>
+                      <span className="ellipsis">{r.name}</span>
+                    </button>
                     <span className="muted small">{FORMAT_LABEL[r.format]}</span>
                     <button className="icon-btn tiny" aria-label="上移" onClick={() => move(i, -1)}>
                       ↑
@@ -355,6 +417,11 @@ export function TypePage({ id }: { id: string }) {
               iconPop.close();
             }}
           />
+        </Popover>
+      )}
+      {editPop.anchor && editKey && (
+        <Popover anchor={editPop.anchor} onClose={editPop.close} width={340}>
+          <RelationEditor relKey={editKey} onClose={editPop.close} />
         </Popover>
       )}
       {relPop.anchor && (

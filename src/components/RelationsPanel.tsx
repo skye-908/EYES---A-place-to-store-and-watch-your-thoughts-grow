@@ -4,6 +4,8 @@ import { addRelationToObject, createRelation, removeRelationFromObject, updateOb
 import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
 import { Icon, Popover, usePopover } from './common';
+import { RelationEditor } from './RelationEditor';
+import { navigate } from '../state/router';
 import { FORMAT_ICON, FORMAT_LABEL, ValueEditor } from './RelationValue';
 
 export function objectRelationKeys(obj: EyesObject, typeKeys: string[]): string[] {
@@ -21,6 +23,8 @@ export function RelationsPanel({ obj }: { obj: EyesObject }) {
     .map((k) => space.relations.get(k))
     .filter((r): r is Relation => !!r);
   const addPop = usePopover();
+  const editPop = usePopover();
+  const [editKey, setEditKey] = useState<string | null>(null);
 
   const toggleFeatured = (key: string) => {
     const f = obj.featuredKeys.includes(key) ? obj.featuredKeys.filter((k) => k !== key) : [...obj.featuredKeys, key];
@@ -30,8 +34,13 @@ export function RelationsPanel({ obj }: { obj: EyesObject }) {
   const row = (rel: Relation, removable: 'type' | 'object' | null) => (
     <div className="rel-row" key={rel.key}>
       <div className="rel-name">
-        <span className="rel-icon">{FORMAT_ICON[rel.format]}</span>
-        <span className="grow ellipsis">{rel.name}</span>
+        <button className="rel-name-btn grow" title="編輯屬性" aria-label={`編輯屬性 ${rel.name}`} onClick={(e) => {
+            setEditKey(rel.key);
+            editPop.open(e);
+          }}>
+          <span className="rel-icon">{FORMAT_ICON[rel.format]}</span>
+          <span className="ellipsis">{rel.name}</span>
+        </button>
         <button
           className={`icon-btn tiny ${obj.featuredKeys.includes(rel.key) ? 'on' : ''}`}
           title={obj.featuredKeys.includes(rel.key) ? '從標題下方移除' : '顯示在標題下方'}
@@ -71,7 +80,14 @@ export function RelationsPanel({ obj }: { obj: EyesObject }) {
         </button>
       </div>
       <div className="side-body">
-        <div className="side-section-label">{type ? `${type.icon} ${type.name} 的關聯` : '關聯'}</div>
+        <div className="side-section-label row between">
+          <span>{type ? `${type.icon} ${type.name} 的關聯` : '關聯'}</span>
+          {type && (
+            <button className="btn ghost small" onClick={() => navigate({ name: 'type', id: type.id })}>
+              <Icon name="settings" size={13} /> 編輯類型的屬性
+            </button>
+          )}
+        </div>
         {rels.map((r) => row(r, r.key === 'type' ? null : obj.extraRelationKeys.includes(r.key) ? 'object' : 'type'))}
         <button className="btn ghost full" onClick={addPop.open}>
           <Icon name="plus" /> 新增關聯
@@ -79,6 +95,11 @@ export function RelationsPanel({ obj }: { obj: EyesObject }) {
         <div className="side-section-label">系統</div>
         {system.map((r) => row(r, null))}
       </div>
+      {editPop.anchor && editKey && (
+        <Popover anchor={editPop.anchor} onClose={editPop.close} width={340}>
+          <RelationEditor relKey={editKey} onClose={editPop.close} />
+        </Popover>
+      )}
       {addPop.anchor && (
         <Popover anchor={addPop.anchor} onClose={addPop.close} width={300}>
           <RelationPicker

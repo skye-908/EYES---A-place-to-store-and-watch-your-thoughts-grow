@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { deleteForever, deleteSpace, ensureHome, setArchived, updateSpace } from '../db/repo';
+import { deleteForever, deleteSpace, ensureHome, setArchived, updateObject, updateSpace } from '../db/repo';
+import type { Block, EyesObject } from '../db/schema';
+import { newId } from '../lib/id';
+import { htmlToText } from '../lib/sanitize';
+import { SLASH_ITEMS } from './editor/blockTypes';
 import { BlockEditor } from './editor/BlockEditor';
 import { exportBackup, importBackup, parseBackup } from '../db/backup';
 import { getMeta, requestPersistence } from '../db/db';
@@ -9,7 +13,7 @@ import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
 import { AnytypeImportCard } from './AnytypeImport';
 import { clearCustomFont, setCustomFont } from '../lib/customFont';
-import { EmojiPicker, Icon, ObjIcon, Popover, formatDate, relativeTime, usePopover } from './common';
+import { EmojiPicker, Icon, MenuList, ObjIcon, Popover, formatDate, relativeTime, usePopover } from './common';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
@@ -25,42 +29,165 @@ export function Home() {
   const hour = new Date().getHours();
   const greet = hour < 5 ? '夜深了' : hour < 12 ? '早安' : hour < 18 ? '午安' : '晚安';
   const home = space.home;
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     if (!home) void ensureHome(space.space.id);
   }, [home, space.space.id]);
+  const hidden = new Set(homeHidden(home));
 
   return (
     <div className="main">
       <TopBar title="首頁" />
       <div className="page-scroll">
-        <div className="home">
-          <h1 className="home-greet">
-            {greet}，<span className="muted">{space.space.icon} {space.space.name}</span>
-          </h1>
+        <div className={`home ${editing ? 'home-editing' : ''}`}>
+          <div className="home-head">
+            <h1 className="home-greet">
+              {greet}，<span className="muted">{space.space.icon} {space.space.name}</span>
+            </h1>
+            <button className={`btn small ${editing ? 'primary' : 'ghost'}`} aria-pressed={editing} onClick={() => setEditing(!editing)}>
+              {editing ? (
+                <>
+                  <Icon name="check" size={14} /> 完成
+                </>
+              ) : (
+                <>
+                  <Icon name="settings" size={14} /> 編輯首頁
+                </>
+              )}
+            </button>
+          </div>
           <button className="home-search" onClick={openSearch}>
             <Icon name="search" /> 搜尋或建立物件… <span className="kbd hide-mobile">Ctrl K</span>
           </button>
-          <div className="quick-create">
-            {quick.map((t) => (
-              <button
-                key={t.id}
-                className="quick-btn"
-                onClick={async () => {
-                  const o = await createWithTemplate(space.space.id, t.id);
-                  if (o) openObject(o.id);
-                }}
-              >
-                <span className="quick-icon">{t.icon}</span>
-                <span>{t.name}</span>
-              </button>
-            ))}
-          </div>
-          {/* The rest of the home page is edited like any page: blocks pinned from pages, recent edits, notes… */}
-          <EditTodosSection />
-          <div className="home-body">{home && <BlockEditor key={home.id} obj={home} />}</div>
-          <p className="muted small home-hint">首頁可以直接編輯。在頁面區塊的選單選「釘選到首頁」，或輸入 / 加入「最近編輯」「我的最愛」「數字條」等區塊。</p>
+          {editing && home ? (
+            <HomeEditor home={home} />
+          ) : (
+            <>
+              {!hidden.has('quick') && (
+                <div className="quick-create">
+                  {quick.map((t) => (
+                    <button
+                      key={t.id}
+                      className="quick-btn"
+                      onClick={async () => {
+                        const o = await createWithTemplate(space.space.id, t.id);
+                        if (o) openObject(o.id);
+                      }}
+                    >
+                      <span className="quick-icon">{t.icon}</span>
+                      <span>{t.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!hidden.has('editTodos') && <EditTodosSection />}
+              {/* The rest of the home page is edited like any page: blocks pinned from pages, recent edits, notes… */}
+              <div className="home-body">{home && <BlockEditor key={home.id} obj={home} />}</div>
+            </>
+          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Parts of the home page that are hidden (快速建立, 編輯代辦事項). */
+const homeHidden = (home?: EyesObject): string[] => (Array.isArray(home?.relations.__homeHidden) ? (home!.relations.__homeHidden as string[]) : []);
+
+const HOME_FIXED: Record<string, { label: string; icon: string }> = {
+  quick: { label: '快速建立', icon: '⚡' },
+  editTodos: { label: '編輯代辦事項', icon: '📝' },
+};
+
+/** 編輯首頁: the home page's widgets as a list to reorder, remove and add to. */
+function HomeEditor({ home }: { home: EyesObject }) {
+  const space = useSpace();
+  const pickObject = useUI((s) => s.pickObject);
+  const addPop = usePopover();
+  const hidden = homeHidden(home);
+  const setHidden = (list: string[]) => void updateObject(home.id, { relations: { ...home.relations, __homeHidden: list } });
+  const blocks = home.blocks;
+  const setBlocks = (list: Block[]) => void updateObject(home.id, { blocks: list });
+  const move = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= blocks.length) return;
+    const list = [...blocks];
+    [list[i], list[j]] = [list[j], list[i]];
+    setBlocks(list);
+  };
+  const add = (b: Block) => setBlocks([...blocks, b]);
+  const label = (b: Block): { icon: string; text: string } => {
+    if (b.type === 'favorites') return { icon: '⭐', text: '我的最愛' };
+    if (b.type === 'recent') return { icon: '🕘', text: '最近編輯' };
+    if (b.type === 'set' || b.type === 'link') {
+      const o = b.targetId ? space.objects.get(b.targetId) : undefined;
+      return { icon: b.type === 'set' ? '▦' : '↗', text: o ? o.name || '未命名' : '已刪除的物件' };
+    }
+    const item = SLASH_ITEMS.find((x) => x.type === b.type);
+    const t = htmlToText(b.text).trim();
+    return { icon: item?.icon ?? '▫️', text: t ? t.slice(0, 40) : (item?.label ?? b.type) };
+  };
+
+  return (
+    <div className="home-editor">
+      <p className="muted small">調整首頁顯示的小工具：用 ↑↓ 排序，✕ 移除。按「完成」回到首頁。</p>
+      {Object.entries(HOME_FIXED)
+        .filter(([k]) => !hidden.includes(k))
+        .map(([k, f]) => (
+          <div key={k} className="home-widget-card">
+            <span className="home-widget-icon">{f.icon}</span>
+            <span className="grow">{f.label}</span>
+            <span className="muted small">固定在上方</span>
+            <button className="icon-btn tiny" aria-label={`移除 ${f.label}`} onClick={() => setHidden([...hidden, k])}>
+              <Icon name="close" size={13} />
+            </button>
+          </div>
+        ))}
+      {blocks.map((b, i) => {
+        const l = label(b);
+        return (
+          <div key={b.id} className="home-widget-card">
+            <span className="home-widget-icon">{l.icon}</span>
+            <span className="grow ellipsis">{l.text}</span>
+            <button className="icon-btn tiny" aria-label={`上移 ${l.text}`} disabled={i === 0} onClick={() => move(i, -1)}>
+              ↑
+            </button>
+            <button className="icon-btn tiny" aria-label={`下移 ${l.text}`} disabled={i === blocks.length - 1} onClick={() => move(i, 1)}>
+              ↓
+            </button>
+            <button className="icon-btn tiny" aria-label={`移除 ${l.text}`} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}>
+              <Icon name="close" size={13} />
+            </button>
+          </div>
+        );
+      })}
+      {blocks.length === 0 && hidden.length === Object.keys(HOME_FIXED).length && <div className="menu-empty">首頁是空的</div>}
+      <button className="btn ghost full home-widget-add" onClick={addPop.open}>
+        <Icon name="plus" /> 新增小工具
+      </button>
+      {addPop.anchor && (
+        <Popover anchor={addPop.anchor} onClose={addPop.close} width={250}>
+          <MenuList
+            onClose={addPop.close}
+            items={[
+              ...Object.entries(HOME_FIXED)
+                .filter(([k]) => hidden.includes(k))
+                .map(([k, f]) => ({ label: f.label, icon: f.icon, onClick: () => setHidden(hidden.filter((x) => x !== k)) })),
+              { label: '我的最愛', icon: '⭐', onClick: () => add({ id: newId('b'), type: 'favorites', text: '', limit: 8 }) },
+              { label: '最近編輯', icon: '🕘', onClick: () => add({ id: newId('b'), type: 'recent', text: '', limit: 8 }) },
+              {
+                label: '內嵌集合…',
+                icon: '▦',
+                onClick: () => pickObject('選擇集合查詢或收藏集', (id) => add({ id: newId('b'), type: 'set', text: '', targetId: id })),
+              },
+              { label: '連結物件…', icon: '↗', onClick: () => pickObject('連結到物件', (id) => add({ id: newId('b'), type: 'link', text: '', targetId: id })) },
+              { label: '文字', icon: 'Aa', onClick: () => add({ id: newId('b'), type: 'text', text: '' }) },
+              { label: '標題', icon: 'H2', onClick: () => add({ id: newId('b'), type: 'h2', text: '標題' }) },
+              { label: '分隔線', icon: '—', onClick: () => add({ id: newId('b'), type: 'divider', text: '' }) },
+            ]}
+          />
+        </Popover>
+      )}
     </div>
   );
 }
