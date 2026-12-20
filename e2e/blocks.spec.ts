@@ -143,7 +143,7 @@ test('an Anytype export is imported into its own space, inline views included', 
   await (await chooser).setFiles({ name: 'Anytype.zip', mimeType: 'application/zip', buffer: Buffer.from(exportZip()) });
   const dialog = page.getByRole('dialog', { name: '匯入 Anytype 空間' });
   await expect(dialog).toContainText('我的 Anytype');
-  await expect(dialog).toContainText('9 個物件');
+  await expect(dialog).toContainText('10 個物件');
   await dialog.getByRole('button', { name: '匯入', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('.home')).toBeVisible();

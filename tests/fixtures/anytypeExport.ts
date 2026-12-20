@@ -130,16 +130,19 @@ export function exportZip(): Uint8Array {
       'Widget',
       { id: 'widgets' },
       [
-        { id: 'widgets', childrenIds: ['w1', 'w2', 'w3'], smartblock: {} },
+        { id: 'widgets', childrenIds: ['w1', 'w2', 'w4', 'w3'], smartblock: {} },
         { id: 'w1', childrenIds: ['w1l'], widget: { layout: 'Tree', limit: 6 } },
         { id: 'w1l', link: { targetBlockId: 'p_set' } },
         { id: 'w2', childrenIds: ['w2l'], widget: { layout: 'Link', limit: 0 } },
         { id: 'w2l', link: { targetBlockId: 'p_main' } },
+        { id: 'w4', childrenIds: ['w4l'], widget: { layout: 'Tree', limit: 6 } },
+        { id: 'w4l', link: { targetBlockId: 'p_old' } },
         { id: 'w3', childrenIds: ['w3l'], widget: { layout: 'CompactList', limit: 0 } },
         { id: 'w3l', link: { targetBlockId: 'recent' } },
       ],
     ),
     'templates/tpl.pb.json': snap('Template', { id: 'tpl_book', name: '書的範本', targetObjectType: 'tbook' }, [root('tpl_book', [])]),
+    'objects/old.pb.json': snap('Page', { id: 'p_old', name: '舊資料夾', type: 'tpage', isArchived: true }, [root('p_old', [])]),
     'objects/coll.pb.json': snap('Page', { id: 'p_coll', name: '精選', type: 'tcoll', layout: 14 }, [root('p_coll', ['dataview']), { id: 'dataview', dataview: { views: [{ id: 'cv', type: 'List', name: '清單' }] } }], { collections: { objects: ['p_book', 'p_missing'] } }),
   };
   const zipFiles: Record<string, Uint8Array> = {};

@@ -1217,7 +1217,8 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
   }
 
   // Widgets: the sidebar as it is in Anytype, or the EYES defaults when the export has none.
-  const widgets = convertWidgets(bySb('Widget')[0], spaceId, base, mapObject, (id) => typeByAny.get(id), notes);
+  const archived = new Set(objects.filter((o) => o.isArchived).map((o) => o.id));
+  const widgets = convertWidgets(bySb('Widget')[0], spaceId, base, mapObject, (id) => typeByAny.get(id), (id) => archived.has(id), notes);
 
   // Each type's default template in Anytype stays its default.
   for (const s of typeSnaps) {
@@ -1270,6 +1271,7 @@ function convertWidgets(
   base: number,
   mapObject: (id: string) => string | null,
   mapType: (id: string) => string | undefined,
+  isArchived: (eyesId: string) => boolean,
   notes: Notes,
 ): Widget[] {
   const out: Widget[] = [];
@@ -1286,10 +1288,14 @@ function convertWidgets(
       const style = enumName(w.widget.layout, ['Link', 'Tree', 'List', 'CompactList', 'View'], 'Link');
       const layout: Widget['layout'] = style === 'Link' ? 'link' : style === 'Tree' ? 'tree' : style === 'CompactList' ? 'compact' : 'list';
       const limit = Number(w.widget.limit) > 0 ? Number(w.widget.limit) : 6;
-      const base_ = { id: `w_${spaceId}_any_${safeKey(wid)}`, spaceId, layout, limit, order: out.length, updatedAt: base };
+      // Collapsed, as in the Anytype sidebar (its open/closed state is not exported).
+      const base_ = { id: `w_${spaceId}_any_${safeKey(wid)}`, spaceId, layout, limit, order: out.length, updatedAt: base, collapsed: layout !== 'link' };
       if (SPECIAL_WIDGETS[target]) out.push({ ...base_, kind: SPECIAL_WIDGETS[target], layout: layout === 'link' ? 'list' : layout });
       else if (mapType(target)) out.push({ ...base_, kind: 'type', targetId: mapType(target) });
-      else if (mapObject(target)) out.push({ ...base_, kind: 'object', targetId: mapObject(target)! });
+      else if (mapObject(target)) {
+        // Anytype hides widgets of archived objects.
+        if (!isArchived(mapObject(target)!)) out.push({ ...base_, kind: 'object', targetId: mapObject(target)! });
+      }
       else if (target) notes.add('側邊欄小工具指向不在匯出中的物件（已略過）');
     }
   }
@@ -1468,13 +1474,16 @@ function convertBlock(ctx: BlockCtx, b: J, indent: number, nested: boolean): Blo
         .filter((v): v is View => !!v);
       if (!target) {
         // An inline set or collection without an object of its own (Anytype keeps its
-        // views on the block). Without a source Anytype shows nothing, so the object
-        // made for it starts empty too: a collection with no items, or a set whose
-        // source is still to be chosen. It is named after the page it is on.
-        const isCollection = !!c.isCollection;
+        // views on the block). Its views' filters say what it shows (a tag, a type, a
+        // code…), over the whole space: so it becomes a query over every object.
+        // With no filter at all it would show everything, so it starts empty instead:
+        // a collection with no items, or a set whose source is still to be chosen.
+        // It is named after the page it is on.
         const sources = arr(c.source)
           .map((x) => ctx.resolveType(str(x)))
           .filter((x): x is string => !!x);
+        const filtered = views.some((v) => v.filters.length > 0);
+        const isCollection = !!c.isCollection && !filtered && !sources.length;
         const sid = `any_${safeKey(ctx.snap.id)}_${safeKey(str(b.id))}`;
         target = sid;
         const ownViews = views.length ? views : [{ id: `view_${sid}`, name: '表格', type: 'grid' as const, filters: [], sorts: [], columns: ['type', 'updatedAt'] }];
@@ -1491,7 +1500,7 @@ function convertBlock(ctx: BlockCtx, b: J, indent: number, nested: boolean): Blo
           relations: {},
           extraRelationKeys: [],
           featuredKeys: ['type'],
-          ...(isCollection ? { items: [] } : { setOf: sources.length ? sources : [NO_SOURCE] }),
+          ...(isCollection ? { items: [] } : { setOf: sources.length ? sources : filtered ? [] : [NO_SOURCE] }),
           views: ownViews,
           activeViewId: ownViews[0].id,
           isFavorite: false,
@@ -1501,7 +1510,7 @@ function convertBlock(ctx: BlockCtx, b: J, indent: number, nested: boolean): Blo
           updatedAt: ctx.host.updated,
           lastOpenedAt: ctx.host.updated,
         });
-        if (!sources.length && !isCollection) ctx.notes.add('沒有設定來源的內嵌集合查詢：匯入後是空的，可在集合中選擇來源類型');
+        if (!sources.length && !isCollection && !filtered) ctx.notes.add('沒有設定來源與篩選的內嵌集合查詢：匯入後是空的，可在集合中選擇來源類型');
       }
       const block: Block = { id, type: 'set', text: '', targetId: target };
       // Anytype keeps each inline set's views on the block: so does EYES.
