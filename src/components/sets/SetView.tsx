@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useBrowse } from '../../state/browse';
 import type { EyesObject, Filter, FilterOp, Relation, RelationValue, RelDate, View } from '../../db/schema';
 import {
   addToCollection,
@@ -22,6 +23,9 @@ import { Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, ValueEditor, ValueView } from '../RelationValue';
+
+/** Opening an object from a view remembers the view's objects, for previous / next on its page. */
+const BrowseFrom = createContext<(() => void) | undefined>(undefined);
 
 const VIEW_ICON: Record<View['type'], IconName> = { grid: 'grid', list: 'list', gallery: 'gallery', kanban: 'kanban' };
 
@@ -248,6 +252,7 @@ export function SetView({
           </button>
         </div>
       ) : (
+        <BrowseFrom.Provider value={() => useBrowse.getState().set(rows.map((o) => o.id), obj.name)}>
         <div className="view-body" key={view.id}>
           {view.type === 'grid' && <GridView rows={shown} columns={columns} view={view} obj={obj} store={store} />}
           {view.type === 'list' && <ListView rows={shown} columns={columns} obj={obj} />}
@@ -264,6 +269,7 @@ export function SetView({
             </button>
           )}
         </div>
+        </BrowseFrom.Provider>
       )}
 
       {tplPop.anchor && (
@@ -769,9 +775,10 @@ function RowMenu({ o, container }: { o: EyesObject; container: EyesObject }) {
 
 function NameCell({ o, container }: { o: EyesObject; container?: string }) {
   const ctx = useSpace();
+  const browse = useContext(BrowseFrom);
   const type = ctx.typeOf(o);
   return (
-    <button className="name-cell" {...openProps(o.id, undefined, container)}>
+    <button className="name-cell" {...openProps(o.id, browse, container)}>
       {type?.layout === 'todo' && !o.icon ? (
         <span
           className={`checkbox ${o.relations.done ? 'on' : ''}`}
@@ -874,6 +881,7 @@ function ListView({ rows, columns, obj }: { rows: EyesObject[]; columns: Relatio
 
 function GalleryView({ rows, columns, view, obj }: { rows: EyesObject[]; columns: Relation[]; view: View; obj: EyesObject }) {
   const ctx = useSpace();
+  const browse = useContext(BrowseFrom);
   return (
     <div className="gallery">
       {rows.map((o) => {
@@ -884,7 +892,7 @@ function GalleryView({ rows, columns, view, obj }: { rows: EyesObject[]; columns
           .join(' ')
           .slice(0, 140);
         return (
-          <button key={o.id} className="card" {...openProps(o.id, undefined, obj.id)}>
+          <button key={o.id} className="card" {...openProps(o.id, browse, obj.id)}>
             {view.showCover !== false && (
               <Cover className="card-cover" cover={o.cover}>
                 {!o.cover && <span className="card-cover-text">{preview}</span>}
@@ -926,6 +934,7 @@ function KanbanView({
   cap: number;
 }) {
   const ctx = useSpace();
+  const browse = useContext(BrowseFrom);
   const key = view.groupBy ?? 'status';
   const rel = ctx.relations.get(key);
   const groups = groupObjects(rows, key, ctx);
@@ -981,10 +990,14 @@ function KanbanView({
                     setDrag(null);
                     setOver(null);
                   }}
-                  {...openProps(o.id, undefined, obj.id)}
+                  {...openProps(o.id, browse, obj.id)}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && openObject(o.id)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    browse?.();
+                    openObject(o.id);
+                  }}
                 >
                   <div className="card-title">
                     <NameCell o={o} container={obj.id} />

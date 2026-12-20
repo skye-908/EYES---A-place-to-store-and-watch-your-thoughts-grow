@@ -62,11 +62,58 @@ export default function App() {
   if (error) return <div className="boot">無法開啟本機資料庫：{error}</div>;
   if (!ready || !spaceId) return <Boot />;
   return (
-    <SpaceProvider spaceId={spaceId} fallback={<Boot spaceId={spaceId} />} onMissing={openAnotherSpace}>
-      <Shell />
-    </SpaceProvider>
+    <>
+      <SpaceProvider spaceId={spaceId} fallback={<Boot spaceId={spaceId} />} onMissing={openAnotherSpace}>
+        <Shell />
+        <SplashOut />
+      </SpaceProvider>
+    </>
   );
 }
+
+/** The loading screen's logo, bar and words (also in index.html, shown before the code loads). */
+function SplashArt() {
+  return (
+    <div className="splash-art">
+      <img className="splash-eye" src="./splash-eye.png" alt="" />
+      <div className="splash-bar">
+        {/* Continues the bar index.html started: its animation counts from the page load. */}
+        <span style={{ animationDelay: `-${Math.round(performance.now())}ms` }} />
+      </div>
+      <p className="splash-text">
+        Entering Vault…
+        <br />
+        正在進入系統……
+      </p>
+    </div>
+  );
+}
+
+/** Once the space is open, the loading screen stays a moment (its bar fills), then fades away. */
+function SplashOut() {
+  const [phase, setPhase] = useState<'show' | 'fade' | 'gone'>(() => (splashShown ? 'gone' : 'show'));
+  useEffect(() => {
+    if (phase === 'gone') return;
+    splashShown = true;
+    const left = Math.max(0, SPLASH_MS - (performance.now() - splashStart));
+    const a = setTimeout(() => setPhase('fade'), left);
+    const b = setTimeout(() => setPhase('gone'), left + 350);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (phase === 'gone') return null;
+  return (
+    <div className={`splash overlay ${phase === 'fade' ? 'fade' : ''}`} aria-hidden="true">
+      <SplashArt />
+    </div>
+  );
+}
+const SPLASH_MS = 1100;
+const splashStart = performance.now();
+let splashShown = false;
 
 /**
  * The loading screen. When opening a space takes long (a large import), it
@@ -85,8 +132,8 @@ function Boot({ spaceId }: { spaceId?: string }) {
     void db.spaces.toArray().then((all) => setOthers(all.filter((s) => s.id !== spaceId && !s.deletedAt)));
   }, [slow, spaceId]);
   return (
-    <div className="boot">
-      <div className="boot-eye">👁️</div>
+    <div className="boot splash">
+      <SplashArt />
       {slow && (
         <div className="boot-slow">
           <p>正在開啟空間…資料較多時需要一點時間。</p>

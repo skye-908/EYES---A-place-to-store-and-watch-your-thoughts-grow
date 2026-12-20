@@ -14,6 +14,7 @@ import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
 import { createWithTemplate } from './newObject';
+import { EditTodosSection } from './EditTodos';
 
 // ---------------------------------------------------------------- home
 
@@ -55,6 +56,7 @@ export function Home() {
             ))}
           </div>
           {/* The rest of the home page is edited like any page: blocks pinned from pages, recent edits, notes… */}
+          <EditTodosSection />
           <div className="home-body">{home && <BlockEditor key={home.id} obj={home} />}</div>
           <p className="muted small home-hint">首頁可以直接編輯。在頁面區塊的選單選「釘選到首頁」，或輸入 / 加入「最近編輯」「我的最愛」「數字條」等區塊。</p>
         </div>

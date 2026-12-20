@@ -7,7 +7,10 @@ import { Modal } from './common';
 
 interface Dialog {
   id: number;
-  kind: 'alert' | 'confirm' | 'prompt' | 'choose';
+  kind: 'alert' | 'confirm' | 'prompt' | 'choose' | 'pair';
+  /** `pair`: the second field (several lines), and the two fields' labels. */
+  value2?: string;
+  labels?: [string, string];
   /** `choose`: the choices, one per row. */
   choices?: Choice[];
   title: string;
@@ -49,6 +52,15 @@ export const appPrompt = (message: string, value = '', opts: { title?: string; o
 export const appChoose = (title: string, choices: Choice[], message = ''): Promise<string | null> =>
   open<string | null>({ kind: 'choose', title, message, choices, ok: '' });
 
+/** A name and a longer text (e.g. an edit to-do); null when cancelled. */
+export const appPair = (
+  title: string,
+  value: string,
+  value2: string,
+  opts: { labels: [string, string]; ok?: string },
+): Promise<{ value: string; value2: string } | null> =>
+  open<{ value: string; value2: string } | null>({ kind: 'pair', title, message: '', value, value2, labels: opts.labels, ok: opts.ok ?? '確定' });
+
 /** Shows the open dialogs; rendered once in the app. */
 export function DialogHost() {
   const list = useDialogs((s) => s.list);
@@ -59,14 +71,15 @@ export function DialogHost() {
 
 function DialogView({ d }: { d: Dialog }) {
   const [value, setValue] = useState(d.value ?? '');
+  const [value2, setValue2] = useState(d.value2 ?? '');
   const input = useRef<HTMLInputElement>(null);
   const okRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (d.kind === 'prompt') input.current?.select();
+    if (d.kind === 'prompt' || d.kind === 'pair') input.current?.select();
     else if (d.kind !== 'choose') okRef.current?.focus();
   }, [d.kind]);
-  const cancel = () => close(d, d.kind === 'confirm' ? false : d.kind === 'prompt' || d.kind === 'choose' ? null : undefined);
-  const ok = () => close(d, d.kind === 'confirm' ? true : d.kind === 'prompt' ? value : undefined);
+  const cancel = () => close(d, d.kind === 'confirm' ? false : d.kind === 'prompt' || d.kind === 'choose' || d.kind === 'pair' ? null : undefined);
+  const ok = () => close(d, d.kind === 'confirm' ? true : d.kind === 'prompt' ? value : d.kind === 'pair' ? { value, value2 } : undefined);
   return (
     <Modal title={d.title} onClose={cancel}>
       <div className="dialog" role="alertdialog" aria-label={d.title}>
@@ -80,6 +93,18 @@ function DialogView({ d }: { d: Dialog }) {
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && ok()}
           />
+        )}
+        {d.kind === 'pair' && (
+          <>
+            <label className="field">
+              <span>{d.labels?.[0]}</span>
+              <input ref={input} className="input dialog-input" value={value} aria-label={d.labels?.[0]} onChange={(e) => setValue(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>{d.labels?.[1]}</span>
+              <textarea className="input dialog-textarea" rows={4} value={value2} aria-label={d.labels?.[1]} onChange={(e) => setValue2(e.target.value)} />
+            </label>
+          </>
         )}
         {d.kind === 'choose' && (
           <div className="menu dialog-choices" role="listbox" aria-label={d.title}>

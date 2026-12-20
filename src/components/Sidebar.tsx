@@ -10,6 +10,7 @@ import { displayName } from './sets/SetView';
 import { sourceObjects, applyView } from '../lib/query';
 import { appPrompt } from './dialogs';
 import { createWithTemplate } from './newObject';
+import { EditTodoList, useEditTodoGroups } from './EditTodos';
 
 export function Sidebar() {
   const space = useSpace();
@@ -149,6 +150,7 @@ export function Sidebar() {
             items={[
               { label: '我的最愛', icon: '⭐', onClick: () => void addWidget(space.space.id, 'favorites') },
               { label: '最近編輯', icon: '🕘', onClick: () => void addWidget(space.space.id, 'recent') },
+              { label: '編輯代辦事項', icon: '📝', onClick: () => void addWidget(space.space.id, 'editTodos') },
               { label: '集合查詢', icon: '🔎', onClick: () => void addWidget(space.space.id, 'sets') },
               { label: '收藏集', icon: '🗂️', onClick: () => void addWidget(space.space.id, 'collections') },
               'sep',
@@ -169,6 +171,8 @@ function widgetTitle(w: Widget, ctx: ReturnType<typeof useSpace>): { title: stri
       return { title: '我的最愛', icon: '⭐' };
     case 'recent':
       return { title: '最近編輯', icon: '🕘' };
+    case 'editTodos':
+      return { title: '編輯代辦事項', icon: '📝' };
     case 'sets':
       return { title: '集合查詢', icon: '🔎' };
     case 'collections':
@@ -192,6 +196,8 @@ function widgetItems(w: Widget, ctx: ReturnType<typeof useSpace>): EyesObject[] 
       return live.filter((o) => o.isFavorite).sort((a, b) => a.createdAt - b.createdAt);
     case 'recent':
       return [...live].sort((a, b) => b.updatedAt - a.updatedAt);
+    case 'editTodos':
+      return [];
     case 'sets':
       return live.filter((o) => layoutOf(o) === 'set').sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
     case 'collections':
@@ -216,6 +222,7 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
   const menu = usePopover();
   const { title, icon, target } = widgetTitle(w, ctx);
   const items = widgetItems(w, ctx);
+  const todoCount = useEditTodoGroups().reduce((n, g) => n + g.todos.length, 0);
   const shown = items.slice(0, w.limit);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -264,12 +271,17 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
         <button className="widget-title" onClick={openHeader}>
           <span>{icon}</span> <span className="ellipsis">{title}</span>
         </button>
-        <span className="widget-count">{w.layout === 'link' ? '' : items.length || ''}</span>
+        <span className="widget-count">{w.kind === 'editTodos' ? todoCount || '' : w.layout === 'link' ? '' : items.length || ''}</span>
         <button className="icon-btn tiny widget-menu" aria-label="小工具選單" onClick={menu.open}>
           <Icon name="more" size={14} />
         </button>
       </div>
-      {!w.collapsed && w.layout !== 'link' && (
+      {!w.collapsed && w.kind === 'editTodos' && (
+        <div className="widget-body">
+          <EditTodoList compact onNavigate={onNavigate} />
+        </div>
+      )}
+      {!w.collapsed && w.layout !== 'link' && w.kind !== 'editTodos' && (
         <div className={`widget-body layout-${w.layout}`}>
           {shown.length === 0 && <div className="widget-empty">{w.kind === 'favorites' ? '用 ☆ 把物件加入最愛' : '沒有物件'}</div>}
           {shown.map((o) => renderItem(o, 0, new Set([w.targetId ?? ''])))}

@@ -38,7 +38,9 @@ import { CODE_EMBEDS } from '../../lib/embeds';
 import { suggestLines, type Suggestion } from '../../lib/suggest';
 import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
-import { appAlert, appConfirm, appPrompt } from '../dialogs';
+import { appAlert, appConfirm, appPair, appPrompt } from '../dialogs';
+import { allBlocks, editTodoName } from '../../lib/blocks';
+import { FOCUS_BLOCK_KEY } from '../EditTodos';
 
 // ---------------------------------------------------------------- editor
 
@@ -724,6 +726,38 @@ function BlockList({
     shownIds.current = new Set(visibleIds);
   });
   const menuBlock = blocks.find((b) => b.id === menuBlockId);
+  // Opened from 編輯代辦事項: show that block.
+  useEffect(() => {
+    if (nested) return;
+    const id = sessionStorage.getItem(FOCUS_BLOCK_KEY);
+    if (!id || !blocksRef.current.some((b) => b.id === id || allBlocks([b]).some((x) => x.id === id))) return;
+    sessionStorage.removeItem(FOCUS_BLOCK_KEY);
+    const t = setTimeout(() => {
+      const row = rootRef.current?.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: 'center' });
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 1800);
+    }, 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** 設為待編輯: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
+  const editTodoDialog = async (b: Block) => {
+    flush();
+    const page = editorObj ? editorObj.name || '未命名' : '';
+    // The whole page's blocks: this list, or, inside a column, the page's (just saved).
+    const pageBlocks = !nested ? blocksRef.current : (editorObj?.blocks ?? blocksRef.current);
+    const cur = b.editTodo;
+    const r = await appPair(cur ? '修改編輯代辦事項' : '設為待編輯', cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
+      labels: ['代辦事項名稱', '內容'],
+      ok: cur ? '儲存' : '加入',
+    });
+    if (!r) return;
+    patchBlock(b.id, { editTodo: { name: r.value.trim() || editTodoName(page, pageBlocks, b.id), note: r.value2.trim(), at: cur?.at ?? Date.now() } });
+    if (!cur) showToast('已加入編輯代辦事項');
+  };
 
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
     const i = indexOf(b.id);
@@ -742,6 +776,12 @@ function BlockList({
         icon: 'copy',
         onClick: () => insertAfter(b.id, { ...b, id: mkBlock().id }, null),
       },
+      ...(editorObj && !editorObj.isHome && !editorObj.isTemplate
+        ? [
+            { label: b.editTodo ? '修改編輯代辦事項…' : '設為待編輯…', icon: '📝', onClick: () => void editTodoDialog(b) },
+            ...(b.editTodo ? [{ label: '移除待編輯', icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
+          ]
+        : []),
       ...(editorObj && !editorObj.isHome
         ? [
             {
@@ -785,7 +825,7 @@ function BlockList({
           <div
             key={b.id}
             data-row-id={b.id}
-            className={`block-row t-${b.type}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
+            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
             style={{ '--indent': indent } as React.CSSProperties}
             onDragOver={(e) => {
               if (!dragId && e.dataTransfer.types.includes('Files')) {
@@ -868,6 +908,11 @@ function BlockList({
               }}
               onRemove={() => removeBlock(b.id)}
             />
+            {b.editTodo && (
+              <button className="edit-todo-mark" contentEditable={false} title={`待編輯：${b.editTodo.name}${b.editTodo.note ? `\n${b.editTodo.note}` : ''}`} aria-label="編輯代辦事項" onClick={() => void editTodoDialog(b)}>
+                📝
+              </button>
+            )}
           </div>
         );
       })}

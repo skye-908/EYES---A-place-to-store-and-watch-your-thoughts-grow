@@ -162,3 +162,72 @@ test('a card in a collection can be taken out of it from its menu', async ({ pag
   await page.getByRole('menuitem', { name: '從收藏集移除' }).click();
   await expect(inline.locator('.card')).toHaveCount(0);
 });
+
+test('previous / next step through the objects of the view a page was opened from', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  const names = await page.locator('.set .grid tbody .name-cell').allTextContents();
+  await page.locator('.set .grid tbody .name-cell').first().click();
+  const bar = page.getByRole('navigation', { name: '同一集合的物件' });
+  await expect(bar).toContainText(`1/${names.length}`);
+  await expect(bar.getByRole('button', { name: '上一個物件' })).toBeDisabled();
+  await bar.getByRole('button', { name: '下一個物件' }).click();
+  await expect(page.locator('.title-input')).toHaveText(names[1].trim());
+  await expect(bar).toContainText(`2/${names.length}`);
+  await bar.getByRole('button', { name: '上一個物件' }).click();
+  await expect(page.locator('.title-input')).toHaveText(names[0].trim());
+});
+
+test('編輯代辦事項: mark a block, named after its headings; listed on home by page; ticked off to remove', async ({ page }) => {
+  await newPageTitled(page, '報告A');
+  await page.keyboard.type('# 背景');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('## 家庭');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('這段要重寫');
+  await page.waitForTimeout(400);
+  if (isMobile(page)) await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  else {
+    await page.locator('.editor .editable', { hasText: '這段要重寫' }).hover();
+    await page.locator('.block-row', { has: page.locator('.editable', { hasText: '這段要重寫' }) }).getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '設為待編輯…' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog.getByLabel('代辦事項名稱')).toHaveValue('報告A › 背景 › 家庭');
+  await dialog.getByLabel('內容').fill('補上時間線');
+  await dialog.getByRole('button', { name: '加入' }).click();
+  await expect(page.locator('.block-row.has-edit-todo')).toHaveCount(1);
+  await page.waitForTimeout(600);
+
+  await page.goto('/');
+  const section = page.getByRole('region', { name: '編輯代辦事項' });
+  await expect(section.locator('.edit-todo-page-name')).toContainText('報告A');
+  await expect(section.locator('.edit-todo-name')).toHaveText('報告A › 背景 › 家庭');
+  await expect(section.locator('.edit-todo-note')).toHaveText('補上時間線');
+  // Groups fold by page.
+  await section.getByRole('button', { name: '收合 報告A' }).click();
+  await expect(section.locator('.edit-todo-item')).toHaveCount(0);
+  await section.getByRole('button', { name: '展開 報告A' }).click();
+  // Pinned to the sidebar too.
+  await section.getByRole('button', { name: '釘選到側邊欄' }).click();
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await expect(page.locator('.sidebar .edit-todo-name')).toHaveText('報告A › 背景 › 家庭');
+  if (isMobile(page)) await page.keyboard.press('Escape');
+  await page.goto('/');
+  // Opening it goes to the block; ticking it off removes it.
+  await page.getByRole('region', { name: '編輯代辦事項' }).locator('.edit-todo-text').click();
+  await expect(page.locator('.title-input')).toHaveText('報告A');
+  await page.goto('/');
+  await page.getByRole('region', { name: '編輯代辦事項' }).getByRole('checkbox', { name: /完成/ }).click();
+  await expect(page.getByRole('region', { name: '編輯代辦事項' }).locator('.edit-todo-item')).toHaveCount(0);
+});
+
+test('the loading screen shows the eye, a bar and the words, then goes', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.splash .splash-text')).toContainText('正在進入系統');
+  await expect(page.locator('.home')).toBeVisible();
+  await expect(page.locator('.splash')).toHaveCount(0, { timeout: 4000 });
+});

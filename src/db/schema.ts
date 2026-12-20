@@ -163,6 +163,14 @@ export interface Block {
   max?: number;
   /** `recent` / `favorites`: how many objects to show. */
   limit?: number;
+  /** 編輯代辦事項: this block is marked to be edited (listed on the home page). */
+  editTodo?: EditTodo;
+}
+
+export interface EditTodo {
+  name: string;
+  note: string;
+  at: number;
 }
 
 /** A file stored in the local database (images, attachments…). */
@@ -287,7 +295,7 @@ export interface EyesObject {
 }
 
 /** Sidebar widget configuration (per space). */
-export type WidgetKind = 'favorites' | 'recent' | 'sets' | 'collections' | 'object' | 'type';
+export type WidgetKind = 'favorites' | 'recent' | 'sets' | 'collections' | 'object' | 'type' | 'editTodos';
 export interface Widget {
   id: Id;
   spaceId: Id;

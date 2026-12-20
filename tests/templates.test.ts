@@ -79,3 +79,22 @@ describe('relative date filters', () => {
     expect(matchFilter(old, { ...f, op: 'lt', date: 'thisMonth' }, ctx)).toBe(true);
   });
 });
+
+describe('編輯代辦事項 names', () => {
+  it('the page and the headings above, or the line when there is no heading', async () => {
+    const { editTodoName, withoutEditTodo, editTodos } = await import('../src/lib/blocks');
+    const blocks: Block[] = [
+      text('a', '開頭'),
+      text('h', '背景', { type: 'h1' }),
+      text('s', '家庭', { type: 'h2' }),
+      text('x', '內容', { editTodo: { name: 'n', note: '', at: 1 } }),
+      text('g', '其他', { type: 'h1' }),
+      text('y', '再一段'),
+    ];
+    expect(editTodoName('報告', blocks, 'a')).toBe('報告 第1行');
+    expect(editTodoName('報告', blocks, 'x')).toBe('報告 › 背景 › 家庭');
+    expect(editTodoName('報告', blocks, 'y')).toBe('報告 › 其他');
+    expect(editTodos(blocks).map((b) => b.id)).toEqual(['x']);
+    expect(editTodos(withoutEditTodo(blocks, 'x'))).toEqual([]);
+  });
+});

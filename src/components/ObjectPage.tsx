@@ -28,6 +28,7 @@ import { RelationsPanel } from './RelationsPanel';
 import { ValueEditor } from './RelationValue';
 import { TopBar } from './TopBar';
 import { appAlert, appConfirm } from './dialogs';
+import { useBrowse } from '../state/browse';
 
 export function ObjectPage({ id }: { id: string }) {
   const space = useSpace();
@@ -60,6 +61,7 @@ export function ObjectPage({ id }: { id: string }) {
         <div className="page-scroll" key={obj.id}>
           <ObjectBody obj={obj} />
         </div>
+        <BrowseBar id={obj.id} />
       </div>
       {relationsOpen && <RelationsPanel obj={obj} />}
     </div>
@@ -520,5 +522,31 @@ function TemplateSync({ tpl }: { tpl: EyesObject }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** Previous / next object of the set or collection view this page was opened from. */
+function BrowseBar({ id }: { id: string }) {
+  const { ids, title } = useBrowse();
+  const space = useSpace();
+  const i = ids.indexOf(id);
+  if (i < 0 || ids.length < 2) return null;
+  const prev = i > 0 ? space.objects.get(ids[i - 1]) : undefined;
+  const next = i < ids.length - 1 ? space.objects.get(ids[i + 1]) : undefined;
+  const name = (o?: EyesObject) => (o ? o.name || '未命名' : '');
+  return (
+    <nav className="browse-bar" aria-label="同一集合的物件">
+      <button className="browse-btn" disabled={!prev} aria-label="上一個物件" title={name(prev)} onClick={() => prev && navigate({ name: 'object', id: prev.id }, true)}>
+        <Icon name="back" size={18} />
+        <span className="ellipsis">{name(prev)}</span>
+      </button>
+      <span className="browse-pos muted small">
+        <span className="ellipsis">{title}</span> {i + 1}/{ids.length}
+      </span>
+      <button className="browse-btn next" disabled={!next} aria-label="下一個物件" title={name(next)} onClick={() => next && navigate({ name: 'object', id: next.id }, true)}>
+        <span className="ellipsis">{name(next)}</span>
+        <Icon name="forward" size={18} />
+      </button>
+    </nav>
   );
 }

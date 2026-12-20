@@ -9,7 +9,16 @@
     <title>EYES</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The loading screen until the app starts (the app shows the same one). -->
+      <div class="boot splash">
+        <div class="splash-art">
+          <img class="splash-eye" src="./splash-eye.png" alt="" />
+          <div class="splash-bar"><span></span></div>
+          <p class="splash-text">Entering Vault…<br />正在進入系統……</p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
