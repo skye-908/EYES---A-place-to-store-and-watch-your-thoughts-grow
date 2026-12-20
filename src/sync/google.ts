@@ -97,6 +97,8 @@ export async function signIn(): Promise<string> {
     grant_type: 'authorization_code',
     code_verifier: verifier,
   });
+  // Google lets the user untick each permission: without the Drive one, sync cannot work.
+  if (typeof json.scope === 'string' && !json.scope.split(' ').includes(SCOPE)) throw new Error(MISSING_SCOPE);
   const email = emailOf(String(json.id_token ?? ''));
   await setTokens({
     refresh: String(json.refresh_token ?? ''),
@@ -139,10 +141,14 @@ async function accessToken(force = false): Promise<string> {
   return next.access;
 }
 
+const MISSING_SCOPE =
+  '登入時沒有允許 EYES 使用雲端硬碟。請「登出」後重新登入，在 Google 的權限畫面勾選「查看、建立及刪除自己在 Google 雲端硬碟中的設定資料」再按「繼續」。';
+
 async function api(url: string, init: RequestInit = {}): Promise<Response> {
   for (const force of [false, true]) {
     const res = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${await accessToken(force)}` } });
     if (res.status === 401 && !force) continue;
+    if (res.status === 403 && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(await res.clone().text())) throw new Error(MISSING_SCOPE);
     if (!res.ok) throw new Error(`Google Drive ${res.status}：${(await res.text()).slice(0, 200)}`);
     return res;
   }
