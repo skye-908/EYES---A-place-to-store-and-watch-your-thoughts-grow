@@ -378,3 +378,13 @@ export async function moveWidget(spaceId: Id, id: Id, dir: -1 | 1): Promise<void
   const t = now();
   await db.widgets.bulkPut(list.map((w, order) => ({ ...w, order, updatedAt: t })));
 }
+
+// ---------------------------------------------------------------- files
+
+/** Store a file (an image, an attachment…) and return its id. */
+export async function addFile(spaceId: Id, name: string, mime: string, data: ArrayBuffer): Promise<Id> {
+  const t = now();
+  const id = newId('file');
+  await db.files.put({ id, spaceId, name, mime, size: data.byteLength, data, createdAt: t, updatedAt: t });
+  return id;
+}

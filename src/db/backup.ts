@@ -1,5 +1,6 @@
 import { db } from './db';
-import type { Block, EyesObject, ObjectType, Relation, Space, Widget } from './schema';
+import type { Block, EyesFile, EyesObject, ObjectType, Relation, Space, Widget } from './schema';
+import { fromBase64, toBase64 } from '../lib/files';
 import { htmlToText } from '../lib/sanitize';
 import { mergeObject, sameObject } from '../lib/merge';
 import { computeLinks } from '../lib/query';
@@ -17,16 +18,21 @@ export interface Backup {
   relations: Relation[];
   objects: EyesObject[];
   widgets: Widget[];
+  /** Files with their bytes as base64. Older backups have none. */
+  files?: BackupFile[];
 }
+
+export type BackupFile = Omit<EyesFile, 'data'> & { data: string };
 
 export async function exportBackup(spaceId?: string): Promise<Backup> {
   const bySpace = <T extends { spaceId: string }>(rows: T[]) => (spaceId ? rows.filter((r) => r.spaceId === spaceId) : rows);
-  const [spaces, types, relations, objects, widgets, dev] = await Promise.all([
+  const [spaces, types, relations, objects, widgets, files, dev] = await Promise.all([
     db.spaces.toArray(),
     db.types.toArray(),
     db.relations.toArray(),
     db.objects.toArray(),
     db.widgets.toArray(),
+    db.files.toArray(),
     db.meta.get('deviceId'),
   ]);
   return {
@@ -39,6 +45,7 @@ export async function exportBackup(spaceId?: string): Promise<Backup> {
     relations: bySpace(relations),
     objects: bySpace(objects),
     widgets: bySpace(widgets),
+    files: bySpace(files).map((f) => ({ ...f, data: f.deletedAt ? '' : toBase64(f.data) })),
   };
 }
 
@@ -134,7 +141,7 @@ export async function importBackup(backup: Backup): Promise<MergeStats> {
     total.updated += s.updated;
     total.skipped += s.skipped;
   };
-  await db.transaction('rw', [db.spaces, db.types, db.relations, db.objects, db.widgets], async () => {
+  await db.transaction('rw', [db.spaces, db.types, db.relations, db.objects, db.widgets, db.files], async () => {
     const pairs = [
       [db.spaces, backup.spaces],
       [db.types, backup.types],
@@ -152,6 +159,20 @@ export async function importBackup(backup: Backup): Promise<MergeStats> {
       add(stats);
     }
     add(await importObjects(backup.objects));
+    if (Array.isArray(backup.files)) {
+      const local = await db.files.toArray();
+      // Compare without bytes; decode only the files that are put.
+      const { put, stats } = mergeRecords(
+        local.map((f) => ({ id: f.id, updatedAt: f.updatedAt })),
+        backup.files.filter((f) => f && typeof f.data === 'string'),
+      );
+      if (put.length) {
+        await db.files.bulkPut(
+          (put as BackupFile[]).map((f) => ({ ...f, data: f.data ? fromBase64(f.data) : new ArrayBuffer(0) })),
+        );
+      }
+      add(stats);
+    }
   });
   return total;
 }
@@ -169,7 +190,9 @@ function inlineToMarkdown(html: string): string {
   );
 }
 
-export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string): string {
+const fence = (lang: string, body: string) => '```' + lang + '\n' + body + '\n```';
+
+export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string, fileName: (id: string) => string | undefined = () => undefined): string {
   const lines: string[] = [];
   let n = 0;
   for (const b of blocks) {
@@ -205,7 +228,7 @@ export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string
         lines.push(`> ${b.icon ?? '💡'} ${t}`);
         break;
       case 'code':
-        lines.push('```' + (b.lang ?? ''), htmlToText(b.text), '```');
+        lines.push(fence(b.lang ?? '', htmlToText(b.text)));
         break;
       case 'divider':
         lines.push('---');
@@ -213,6 +236,43 @@ export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string
       case 'link':
       case 'set':
         lines.push(`→ ${b.targetId ? nameOf(b.targetId) : ''}`);
+        break;
+      case 'table': {
+        const rows = b.rows ?? [];
+        if (!rows.length) break;
+        const width = Math.max(...rows.map((r) => r.length));
+        const cell = (v: string | undefined) => inlineToMarkdown(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+        const row = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => cell(r[i])).join(' | ')} |`;
+        const sep = `| ${Array(width).fill('---').join(' | ')} |`;
+        const [head, ...rest] = b.headerRow ? rows : [Array<string>(width).fill(''), ...rows];
+        lines.push([row(head), sep, ...rest.map(row)].join('\n'));
+        break;
+      }
+      case 'columns':
+        for (const col of b.columns ?? []) {
+          const md = blocksToMarkdown(col, nameOf, fileName);
+          if (md.trim()) lines.push(md);
+        }
+        break;
+      case 'latex':
+        lines.push(`$$\n${htmlToText(b.text)}\n$$`);
+        break;
+      case 'file': {
+        const name = (b.fileId && fileName(b.fileId)) || b.url || '附件';
+        const caption = t || name;
+        if (b.url && b.processor === 'image') lines.push(`![${caption}](${b.url})`);
+        else if (b.url) lines.push(`[${caption}](${b.url})`);
+        else lines.push(`📎 ${name}${t ? ` — ${t}` : ''}`);
+        break;
+      }
+      case 'embed':
+        if (b.processor && !b.url) lines.push(fence(b.processor, htmlToText(b.text)));
+        else if (b.url) lines.push(`<${b.url}>`);
+        break;
+      case 'bookmark':
+        if (b.url) lines.push(`[${t || b.url}](${b.url})${b.desc ? ` — ${inlineToMarkdown(b.desc)}` : ''}`);
+        break;
+      case 'toc':
         break;
       default:
         lines.push(t);

@@ -96,7 +96,16 @@ export type BlockType =
   | 'code'
   | 'divider'
   | 'link'
-  | 'set';
+  | 'set'
+  | 'table'
+  | 'columns'
+  | 'file'
+  | 'latex'
+  | 'embed'
+  | 'bookmark'
+  | 'toc';
+
+export type BlockAlign = 'left' | 'center' | 'right';
 
 export interface Block {
   id: Id;
@@ -114,6 +123,46 @@ export interface Block {
   targetId?: Id;
   /** For code blocks. */
   lang?: string;
+  /** Text colour and background, as palette names (see OptionColor). */
+  color?: OptionColor;
+  bg?: OptionColor;
+  align?: BlockAlign;
+
+  /** `table`: cells as sanitized inline HTML, row by row. */
+  rows?: string[][];
+  /** `table`: the first row is a header. */
+  headerRow?: boolean;
+  /** `columns`: each column is its own list of blocks. */
+  columns?: Block[][];
+  /** `columns`: relative widths, one per column (defaults to equal). */
+  widths?: number[];
+  /** `file`: the stored file (see EyesFile). `text` holds the caption. */
+  fileId?: Id;
+  /** `file` / `embed` / `bookmark`: an external address. */
+  url?: string;
+  /** `file` images: width in % of the page (10..100). */
+  width?: number;
+  /** `embed`: which service or renderer (youtube, mermaid…); `text` holds code for code-based embeds. */
+  processor?: string;
+  /** `bookmark`: description (`text` holds the title). */
+  desc?: string;
+  /** `set`: this inline set's own views. Without them it shows the source's views. */
+  views?: View[];
+  activeViewId?: Id;
+}
+
+/** A file stored in the local database (images, attachments…). */
+export interface EyesFile {
+  id: Id;
+  spaceId: Id;
+  name: string;
+  mime: string;
+  size: number;
+  /** The bytes. Kept as an ArrayBuffer, which every IndexedDB stores reliably. */
+  data: ArrayBuffer;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
 }
 
 export type ViewType = 'grid' | 'list' | 'gallery' | 'kanban';

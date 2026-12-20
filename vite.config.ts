@@ -8,14 +8,14 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 // Tauri expects a fixed port in dev and serves the built files from dist/.
 const host = process.env.TAURI_DEV_HOST;
 
-/** Fontsource lists .woff next to .woff2; every WebView we target reads woff2, so
- *  drop the .woff copies instead of shipping the font twice. */
+/** Fontsource and KaTeX list .woff (and .ttf) next to .woff2; every WebView we
+ *  target reads woff2, so drop the other copies instead of shipping fonts twice. */
 const woff2Only = (): Plugin => ({
   name: 'woff2-only',
   enforce: 'pre',
   transform(code, id) {
-    if (!id.includes('@fontsource') || !id.endsWith('.css')) return;
-    return code.replace(/,\s*url\([^)]*\.woff\) format\('woff'\)/g, '');
+    if (!(id.includes('@fontsource') || id.includes('katex')) || !id.endsWith('.css')) return;
+    return code.replace(/,\s*url\([^)]*\.(woff|ttf)\)\s*format\((['"])(woff|truetype)\2\)/g, '');
   },
 });
 

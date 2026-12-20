@@ -10,12 +10,16 @@ const ALLOWED: Record<string, string[]> = {
   S: [],
   STRIKE: [],
   CODE: [],
+  KBD: [],
   A: ['href'],
-  SPAN: ['data-mention', 'class'],
+  SPAN: ['data-mention', 'class', 'data-color', 'data-bg'],
   BR: [],
 };
 
 const RENAME: Record<string, string> = { STRONG: 'b', EM: 'i', STRIKE: 's' };
+
+/** Colours an inline span may carry (the option palette). */
+const COLORS = new Set(['grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime']);
 
 function safeHref(href: string): string | null {
   const v = href.trim();
@@ -55,9 +59,16 @@ function cleanNode(node: Node, out: Document): Node | null {
       if (v === 'mention') copy.setAttribute('class', 'mention');
     } else if (attr === 'data-mention') {
       if (/^[\w:-]+$/.test(v)) copy.setAttribute('data-mention', v);
+    } else if (attr === 'data-color' || attr === 'data-bg') {
+      if (COLORS.has(v)) copy.setAttribute(attr, v);
     }
   }
-  if (tag === 'SPAN' && !copy.hasAttribute('data-mention')) {
+  const isMention = tag === 'SPAN' && copy.hasAttribute('data-mention');
+  if (isMention) {
+    copy.removeAttribute('data-color');
+    copy.removeAttribute('data-bg');
+  }
+  if (tag === 'SPAN' && !isMention && !copy.hasAttribute('data-color') && !copy.hasAttribute('data-bg')) {
     // Plain spans carry no meaning; unwrap them.
     const frag = out.createDocumentFragment();
     children.forEach((c) => frag.appendChild(c));
@@ -67,7 +78,7 @@ function cleanNode(node: Node, out: Document): Node | null {
     copy.setAttribute('target', '_blank');
     copy.setAttribute('rel', 'noopener noreferrer');
   }
-  if (tag === 'SPAN') copy.setAttribute('contenteditable', 'false');
+  if (isMention) copy.setAttribute('contenteditable', 'false');
   children.forEach((c) => copy.appendChild(c));
   return copy;
 }

@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { EyesObject, Meta, ObjectType, Relation, Space, Widget } from './schema';
+import type { EyesFile, EyesObject, Meta, ObjectType, Relation, Space, Widget } from './schema';
 
 /**
  * Local database (IndexedDB). This is the source of truth: the app works fully
@@ -14,6 +14,7 @@ export class EyesDB extends Dexie {
   objects!: Table<EyesObject, string>;
   widgets!: Table<Widget, string>;
   meta!: Table<Meta, string>;
+  files!: Table<EyesFile, string>;
 
   constructor(name = 'eyes') {
     super(name);
@@ -25,6 +26,8 @@ export class EyesDB extends Dexie {
       widgets: 'id, spaceId, updatedAt',
       meta: 'key',
     });
+    // Files live in their own table, so loading a space never loads their bytes.
+    this.version(2).stores({ files: 'id, spaceId, updatedAt' });
   }
 }
 

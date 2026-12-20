@@ -13,6 +13,8 @@ import {
   updateObject,
 } from '../db/repo';
 import { blocksToMarkdown } from '../db/backup';
+import { db } from '../db/db';
+import { allBlocks } from '../lib/blocks';
 import { saveTextFile, safeFileName } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
@@ -422,8 +424,10 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
       icon: 'export',
       onClick: async () => {
         const title = displayName(obj, type?.layout);
-        const md = `# ${title}\n\n${blocksToMarkdown(obj.blocks, (id) => ctx.objects.get(id)?.name || '未命名')}\n`;
         try {
+          const ids = allBlocks(obj.blocks).flatMap((b) => (b.fileId ? [b.fileId] : []));
+          const files = new Map((await db.files.bulkGet(ids)).flatMap((f) => (f ? [[f.id, f.name] as const] : [])));
+          const md = `# ${title}\n\n${blocksToMarkdown(obj.blocks, (id) => ctx.objects.get(id)?.name || '未命名', (id) => files.get(id))}\n`;
           if (await saveTextFile(`${safeFileName(title)}.md`, md, 'md')) ui.showToast('已匯出');
         } catch (e) {
           alert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);

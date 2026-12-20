@@ -1,16 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { EyesObject, Filter, FilterOp, Relation, RelationValue, View } from '../../db/schema';
 import {
   addToCollection,
-  addView,
   createObject,
   removeFromCollection,
-  removeView,
   setArchived,
   setRelationValue,
   updateObject,
-  updateView,
 } from '../../db/repo';
+import { objectViewStore, type ViewStore } from './viewStore';
 import { applyView, getValue, groupObjects, sourceObjects } from '../../lib/query';
 import { newId } from '../../lib/id';
 import { htmlToText } from '../../lib/sanitize';
@@ -53,11 +51,24 @@ function opsFor(rel: Relation): FilterOp[] {
   }
 }
 
-export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean }) {
+export function SetView({
+  obj,
+  embedded,
+  viewStore,
+  toolbarExtra,
+}: {
+  obj: EyesObject;
+  embedded?: boolean;
+  /** Where the views live; the set object's own views by default. */
+  viewStore?: ViewStore;
+  /** Extra buttons at the end of the toolbar. */
+  toolbarExtra?: ReactNode;
+}) {
   const ctx = useSpace();
   const pickObject = useUI((s) => s.pickObject);
-  const views = obj.views ?? [];
-  const view = views.find((v) => v.id === obj.activeViewId) ?? views[0];
+  const store = viewStore ?? objectViewStore(obj);
+  const views = store.views;
+  const view = views.find((v) => v.id === store.activeViewId) ?? views[0];
   const isCollection = !!obj.items;
   const [q, setQ] = useState('');
   const settings = usePopover();
@@ -108,7 +119,7 @@ export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean
               role="tab"
               aria-selected={v.id === view.id}
               className={`view-tab ${v.id === view.id ? 'active' : ''}`}
-              onClick={() => void updateObject(obj.id, { activeViewId: v.id })}
+              onClick={() => store.setActive(v.id)}
             >
               <Icon name={VIEW_ICON[v.type]} size={14} /> {v.name}
             </button>
@@ -155,6 +166,7 @@ export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean
           >
             <Icon name="settings" />
           </button>
+          {toolbarExtra}
           {isCollection ? (
             <button
               className="btn small"
@@ -189,7 +201,7 @@ export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean
         </div>
       ) : (
         <>
-          {view.type === 'grid' && <GridView rows={rows} columns={columns} view={view} obj={obj} />}
+          {view.type === 'grid' && <GridView rows={rows} columns={columns} view={view} obj={obj} store={store} />}
           {view.type === 'list' && <ListView rows={rows} columns={columns} obj={obj} />}
           {view.type === 'gallery' && <GalleryView rows={rows} columns={columns} view={view} />}
           {view.type === 'kanban' && <KanbanView rows={rows} columns={columns} view={view} obj={obj} onCreate={newObjectInView} />}
@@ -203,7 +215,7 @@ export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean
             items={(['grid', 'list', 'gallery', 'kanban'] as const).map((t) => ({
               label: { grid: '表格', list: '清單', gallery: '圖庫', kanban: '看板' }[t],
               icon: VIEW_ICON[t],
-              onClick: () => void addView(obj.id, t),
+              onClick: () => store.add(t),
             }))}
           />
         </Popover>
@@ -235,7 +247,7 @@ export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean
       )}
       {settings.anchor && (
         <Popover anchor={settings.anchor} onClose={settings.close} width={360}>
-          <ViewSettings obj={obj} view={view} tab={settingsTab} setTab={setSettingsTab} onClose={settings.close} />
+          <ViewSettings store={store} view={view} tab={settingsTab} setTab={setSettingsTab} onClose={settings.close} />
         </Popover>
       )}
     </div>
@@ -245,20 +257,20 @@ export function SetView({ obj, embedded }: { obj: EyesObject; embedded?: boolean
 // ---------------------------------------------------------------- settings
 
 function ViewSettings({
-  obj,
+  store,
   view,
   tab,
   setTab,
   onClose,
 }: {
-  obj: EyesObject;
+  store: ViewStore;
   view: View;
   tab: 'filter' | 'sort' | 'fields' | 'view';
   setTab: (t: 'filter' | 'sort' | 'fields' | 'view') => void;
   onClose: () => void;
 }) {
   const ctx = useSpace();
-  const patch = (p: Partial<View>) => void updateView(obj.id, view.id, p);
+  const patch = (p: Partial<View>) => store.update(view.id, p);
   const usable = ctx.relationList.filter((r) => !r.key.startsWith('__') && r.key !== 'backlinks' && r.key !== 'links');
   const groupable = ctx.relationList.filter((r) => ['select', 'tag', 'checkbox'].includes(r.format));
 
@@ -312,12 +324,12 @@ function ViewSettings({
               <input type="checkbox" checked={view.showCover !== false} onChange={(e) => patch({ showCover: e.target.checked })} /> 顯示封面
             </label>
           )}
-          {(obj.views?.length ?? 0) > 1 && (
+          {store.views.length > 1 && (
             <button
               className="menu-item danger"
               onClick={() => {
                 onClose();
-                void removeView(obj.id, view.id);
+                store.remove(view.id);
               }}
             >
               <Icon name="bin" /> 刪除此檢視
@@ -560,11 +572,11 @@ export function displayName(o: EyesObject, layout?: string): string {
 
 // ---------------------------------------------------------------- grid
 
-function GridView({ rows, columns, view, obj }: { rows: EyesObject[]; columns: Relation[]; view: View; obj: EyesObject }) {
+function GridView({ rows, columns, view, obj, store }: { rows: EyesObject[]; columns: Relation[]; view: View; obj: EyesObject; store: ViewStore }) {
   const toggleSort = (key: string) => {
     const cur = view.sorts[0];
     const dir = cur?.key === key && cur.dir === 'asc' ? 'desc' : 'asc';
-    void updateView(obj.id, view.id, { sorts: [{ key, dir }] });
+    store.update(view.id, { sorts: [{ key, dir }] });
   };
   return (
     <div className="grid-scroll">

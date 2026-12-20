@@ -1,0 +1,136 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const isMobile = (page: Page) => (page.viewportSize()?.width ?? 1000) < 720;
+
+async function newPageTitled(page: Page, title: string) {
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  if (isMobile(page)) await page.getByRole('button', { name: '新增物件' }).click();
+  else await page.locator('.sidebar').getByRole('button', { name: '新增物件' }).click();
+  await page.locator('.title-input').click();
+  await page.keyboard.type(title);
+  await page.keyboard.press('Enter');
+}
+
+async function slash(page: Page, query: string) {
+  await page.keyboard.type('/');
+  await expect(page.locator('.slash')).toBeVisible();
+  await page.keyboard.type(query, { delay: 20 });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.slash')).toBeHidden();
+}
+
+// 1×1 PNG
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
+test('tables: type in cells, Tab adds a row, header row; it survives a reload', async ({ page }) => {
+  await newPageTitled(page, '表格測試');
+  await slash(page, '表格');
+  const table = page.locator('.table-block');
+  await expect(table.locator('td')).toHaveCount(9);
+  await table.locator('.cell').first().click();
+  await page.keyboard.type('名稱');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('狀態');
+  // Tab from the last cell adds a row.
+  await table.locator('.cell').nth(8).click();
+  await page.keyboard.press('Tab');
+  await expect(table.locator('tr')).toHaveCount(4);
+  await page.keyboard.type('新列');
+  await page.waitForTimeout(600);
+  await page.reload();
+  const t2 = page.locator('.table-block');
+  await expect(t2.locator('tr')).toHaveCount(4);
+  await expect(t2.locator('table')).toHaveClass(/has-header/);
+  await expect(t2.locator('.cell').nth(0)).toHaveText('名稱');
+  await expect(t2.locator('.cell').nth(1)).toHaveText('狀態');
+  await expect(t2.locator('.cell').nth(9)).toHaveText('新列');
+});
+
+test('columns hold their own blocks, side by side on a computer and stacked on a phone', async ({ page }) => {
+  await newPageTitled(page, '多欄測試');
+  await slash(page, '兩欄');
+  const cols = page.locator('.columns-block .column');
+  await expect(cols).toHaveCount(2);
+  await cols.nth(0).locator('.editable').first().click();
+  await page.keyboard.type('左欄');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- 項目');
+  await cols.nth(1).locator('.editable').first().click();
+  await page.keyboard.type('右欄');
+  const [a, b] = [await cols.nth(0).boundingBox(), await cols.nth(1).boundingBox()];
+  if (isMobile(page)) expect(b!.y).toBeGreaterThan(a!.y + 10);
+  else expect(Math.abs(b!.y - a!.y)).toBeLessThan(4);
+  await page.waitForTimeout(800);
+  await page.reload();
+  const c2 = page.locator('.columns-block .column');
+  await expect(c2.nth(0).locator('.b-text')).toHaveText('左欄');
+  await expect(c2.nth(0).locator('.b-bullet')).toHaveText('項目');
+  await expect(c2.nth(1).locator('.b-text')).toHaveText('右欄');
+  // Unwrapping keeps the contents.
+  await page.locator('.columns-block').hover();
+  await page.getByRole('button', { name: '取消分欄' }).click();
+  await expect(page.locator('.columns-block')).toHaveCount(0);
+  await expect(page.locator('.editor .b-text').filter({ hasText: '右欄' })).toBeVisible();
+});
+
+test('LaTeX renders with KaTeX offline-bundled, and images are stored in the vault', async ({ page }) => {
+  await newPageTitled(page, '公式與圖片');
+  await slash(page, 'latex');
+  const tex = page.getByLabel('LaTeX');
+  await tex.fill('\\frac{a}{b} + c^2');
+  await expect(page.locator('.latex-preview .katex')).toBeVisible();
+  await tex.press('Control+Enter');
+  await expect(page.locator('.latex-view .katex')).toBeVisible();
+
+  await page.locator('.editor-tail').click();
+  await slash(page, '圖片');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '上傳圖片' }).click();
+  await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  const img = page.locator('.file-image img');
+  await expect(img).toBeVisible();
+  await expect(img).toHaveAttribute('src', /^blob:/);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.locator('.file-image img')).toHaveAttribute('src', /^blob:/);
+  await expect(page.locator('.latex-view .katex')).toBeVisible();
+});
+
+test('an inline collection can keep its own views and filters, apart from its source', async ({ page }) => {
+  await newPageTitled(page, '獨立檢視');
+  await page.keyboard.type('/');
+  await page.keyboard.type('新內嵌收藏集', { delay: 20 });
+  await page.keyboard.press('Enter');
+  const inline = page.locator('.inline-set');
+  await expect(inline).toBeVisible();
+  await expect(inline.getByRole('tab')).toHaveCount(1);
+  await inline.getByRole('button', { name: '此區塊使用獨立檢視' }).click();
+  await expect(inline.getByText('獨立檢視', { exact: true })).toBeVisible();
+  await inline.getByRole('button', { name: '新增檢視' }).click();
+  await page.locator('.popover .menu-item').filter({ hasText: '看板' }).click();
+  await expect(inline.getByRole('tab')).toHaveCount(2);
+  await page.waitForTimeout(600);
+
+  // The collection's own page still has only its first view.
+  await inline.getByRole('button', { name: '開啟完整頁面' }).click();
+  await expect(page.locator('.set:not(.embedded)').getByRole('tab')).toHaveCount(1);
+  await page.goBack();
+  await expect(page.locator('.inline-set').getByRole('tab')).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator('.inline-set').getByRole('tab')).toHaveCount(2);
+});
+
+test('the font can follow the system, and the choice is remembered', async ({ page }) => {
+  await page.goto('/#/settings');
+  const fonts = page.getByRole('group', { name: '字體' });
+  await expect(fonts).toBeVisible();
+  const family = () => page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(await family()).toContain('WenKai');
+  await fonts.getByRole('button', { name: '跟隨系統' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-font', 'system');
+  expect(await family()).not.toContain('WenKai');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-font', 'system');
+  await expect(page.getByRole('group', { name: '字體' }).getByRole('button', { name: '跟隨系統' })).toHaveAttribute('aria-pressed', 'true');
+});

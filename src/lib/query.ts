@@ -1,5 +1,6 @@
+import { allBlocks, blockHtml, blockPlain } from './blocks';
 import type { EyesObject, Filter, ObjectType, Relation, RelationValue, Sort, View } from '../db/schema';
-import { htmlToText, mentionIds } from './sanitize';
+import { mentionIds } from './sanitize';
 
 export interface QueryContext {
   types: Map<string, ObjectType>;
@@ -191,9 +192,9 @@ export function groupObjects(objects: EyesObject[], key: string, ctx: QueryConte
 /** Ids an object links to: link/set blocks, inline mentions and object relations. */
 export function computeLinks(obj: EyesObject, relations: Map<string, Relation>): string[] {
   const out = new Set<string>();
-  for (const b of obj.blocks) {
+  for (const b of allBlocks(obj.blocks)) {
     if (b.targetId) out.add(b.targetId);
-    for (const id of mentionIds(b.text)) out.add(id);
+    for (const html of blockHtml(b)) for (const id of mentionIds(html)) out.add(id);
   }
   for (const [key, v] of Object.entries(obj.relations)) {
     if (relations.get(key)?.format !== 'object' || isEmpty(v)) continue;
@@ -206,7 +207,7 @@ export function computeLinks(obj: EyesObject, relations: Map<string, Relation>):
 
 /** Searchable plain text of an object. */
 export function objectText(obj: EyesObject): string {
-  return [obj.name, obj.description, ...obj.blocks.map((b) => htmlToText(b.text))].join('\n');
+  return [obj.name, obj.description, ...allBlocks(obj.blocks).map(blockPlain)].join('\n');
 }
 
 export interface SearchHit {

@@ -6,7 +6,7 @@ import { requestPersistence } from '../db/db';
 import { openTextFile, saveTextFile, isTauri } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
-import { useUI, type Theme } from '../state/ui';
+import { useUI, type FontChoice, type Theme } from '../state/ui';
 import { EmojiPicker, Icon, ObjIcon, Popover, coverStyle, formatDate, relativeTime, usePopover } from './common';
 import { openProps } from './ObjectOpen';
 import { TopBar } from './TopBar';
@@ -161,7 +161,7 @@ export function Bin() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -249,6 +249,19 @@ export function Settings() {
                 ] as [Theme, string][]
               ).map(([k, label]) => (
                 <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <h3 className="settings-sub">字體</h3>
+            <div className="seg" role="group" aria-label="字體">
+              {(
+                [
+                  ['wenkai', '霞鶩文楷'],
+                  ['system', '跟隨系統'],
+                ] as [FontChoice, string][]
+              ).map(([k, label]) => (
+                <button key={k} className={font === k ? 'on' : ''} aria-pressed={font === k} onClick={() => setFont(k)}>
                   {label}
                 </button>
               ))}

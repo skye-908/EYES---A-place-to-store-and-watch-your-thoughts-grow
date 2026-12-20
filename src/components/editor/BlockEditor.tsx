@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Block, BlockType, EyesObject } from '../../db/schema';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
 import { createObject, setBlocks, updateObject } from '../../db/repo';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
@@ -32,68 +32,10 @@ import {
   type SlashItem,
 } from './blockTypes';
 import { SetView } from '../sets/SetView';
-
-// ---------------------------------------------------------------- editable
-
-interface EditableProps {
-  html: string;
-  plain?: boolean;
-  className: string;
-  placeholder: string;
-  blockId: string;
-  onChange: (id: string, html: string) => void;
-  onKeyDown: (id: string, e: ReactKeyboardEvent<HTMLDivElement>) => void;
-  onFocus: (id: string) => void;
-}
-
-/** contentEditable that never re-renders its own text while the user types. */
-const Editable = memo(function Editable({ html, plain, className, placeholder, blockId, onChange, onKeyDown, onFocus }: EditableProps) {
-  const el = useRef<HTMLDivElement>(null);
-  const lastEmitted = useRef<string | null>(null);
-
-  useLayoutEffect(() => {
-    const e = el.current;
-    if (!e || html === lastEmitted.current) return;
-    if (plain) e.innerText = htmlToText(html);
-    else e.innerHTML = html;
-    lastEmitted.current = html;
-    e.classList.toggle('empty', !e.textContent);
-  }, [html, plain]);
-
-  const emit = () => {
-    const e = el.current;
-    if (!e) return;
-    const value = plain ? escapeHtml(e.innerText.replace(/\n$/, '')) : e.innerHTML;
-    lastEmitted.current = value;
-    e.classList.toggle('empty', !e.textContent);
-    onChange(blockId, value);
-  };
-
-  return (
-    <div
-      ref={el}
-      className={`editable ${className}`}
-      contentEditable
-      suppressContentEditableWarning
-      spellCheck
-      data-block-id={blockId}
-      data-placeholder={placeholder}
-      onInput={emit}
-      onKeyDown={(e) => onKeyDown(blockId, e)}
-      onFocus={() => onFocus(blockId)}
-      onPaste={(e) => {
-        // Paste as plain text; multi-line text becomes several blocks (handled upstream via custom event).
-        e.preventDefault();
-        const text = e.clipboardData.getData('text/plain');
-        if (!plain && text.includes('\n')) {
-          el.current?.dispatchEvent(new CustomEvent('eyes-paste-lines', { detail: text, bubbles: true }));
-          return;
-        }
-        document.execCommand('insertText', false, text);
-      }}
-    />
-  );
-});
+import { Editable, type EditableProps } from './Editable';
+import { CODE_EMBEDS } from '../../lib/embeds';
+import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
+import { blockViewStore, copyViews } from '../sets/viewStore';
 
 // ---------------------------------------------------------------- editor
 
@@ -108,14 +50,57 @@ interface SlashState {
 
 export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: boolean }) {
   const space = useSpace();
+  const isNote = space.typeOf(obj)?.layout === 'note';
+  const save = useCallback(
+    (clean: Block[]) => {
+      if (isNote) {
+        // Notes have no title: their name is the first line of text.
+        const first = clean.find((b) => htmlToText(b.text).trim());
+        void updateObject(obj.id, { blocks: clean, name: first ? htmlToText(first.text).trim().slice(0, 80) : '' });
+      } else {
+        void setBlocks(obj.id, clean);
+      }
+    },
+    [obj.id, isNote],
+  );
+  return <BlockList source={obj.blocks} save={save} autoFocus={autoFocus} />;
+}
+
+/** Sanitize the inline HTML of blocks, including table cells and blocks inside columns. */
+function cleanBlocks(list: Block[]): Block[] {
+  return list.map((b) => {
+    if (b.type === 'code' || b.type === 'latex' || (b.type === 'embed' && b.processor && CODE_EMBEDS.has(b.processor))) return b;
+    const out: Block = { ...b, text: sanitizeInline(b.text) };
+    if (b.rows) out.rows = b.rows.map((r) => r.map((c) => sanitizeInline(c)));
+    if (b.columns) out.columns = b.columns.map(cleanBlocks);
+    return out;
+  });
+}
+
+/** An editable list of blocks: a page's body, or one column inside a columns block. */
+function BlockList({
+  source,
+  save,
+  autoFocus,
+  nested,
+}: {
+  source: Block[];
+  save: (blocks: Block[]) => void;
+  autoFocus?: boolean;
+  /** Inside a columns block: no title above, no columns inside. */
+  nested?: boolean;
+}) {
+  const space = useSpace();
   const pickObject = useUI((s) => s.pickObject);
-  const [blocks, setLocal] = useState<Block[]>(obj.blocks);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const [blocks, setLocal] = useState<Block[]>(source);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
   const rootRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<{ id: string; at: 'start' | 'end' | number } | null>(null);
   const saveTimer = useRef<number | null>(null);
-  const lastSaved = useRef(JSON.stringify(obj.blocks));
+  const lastSaved = useRef(JSON.stringify(source));
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const slashRef = useRef(slash);
@@ -126,7 +111,6 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
   const iconPop = usePopover();
   const [iconBlockId, setIconBlockId] = useState<string | null>(null);
-  const isNote = space.typeOf(obj)?.layout === 'note';
 
   // ---- persistence
 
@@ -135,18 +119,12 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
-    const clean = blocksRef.current.map((b) => (b.type === 'code' ? b : { ...b, text: sanitizeInline(b.text) }));
+    const clean = cleanBlocks(blocksRef.current);
     const json = JSON.stringify(clean);
     if (json === lastSaved.current) return;
     lastSaved.current = json;
-    if (isNote) {
-      // Notes have no title: their name is the first line of text.
-      const first = clean.find((b) => htmlToText(b.text).trim());
-      void updateObject(obj.id, { blocks: clean, name: first ? htmlToText(first.text).trim().slice(0, 80) : '' });
-    } else {
-      void setBlocks(obj.id, clean);
-    }
-  }, [obj.id, isNote]);
+    saveRef.current(clean);
+  }, []);
 
   const commit = useCallback(
     (next: Block[], focus?: { id: string; at: 'start' | 'end' | number }) => {
@@ -154,9 +132,9 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       blocksRef.current = next;
       setLocal(next);
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(flush, 350);
+      saveTimer.current = window.setTimeout(flush, nested ? 0 : 350);
     },
-    [flush],
+    [flush, nested],
   );
 
   // Save when leaving the page or the app goes to background.
@@ -173,12 +151,12 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
 
   // Pick up changes made elsewhere (another window, an import) when we have nothing pending.
   useEffect(() => {
-    const incoming = JSON.stringify(obj.blocks);
+    const incoming = JSON.stringify(source);
     if (incoming !== lastSaved.current && !saveTimer.current) {
       lastSaved.current = incoming;
-      setLocal(obj.blocks);
+      setLocal(source);
     }
-  }, [obj.blocks]);
+  }, [source]);
 
   useLayoutEffect(() => {
     const f = pendingFocus.current;
@@ -203,9 +181,9 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
   const elOf = (id: string) => rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${id}"]`) ?? null;
 
   const patchBlock = useCallback(
-    (id: string, patch: Partial<Block>, focus?: { id: string; at: 'start' | 'end' | number }) => {
+    (id: string, patch: Partial<Block> | ((b: Block) => Partial<Block>), focus?: { id: string; at: 'start' | 'end' | number }) => {
       commit(
-        blocksRef.current.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+        blocksRef.current.map((b) => (b.id === id ? { ...b, ...(typeof patch === 'function' ? patch(b) : patch) } : b)),
         focus,
       );
     },
@@ -275,6 +253,7 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       }
       const patch: Partial<Block> = { type };
       if (type === 'callout' && !b.icon) patch.icon = '💡';
+      if (type === 'quote' || type === 'h1' || type === 'h2' || type === 'h3' || type === 'code') patch.align = type === 'code' ? undefined : b.align;
       if (type === 'code') patch.text = escapeHtml(htmlToText(b.text));
       if (!LIST_TYPES.includes(type)) patch.indent = 0;
       patchBlock(id, patch, { id, at: 'end' });
@@ -284,7 +263,7 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
 
   // ---- slash menu
 
-  const slashItems = useMemo(() => (slash ? filterSlash(slash.query) : []), [slash]);
+  const slashItems = useMemo(() => (slash ? filterSlash(slash.query, nested) : []), [slash, nested]);
 
   const closeSlash = () => setSlash(null);
 
@@ -307,21 +286,25 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
     const empty = !htmlToText(html).trim();
     const id = s.blockId;
 
+    if (item.make) {
+      replaceOrInsert(item.make());
+      return;
+    }
     if (item.type) {
       if (empty) turnInto(id, item.type);
       else if (item.type === 'divider') insertAfter(id, mkBlock('divider'), null);
       else insertAfter(id, mkBlock(item.type, '', item.type === 'callout' ? { icon: '💡' } : {}));
       return;
     }
-    const replaceOrInsert = (block: Block) => {
+    function replaceOrInsert(block: Block) {
       if (empty) {
         const list = blocksRef.current.map((b) => (b.id === id ? { ...block, id } : b));
         const fresh = mkBlock();
         const i = list.findIndex((b) => b.id === id);
         list.splice(i + 1, 0, fresh);
-        commit(list, { id: fresh.id, at: 'start' });
-      } else insertAfter(id, block, null);
-    };
+        commit(list, TEXTLIKE.includes(block.type) ? { id, at: 'end' } : { id: fresh.id, at: 'start' });
+      } else insertAfter(id, block, TEXTLIKE.includes(block.type) ? 'end' : null);
+    }
     switch (item.action) {
       case 'link':
         pickObject('連結到物件', (target) => replaceOrInsert(mkBlock('link', '', { targetId: target })));
@@ -397,7 +380,7 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
         const el = elOf(id);
         const off = el ? caretOffset(el) : 0;
         const q = el ? (el.textContent ?? '').slice(s.start, off) : '';
-        if (off < s.start || q.length > 24 || /\s\s/.test(q) || (q.length > 2 && filterSlash(q).length === 0)) setSlash(null);
+        if (off < s.start || q.length > 24 || /\s\s/.test(q) || (q.length > 2 && filterSlash(q, nested).length === 0)) setSlash(null);
         else setSlash({ ...s, query: q, index: 0 });
       }
       commit(list.map((x) => (x.id === id ? { ...x, text: html } : x)));
@@ -417,7 +400,7 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
 
       const s = slashRef.current;
       if (s) {
-        const items = filterSlash(s.query);
+        const items = filterSlash(s.query, nested);
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
           const d = e.key === 'ArrowDown' ? 1 : -1;
@@ -507,8 +490,8 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
         if (i === 0) return;
         const prev = list[i - 1];
         if (!TEXTLIKE.includes(prev.type)) {
-          // Delete a divider / link card above.
-          commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
+          // Delete a divider / link card above; larger blocks (tables, columns, files…) stay.
+          if (['divider', 'link', 'toc'].includes(prev.type)) commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
           return;
         }
         const prevLen = htmlToText(prev.text).length;
@@ -548,7 +531,7 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
           e.preventDefault();
           const pel = elOf(prev.id);
           if (pel) placeCaret(pel, 'end');
-        } else if (e.key === 'ArrowUp') {
+        } else if (e.key === 'ArrowUp' && !nested) {
           const title = rootRef.current?.closest('.page')?.querySelector<HTMLElement>('.title-input');
           if (title) {
             e.preventDefault();
@@ -578,15 +561,21 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
     const root = rootRef.current;
     if (!root) return;
     const onPasteLines = (ev: Event) => {
+      if (pasteLinesInCell(ev)) {
+        ev.stopPropagation();
+        return;
+      }
       const text = (ev as CustomEvent<string>).detail;
       const target = ev.target as HTMLElement;
       const id = target.dataset.blockId;
-      if (!id) return;
-      const lines = text.replace(/\r/g, '').split('\n');
-      const [before, after] = splitAtCaret(target);
+      if (!id || target.closest('.editor') !== root) return;
       const list = [...blocksRef.current];
       const i = list.findIndex((b) => b.id === id);
       const b = list[i];
+      if (!b) return;
+      ev.stopPropagation();
+      const lines = text.replace(/\r/g, '').split('\n');
+      const [before, after] = splitAtCaret(target);
       list[i] = { ...b, text: before + escapeHtml(lines[0]) };
       const added = lines.slice(1).map((l) => mkBlock(LIST_TYPES.includes(b.type) ? b.type : 'text', escapeHtml(l), { indent: b.indent }));
       const last = added[added.length - 1];
@@ -595,9 +584,43 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       list.splice(i + 1, 0, ...added);
       commit(list, { id: last.id, at: lastLen });
     };
+    // Pasted or dropped files become file blocks after the block they land on.
+    const onPasteFiles = (ev: Event) => {
+      const row = (ev.target as HTMLElement).closest<HTMLElement>('.block-row');
+      if (!row || row.closest('.editor') !== root) return;
+      ev.stopPropagation();
+      void addFiles(row.dataset.rowId ?? null, (ev as CustomEvent<File[]>).detail);
+    };
     root.addEventListener('eyes-paste-lines', onPasteLines);
-    return () => root.removeEventListener('eyes-paste-lines', onPasteLines);
+    root.addEventListener('eyes-paste-files', onPasteFiles);
+    return () => {
+      root.removeEventListener('eyes-paste-lines', onPasteLines);
+      root.removeEventListener('eyes-paste-files', onPasteFiles);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commit]);
+
+  const addFiles = async (afterId: string | null, files: File[], atTop = false) => {
+    if (!files.length) return;
+    try {
+      const picked = await Promise.all(files.map(async (f) => ({ name: f.name || 'file', mime: f.type || 'application/octet-stream', data: await f.arrayBuffer() })));
+      const added = await filesToBlocks(space.space.id, picked);
+      const list = [...blocksRef.current];
+      const at = atTop ? -1 : afterId ? list.findIndex((b) => b.id === afterId) : list.length - 1;
+      const cur = list[at];
+      // An empty text block is replaced by the first file.
+      if (cur && cur.type === 'text' && !htmlToText(cur.text).trim()) list.splice(at, 1, ...added);
+      else list.splice(at + 1, 0, ...added);
+      commit(list);
+    } catch (e) {
+      alert(`無法加入檔案：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  /** Replace a columns block by its contents, column after column. */
+  const unwrapColumns = (id: string) => {
+    commit(blocksRef.current.flatMap((b) => (b.id === id ? (b.columns ?? []).flat() : [b])));
+  };
 
   // ---- render
 
@@ -646,13 +669,22 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       {blocks.map((b, i) => {
         if (hidden.has(b.id)) return null;
         const indent = b.indent ?? 0;
+        const style = STYLABLE.includes(b.type) ? `${b.color ? ` fg-${b.color}` : ''}${b.bg ? ` bg-${b.bg}` : ''}${b.align && b.align !== 'left' ? ` al-${b.align}` : ''}` : '';
         const isDrop = dropAt?.id === b.id;
         return (
           <div
             key={b.id}
-            className={`block-row t-${b.type} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
+            data-row-id={b.id}
+            className={`block-row t-${b.type}${style} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
             style={{ paddingLeft: indent * 26 }}
             onDragOver={(e) => {
+              if (!dragId && e.dataTransfer.types.includes('Files')) {
+                e.preventDefault();
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                setDropAt({ id: b.id, after: e.clientY > r.top + r.height / 2 });
+                return;
+              }
               if (!dragId) return;
               e.preventDefault();
               const r = e.currentTarget.getBoundingClientRect();
@@ -660,6 +692,15 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
             }}
             onDrop={(e) => {
               e.preventDefault();
+              if (!dragId && e.dataTransfer.files.length) {
+                e.stopPropagation();
+                const files = [...e.dataTransfer.files];
+                const top = dropAt?.after === false && i === 0;
+                const target = dropAt?.after === false ? (blocks[i - 1]?.id ?? null) : b.id;
+                setDropAt(null);
+                void addFiles(target, files, top);
+                return;
+              }
               if (dragId && dropAt) moveBlock(dragId, dropAt.id, dropAt.after);
               setDragId(null);
               setDropAt(null);
@@ -709,6 +750,8 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
               onKeyDown={onKeyDown}
               onFocus={onFocus}
               patchBlock={patchBlock}
+              nested={nested}
+              onUnwrap={() => unwrapColumns(b.id)}
               onIconClick={(e) => {
                 setIconBlockId(b.id);
                 iconPop.open(e);
@@ -724,8 +767,9 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
         <SlashMenu items={slashItems} index={slash.index} anchor={slash.anchor} onPick={runSlash} onClose={closeSlash} onHover={(index) => setSlash({ ...slash, index })} />
       )}
       {blockMenu.anchor && menuBlock && (
-        <Popover anchor={blockMenu.anchor} onClose={blockMenu.close} width={220}>
+        <Popover anchor={blockMenu.anchor} onClose={blockMenu.close} width={236}>
           <MenuList items={blockMenuItems(menuBlock)} onClose={blockMenu.close} />
+          {STYLABLE.includes(menuBlock.type) && <BlockStyle block={menuBlock} patch={(p) => patchBlock(menuBlock.id, p)} />}
         </Popover>
       )}
       {iconPop.anchor && iconBlockId && (
@@ -740,7 +784,7 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       )}
       <FormatBar root={rootRef} />
       <MobileBar
-        focusedId={focusedId}
+        focusedId={focusedId && blocks.some((x) => x.id === focusedId) ? focusedId : null}
         root={rootRef}
         onSlash={() => {
           if (!focusedId) return;
@@ -790,6 +834,8 @@ function BlockBody({
   onKeyDown,
   onFocus,
   patchBlock,
+  nested,
+  onUnwrap,
   onIconClick,
   onRemove,
 }: {
@@ -800,10 +846,13 @@ function BlockBody({
   onChange: EditableProps['onChange'];
   onKeyDown: EditableProps['onKeyDown'];
   onFocus: EditableProps['onFocus'];
-  patchBlock: (id: string, patch: Partial<Block>) => void;
+  patchBlock: (id: string, patch: Partial<Block> | ((b: Block) => Partial<Block>)) => void;
+  nested?: boolean;
+  onUnwrap: () => void;
   onIconClick: (e: { currentTarget: Element }) => void;
   onRemove: () => void;
 }) {
+  const patch: Patch = (p) => patchBlock(b.id, p);
   const placeholder = PLACEHOLDER[b.type] ?? (focused ? '輸入 / 叫出指令，@ 提及物件' : '');
   const editable = (cls = '') => (
     <Editable
@@ -875,7 +924,22 @@ function BlockBody({
     case 'link':
       return <LinkCard targetId={b.targetId} />;
     case 'set':
-      return <InlineSet targetId={b.targetId} />;
+      return <InlineSet block={b} patch={patch} />;
+    case 'file':
+      return <FileBlock block={b} patch={patch} onRemove={onRemove} />;
+    case 'table':
+      return <TableBlock block={b} patch={patch} onRemove={onRemove} />;
+    case 'latex':
+      return <LatexBlock block={b} patch={patch} onRemove={onRemove} />;
+    case 'embed':
+      return <EmbedBlock block={b} patch={patch} onRemove={onRemove} />;
+    case 'bookmark':
+      return <BookmarkBlock block={b} patch={patch} onRemove={onRemove} />;
+    case 'toc':
+      return <TocBlock blocks={blocks} />;
+    case 'columns':
+      // Columns never nest: a nested list shows their contents as plain blocks.
+      return nested ? <div className="muted small">（多欄）</div> : <ColumnsBlock block={b} patch={patch} onUnwrap={onUnwrap} onRemove={onRemove} />;
     default:
       return editable();
   }
@@ -898,21 +962,40 @@ function LinkCard({ targetId }: { targetId?: string }) {
   );
 }
 
-function InlineSet({ targetId }: { targetId?: string }) {
+function InlineSet({ block: b, patch }: { block: Block; patch: Patch }) {
   const { objects, typeOf } = useSpace();
+  const targetId = b.targetId;
   const o = targetId ? objects.get(targetId) : undefined;
   const layout = o ? typeOf(o)?.layout : undefined;
   if (!o || (layout !== 'set' && layout !== 'collection')) return <LinkCard targetId={targetId} />;
+  // With views of its own, this block keeps its filters, sorts and views apart from the set's.
+  const own = !!b.views?.length;
+  const toggle = (
+    <button
+      className={`icon-btn ${own ? 'on' : ''}`}
+      aria-label={own ? '改用來源的檢視' : '此區塊使用獨立檢視'}
+      title={own ? '獨立檢視：篩選與檢視只屬於這個區塊（點擊改用來源的檢視）' : '使用來源的檢視（點擊讓這個區塊有自己的檢視）'}
+      aria-pressed={own}
+      onClick={() => {
+        if (own) {
+          if (window.confirm('改用來源集合的檢視？這個區塊自己的檢視與篩選會被移除。')) patch({ views: undefined, activeViewId: undefined });
+        } else patch(copyViews(o.views ?? [], o.activeViewId));
+      }}
+    >
+      <Icon name="pin" />
+    </button>
+  );
   return (
     <div className="inline-set" contentEditable={false}>
       <div className="inline-set-title">
         <ObjIcon obj={o} type={typeOf(o)} />
         <InlineSetName id={o.id} name={o.name} placeholder={typeOf(o)?.layout === 'set' ? '未命名集合查詢' : '未命名收藏集'} />
+        {own && <span className="chip small">獨立檢視</span>}
         <button className="icon-btn small" aria-label="開啟完整頁面" title="開啟完整頁面" {...openProps(o.id)}>
           <Icon name="open" size={15} />
         </button>
       </div>
-      <SetView obj={o} embedded />
+      <SetView obj={o} embedded viewStore={own ? blockViewStore(b, patch) : undefined} toolbarExtra={toggle} />
     </div>
   );
 }
@@ -942,6 +1025,154 @@ function InlineSetName({ id, name, placeholder }: { id: string; name: string; pl
         if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur();
       }}
     />
+  );
+}
+
+// ---------------------------------------------------------------- columns
+
+function ColumnsBlock({ block: b, patch, onUnwrap, onRemove }: { block: Block; patch: Patch; onUnwrap: () => void; onRemove: () => void }) {
+  const cols = b.columns?.length ? b.columns : [[mkBlock()], [mkBlock()]];
+  const widths = b.widths?.length === cols.length ? b.widths : cols.map(() => 1);
+  const wrap = useRef<HTMLDivElement>(null);
+  const curCols = (cur: Block) => (cur.columns?.length ? cur.columns : cols);
+
+  const startResize = (i: number, e: React.PointerEvent) => {
+    e.preventDefault();
+    const el = wrap.current;
+    if (!el) return;
+    const total = el.getBoundingClientRect().width;
+    const startX = e.clientX;
+    const sum = widths.reduce((a, w) => a + w, 0);
+    const start = [...widths];
+    const move = (ev: PointerEvent) => {
+      const d = ((ev.clientX - startX) / total) * sum;
+      const pair = start[i] + start[i + 1];
+      const left = Math.max(pair * 0.15, Math.min(pair * 0.85, start[i] + d));
+      const next = [...start];
+      next[i] = Math.round(left * 100) / 100;
+      next[i + 1] = Math.round((pair - left) * 100) / 100;
+      el.style.gridTemplateColumns = template(next);
+      el.dataset.widths = JSON.stringify(next);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (el.dataset.widths) patch({ widths: JSON.parse(el.dataset.widths) as number[] });
+      delete el.dataset.widths;
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  return (
+    <div className="columns-block" contentEditable={false}>
+      <div className="columns-tools" onMouseDown={(e) => e.preventDefault()}>
+        {cols.length < 5 && (
+          <button
+            className="chip small"
+            title="新增一欄"
+            onClick={() => patch((cur) => ({ columns: [...curCols(cur), [mkBlock()]], widths: undefined }))}
+          >
+            +欄
+          </button>
+        )}
+        <button
+          className="chip small"
+          title="移除最後一欄，內容併入前一欄"
+          onClick={() =>
+            patch((cur) => {
+              const c = curCols(cur);
+              if (c.length <= 2) return {};
+              const last = c[c.length - 1].filter((x) => x.type !== 'text' || htmlToText(x.text).trim());
+              return { columns: [...c.slice(0, -2), [...c[c.length - 2], ...last]], widths: undefined };
+            })
+          }
+          disabled={cols.length <= 2}
+        >
+          −欄
+        </button>
+        <button className="chip small" title="取消分欄，內容依序排成單欄" onClick={onUnwrap}>
+          取消分欄
+        </button>
+        <button className="icon-btn small" aria-label="刪除多欄區塊" title="刪除多欄區塊與其內容" onClick={() => window.confirm('刪除這個多欄區塊和裡面的所有內容？') && onRemove()}>
+          <Icon name="bin" size={14} />
+        </button>
+      </div>
+      <div className="columns" ref={wrap} style={{ gridTemplateColumns: template(widths) }}>
+        {cols.map((col, ci) => (
+          <div className="column" key={ci}>
+            <BlockList
+              nested
+              source={col}
+              save={(clean) => patch((cur) => ({ columns: curCols(cur).map((c, i) => (i === ci ? clean : c)) }))}
+            />
+            {ci < cols.length - 1 && <div className="col-resizer" onPointerDown={(e) => startResize(ci, e)} aria-hidden />}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const template = (widths: number[]) => widths.map((w) => `minmax(0, ${w}fr)`).join(' ');
+
+// ---------------------------------------------------------------- block style
+
+/** Blocks whose text colour, background and alignment can be set. */
+const STYLABLE: BlockType[] = ['text', 'h1', 'h2', 'h3', 'quote', 'callout', 'bullet', 'numbered', 'todo', 'toggle', 'table', 'latex', 'file', 'bookmark', 'toc'];
+
+const COLOR_NAME: Record<OptionColor, string> = {
+  grey: '灰',
+  yellow: '黃',
+  orange: '橙',
+  red: '紅',
+  pink: '粉',
+  purple: '紫',
+  blue: '藍',
+  ice: '冰藍',
+  teal: '青',
+  lime: '萊姆',
+};
+
+function BlockStyle({ block: b, patch }: { block: Block; patch: (p: Partial<Block>) => void }) {
+  const swatches = (key: 'color' | 'bg') => (
+    <div className="swatches">
+      <button className={`swatch none ${!b[key] ? 'on' : ''}`} title="預設" aria-label="預設" onClick={() => patch({ [key]: undefined })} />
+      {OPTION_COLORS.map((c) => (
+        <button
+          key={c}
+          className={`swatch ${key === 'color' ? 'fg' : 'bg'} c-${c} ${b[key] === c ? 'on' : ''}`}
+          title={COLOR_NAME[c]}
+          aria-label={`${key === 'color' ? '文字' : '背景'}${COLOR_NAME[c]}`}
+          onClick={() => patch({ [key]: c })}
+        >
+          {key === 'color' ? 'A' : ''}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <div className="block-style">
+      <div className="menu-sep" />
+      <div className="menu-header">文字顏色</div>
+      {swatches('color')}
+      <div className="menu-header">背景</div>
+      {swatches('bg')}
+      <div className="menu-header">對齊</div>
+      <div className="seg small">
+        {(
+          [
+            ['left', '靠左'],
+            ['center', '置中'],
+            ['right', '靠右'],
+          ] as [BlockAlign, string][]
+        ).map(([a, label]) => (
+          <button key={a} className={(b.align ?? 'left') === a ? 'on' : ''} onClick={() => patch({ align: a === 'left' ? undefined : a })}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -993,13 +1224,17 @@ function SlashMenu({
 
 function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    if (!pos) setPaletteOpen(false);
+  }, [pos]);
   useEffect(() => {
     const onSel = () => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return setPos(null);
       const r = sel.getRangeAt(0);
       const host = (r.commonAncestorContainer.nodeType === 1 ? (r.commonAncestorContainer as Element) : r.commonAncestorContainer.parentElement)?.closest('.editable');
-      if (!host || !root.current?.contains(host) || host.classList.contains('b-code')) return setPos(null);
+      if (!host || host.closest('.editor') !== root.current || host.classList.contains('b-code')) return setPos(null);
       const rect = r.getBoundingClientRect();
       setPos({ x: rect.left + rect.width / 2, y: rect.top });
     };
@@ -1008,6 +1243,34 @@ function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
   }, [root]);
   if (!pos) return null;
   const run = (cmd: string, arg?: string) => document.execCommand(cmd, false, arg);
+  const paint = (attr: 'data-color' | 'data-bg', c: OptionColor | null) => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const host = (range.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range.commonAncestorContainer.parentElement)?.closest<HTMLElement>('.editable');
+    if (!host) return;
+    const frag = range.extractContents();
+    // Drop the same attribute inside the selection, then wrap it once.
+    frag.querySelectorAll(`[${attr}]`).forEach((n) => n.removeAttribute(attr));
+    let node: Node = frag;
+    if (c) {
+      const span = document.createElement('span');
+      span.setAttribute(attr, c);
+      span.appendChild(frag);
+      node = span;
+    }
+    const last = node.nodeType === 11 ? node.lastChild : node;
+    range.insertNode(node);
+    if (last) {
+      const r = document.createRange();
+      r.setStartAfter(last);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+    host.dispatchEvent(new Event('input', { bubbles: true }));
+    setPaletteOpen(false);
+  };
   const btn = (label: string, title: string, fn: () => void, cls = '') => (
     <button
       className={`fmt-btn ${cls}`}
@@ -1036,7 +1299,26 @@ function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
         const url = window.prompt('連結網址', 'https://');
         if (url && /^(https?:|mailto:|tel:)/.test(url)) run('createLink', url);
       })}
+      {btn('A', '文字顏色與背景', () => setPaletteOpen((v) => !v), 'color')}
       {btn('✕', '清除格式', () => run('removeFormat'))}
+      {paletteOpen && (
+        <div className="fmt-palette" onMouseDown={(e) => e.preventDefault()}>
+          <div className="swatches">
+            <button className="swatch none" title="預設文字顏色" aria-label="預設文字顏色" onClick={() => paint('data-color', null)} />
+            {OPTION_COLORS.map((c) => (
+              <button key={c} className={`swatch fg c-${c}`} title={COLOR_NAME[c]} aria-label={`文字${COLOR_NAME[c]}`} onClick={() => paint('data-color', c)}>
+                A
+              </button>
+            ))}
+          </div>
+          <div className="swatches">
+            <button className="swatch none" title="無背景" aria-label="無背景" onClick={() => paint('data-bg', null)} />
+            {OPTION_COLORS.map((c) => (
+              <button key={c} className={`swatch bg c-${c}`} title={COLOR_NAME[c]} aria-label={`背景${COLOR_NAME[c]}`} onClick={() => paint('data-bg', c)} />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1063,7 +1345,7 @@ function MobileBar({
   useEffect(() => {
     const onFocus = () => {
       const a = document.activeElement;
-      setActive(!!a && !!root.current?.contains(a) && a.classList.contains('editable'));
+      setActive(!!a && a.closest('.editor') === root.current && a.classList.contains('editable') && a.closest<HTMLElement>('.block-row')?.dataset.rowId === (a as HTMLElement).dataset.blockId);
     };
     const vv = window.visualViewport;
     const onVV = () => vv && setBottom(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));

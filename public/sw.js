@@ -1,10 +1,10 @@
 // Offline app shell for the web build. (The Windows / Android apps bundle
 // their files and do not use this.) Network-first for navigations so updates
 // arrive when online; cache-first for hashed assets.
-const CACHE = 'eyes-shell-v1';
+const CACHE = 'eyes-shell-v2';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './eye.svg'])).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.png'])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

@@ -10,8 +10,13 @@ export interface SlashItem {
   /** Block type to turn into; or an action. */
   type?: BlockType;
   action?: 'link' | 'newPage' | 'inlineSet' | 'newCollection' | 'newSet' | 'mention';
+  /** Builds the block to insert, for blocks that start with content. */
+  make?: () => Block;
   group: string;
 }
+
+const emptyRows = (r: number, c: number) => Array.from({ length: r }, () => Array<string>(c).fill(''));
+const columns = (n: number) => () => mkBlock('columns', '', { columns: Array.from({ length: n }, () => [mkBlock()]) });
 
 export const SLASH_ITEMS: SlashItem[] = [
   { id: 'text', type: 'text', label: '文字', hint: '一般段落', icon: 'Aa', keywords: 'text paragraph wenzi', group: '文字' },
@@ -26,6 +31,18 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'numbered', type: 'numbered', label: '編號清單', hint: '1.', icon: '1.', keywords: 'numbered list ordered', group: '清單' },
   { id: 'toggle', type: 'toggle', label: '折疊', hint: '可收合', icon: '▸', keywords: 'toggle fold zhedie', group: '清單' },
   { id: 'divider', type: 'divider', label: '分隔線', hint: '---', icon: '—', keywords: 'divider line hr', group: '其他' },
+  { id: 'table', label: '表格', hint: '列與欄', icon: '⊞', keywords: 'table biaoge grid', group: '版面', make: () => mkBlock('table', '', { rows: emptyRows(3, 3), headerRow: true }) },
+  { id: 'columns2', label: '兩欄', hint: '並排內容', icon: '◫', keywords: 'columns layout two liang lan', group: '版面', make: columns(2) },
+  { id: 'columns3', label: '三欄', hint: '並排內容', icon: '▥', keywords: 'columns layout three san lan', group: '版面', make: columns(3) },
+  { id: 'toc', label: '目錄', hint: '列出標題', icon: '☰', keywords: 'toc table of contents mulu', group: '版面', make: () => mkBlock('toc') },
+  { id: 'image', label: '圖片', hint: '上傳或網址', icon: '🖼', keywords: 'image picture photo tupian', group: '媒體', make: () => mkBlock('file', '', { processor: 'image' }) },
+  { id: 'video', label: '影片', hint: '上傳或網址', icon: '🎬', keywords: 'video movie yingpian', group: '媒體', make: () => mkBlock('file', '', { processor: 'video' }) },
+  { id: 'audio', label: '音訊', hint: '上傳或網址', icon: '🎵', keywords: 'audio sound music yinxun', group: '媒體', make: () => mkBlock('file', '', { processor: 'audio' }) },
+  { id: 'file', label: '檔案', hint: '附件', icon: '📎', keywords: 'file attachment pdf dangan fujian', group: '媒體', make: () => mkBlock('file', '', { processor: 'any' }) },
+  { id: 'bookmark', label: '書籤', hint: '網址卡片', icon: '🔖', keywords: 'bookmark url web shuqian', group: '媒體', make: () => mkBlock('bookmark') },
+  { id: 'embed', label: '嵌入網址', hint: 'YouTube、地圖…', icon: '▶', keywords: 'embed iframe youtube video map qianru', group: '媒體', make: () => mkBlock('embed') },
+  { id: 'latex', label: 'LaTeX 公式', hint: 'KaTeX', icon: '∑', keywords: 'latex math formula equation katex gongshi', group: '進階', make: () => mkBlock('latex') },
+  { id: 'mermaid', label: 'Mermaid 圖表', hint: '流程圖', icon: '⧉', keywords: 'mermaid diagram chart flowchart tubiao', group: '進階', make: () => mkBlock('embed', '', { processor: 'mermaid' }) },
   { id: 'link', action: 'link', label: '連結到物件', hint: '物件卡片', icon: '↗', keywords: 'link object page lianjie', group: '物件' },
   { id: 'newPage', action: 'newPage', label: '新頁面', hint: '建立並連結', icon: '📄', keywords: 'page new ye', group: '物件' },
   { id: 'mention', action: 'mention', label: '提及', hint: '@', icon: '@', keywords: 'mention tiji', group: '物件' },
@@ -34,10 +51,11 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'newSet', action: 'newSet', label: '新內嵌集合查詢', hint: '在頁面內建立', icon: '🔎', keywords: 'set query inline database new neiqian jihe', group: '物件' },
 ];
 
-export function filterSlash(q: string): SlashItem[] {
+export function filterSlash(q: string, nested = false): SlashItem[] {
   const s = q.trim().toLowerCase();
-  if (!s) return SLASH_ITEMS;
-  return SLASH_ITEMS.filter((i) => i.label.toLowerCase().includes(s) || i.keywords.includes(s) || i.id.includes(s));
+  const items = nested ? SLASH_ITEMS.filter((i) => !i.id.startsWith('columns')) : SLASH_ITEMS;
+  if (!s) return items;
+  return items.filter((i) => i.label.toLowerCase().includes(s) || i.keywords.includes(s) || i.id.includes(s));
 }
 
 export const LIST_TYPES: BlockType[] = ['bullet', 'numbered', 'todo', 'toggle'];

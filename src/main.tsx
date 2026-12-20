@@ -7,6 +7,13 @@ import '@fontsource/lxgw-wenkai-mono-tc/400.css';
 import '@fontsource/lxgw-wenkai-mono-tc/700.css';
 import './styles/app.css';
 
+// Apply the font choice before the first paint, so the page does not change font as it loads.
+try {
+  document.documentElement.dataset.font = localStorage.getItem('eyes.font') === 'system' ? 'system' : 'wenkai';
+} catch {
+  /* private mode */
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

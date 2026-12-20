@@ -13,7 +13,7 @@ requirement. Backups can be exported and **merged** between devices.
 | Area | What you get |
 | --- | --- |
 | **Objects** | Pages, notes (no title), tasks (checkbox title), people (round avatar), bookmarks; emoji icons, gradient / image covers, descriptions, favourites, duplicate, trash & restore, permanent delete |
-| **Block editor** | Text, H1–H3, bullet / numbered / to-do lists, toggles (nested by indent), quotes, callouts, code, dividers, object link cards, inline sets and collections (full views, filters and sorts inside the page, on phones too; `/新內嵌收藏集` creates one in place). `/` menu, `@` mentions, Markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, ```` ``` ````, `---`), drag-to-reorder, Tab indent, inline bold / italic / underline / strike / code / links, multi-line paste |
+| **Block editor** | Text, H1–H3, bullet / numbered / to-do lists, toggles (nested by indent), quotes, callouts, code, dividers, object link cards, **tables**, **2–5 column layouts** (resizable, stacked on phones), **images / video / audio / file attachments** (stored in the vault, carried in backups; paste or drop files), **LaTeX** (KaTeX, bundled for offline use), **Mermaid diagrams**, web embeds (YouTube, Spotify, Figma, maps… shown when online), bookmarks, table of contents, text / background colours and alignment per block and per selection, inline sets and collections (full views, filters and sorts inside the page, on phones too; `/新內嵌收藏集` creates one in place; each inline block can keep **its own views and filters** apart from its source). `/` menu, `@` mentions, Markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, ```` ``` ````, `---`), drag-to-reorder, Tab indent, inline bold / italic / underline / strike / code / links, multi-line paste |
 | **Types & relations** | Built-in and custom types with layouts and recommended relations; 10 relation formats (text, number, date, checkbox, select, tag, URL, email, phone, object); coloured options; per-object extra relations; featured relations under the title |
 | **Sets & collections** | Sets query objects by type; collections hold a hand-picked ordered list. Views: **table, list, gallery, kanban** with filters, sorts, visible fields, kanban grouping and drag between columns |
 | **Templates** | Save any object as a template; a type's default template fills new objects |
@@ -23,7 +23,7 @@ requirement. Backups can be exported and **merged** between devices.
 | **Spaces** | Several independent spaces, each with its own types, relations and widgets |
 | **Offline & data** | Local IndexedDB storage, persistent-storage request, JSON backup export / import with field- and view-level merge and deletion tombstones, Markdown export |
 | **Platforms** | Windows (MSI / NSIS installer) and Android (APK) via Tauri 2; also runs as an installable offline web app |
-| **UI** | Traditional Chinese interface, light / dark / system theme, responsive layout with a phone bottom bar, drawer sidebar, bottom-sheet relations panel and keyboard toolbar |
+| **UI** | Traditional Chinese interface, light / dark / system theme, LXGW WenKai Mono TC or the system font, responsive layout with a phone bottom bar, drawer sidebar, bottom-sheet relations panel and keyboard toolbar |
 
 ## How it is built
 
@@ -189,5 +189,4 @@ direction to bring both devices up to date. Transfer the file however you like
 
 * Automatic device-to-device sync (backups merge manually for now; the data model —
   per-record timestamps and tombstones — is ready for a sync layer).
-* Encryption at rest, sharing / collaboration, file and image blocks, tables inside
-  pages, calendar view, multiple-block selection.
+* Encryption at rest, sharing / collaboration, calendar view, multiple-block selection.

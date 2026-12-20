@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 export type Theme = 'light' | 'dark' | 'system';
+export type FontChoice = 'wenkai' | 'system';
 
 interface UIState {
   spaceId: string | null;
@@ -11,6 +12,7 @@ interface UIState {
   pickTitle: string;
   relationsPanel: boolean;
   theme: Theme;
+  font: FontChoice;
   toast: { text: string; id: number } | null;
   setSpace: (id: string) => void;
   setSidebar: (open: boolean) => void;
@@ -19,6 +21,7 @@ interface UIState {
   closeSearch: () => void;
   toggleRelations: () => void;
   setTheme: (t: Theme) => void;
+  setFont: (f: FontChoice) => void;
   showToast: (text: string) => void;
 }
 
@@ -45,6 +48,7 @@ export const useUI = create<UIState>((set) => ({
   pickTitle: '',
   relationsPanel: false,
   theme: (stored('eyes.theme') as Theme) || 'system',
+  font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
   toast: null,
   setSpace: (id) => {
     save('eyes.space', id);
@@ -58,6 +62,10 @@ export const useUI = create<UIState>((set) => ({
   setTheme: (theme) => {
     save('eyes.theme', theme);
     set({ theme });
+  },
+  setFont: (font) => {
+    save('eyes.font', font);
+    set({ font });
   },
   showToast: (text) => {
     const id = Date.now();

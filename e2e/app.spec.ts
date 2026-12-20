@@ -79,9 +79,13 @@ test('backspace merges blocks and @ mentions create backlinks', async ({ page })
 
 test('search palette finds and creates objects', async ({ page }) => {
   await boot(page);
-  if (isMobile(page)) await page.getByRole('button', { name: '搜尋', exact: true }).click();
-  else await page.keyboard.press('Control+k');
   const input = page.locator('.palette input');
+  // The shortcut listener attaches just after the first paint: retry until the palette opens.
+  await expect(async () => {
+    if (isMobile(page)) await page.getByRole('button', { name: '搜尋', exact: true }).click();
+    else await page.keyboard.press('Control+k');
+    await expect(input).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await input.fill('任務');
   await expect(page.locator('.palette-item').first()).toContainText('我的任務');
   await input.fill('全新的想法');

@@ -29,6 +29,10 @@ function useTheme() {
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
   }, [theme]);
+  const font = useUI((s) => s.font);
+  useEffect(() => {
+    document.documentElement.dataset.font = font;
+  }, [font]);
 }
 
 export default function App() {
