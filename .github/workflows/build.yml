@@ -94,6 +94,8 @@ jobs:
       - run: npm ci
       - name: Generate the Android project
         run: npx tauri android init --ci
+      - name: Keep the page clear of the status and navigation bars
+        run: node scripts/android-insets.mjs
 
       # Release: signed, optimised, 64-bit ARM only (practically every phone from 2017 on).
       - name: Configure release signing

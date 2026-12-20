@@ -196,3 +196,19 @@ test('smart fill suggests lines that similar pages have under the same heading',
   await page.waitForTimeout(300);
   await expect(page.getByRole('listbox', { name: '智慧填寫建議' })).toHaveCount(0);
 });
+
+test('on Android the top bar and bottom bar stay clear of the system bars', async ({ page }) => {
+  test.skip(!isMobile(page), 'phone layout only');
+  // What MainActivity passes in (see scripts/android-insets.mjs).
+  await page.addInitScript(() => {
+    (window as unknown as { EyesInsets: { get: () => string } }).EyesInsets = { get: () => '32,0,24,0' };
+  });
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  const top = page.locator('.topbar').first();
+  await expect(top).toBeVisible();
+  expect(await top.evaluate((el) => getComputedStyle(el).paddingTop)).toBe('32px');
+  // Content of the top bar starts below the status bar.
+  const firstButton = await top.locator('button').first().boundingBox();
+  expect(firstButton!.y).toBeGreaterThanOrEqual(32);
+});

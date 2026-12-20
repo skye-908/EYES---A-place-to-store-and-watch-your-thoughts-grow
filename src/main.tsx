@@ -6,6 +6,9 @@ import { isTauri } from './lib/platform';
 import '@fontsource/lxgw-wenkai-mono-tc/400.css';
 import '@fontsource/lxgw-wenkai-mono-tc/700.css';
 import './styles/app.css';
+import { initNativeInsets } from './lib/insets';
+
+initNativeInsets();
 
 // Apply the font choice before the first paint, so the page does not change font as it loads.
 try {
