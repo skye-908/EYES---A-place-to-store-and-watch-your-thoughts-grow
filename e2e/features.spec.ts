@@ -169,6 +169,9 @@ test('previous / next step through the objects of the view a page was opened fro
   if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
   await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
   await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  // Read the names once the table is there (allTextContents does not wait).
+  await expect(page.locator('.set .grid tbody .name-cell').first()).toBeVisible();
+  await expect(page.locator('.set .grid tbody .name-cell')).toHaveCount(3);
   const names = await page.locator('.set .grid tbody .name-cell').allTextContents();
   await page.locator('.set .grid tbody .name-cell').first().click();
   const bar = page.getByRole('navigation', { name: '同一集合的物件' });
