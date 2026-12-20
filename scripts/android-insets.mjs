@@ -4,7 +4,7 @@
 // The app is drawn edge to edge (forced on Android 15), so the page sits
 // under the system bars, and Android's WebView reports env(safe-area-inset-*)
 // as 0. This adds to the generated MainActivity a listener that passes the
-// real insets to the page (read by src/lib/insets.ts).
+// real insets, and the keyboard's height, to the page (read by src/lib/insets.ts).
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -56,8 +56,10 @@ const members = `
     webView.addJavascriptInterface(EyesInsetsBridge(), "EyesInsets")
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      // Drawn edge to edge, the WebView is not resized for the keyboard: its height goes too.
+      val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
       val density = view.resources.displayMetrics.density
-      val value = listOf(bars.top, bars.right, bars.bottom, bars.left).joinToString(",") { (it / density).toString() }
+      val value = listOf(bars.top, bars.right, bars.bottom, bars.left, ime.bottom).joinToString(",") { (it / density).toString() }
       eyesInsets = value
       view.post { webView.evaluateJavascript("window.__eyesInsets && window.__eyesInsets('$value')", null) }
       insets

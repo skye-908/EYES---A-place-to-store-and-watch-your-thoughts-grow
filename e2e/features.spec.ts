@@ -364,3 +364,31 @@ test('template sync: a 數字條 property put in the template appears in the pag
   await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
   await expect(page.getByRole('button', { name: '編輯屬性 好感度' })).toBeVisible();
 });
+
+test('the on-screen keyboard does not cover the field being edited (Android, edge to edge)', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await page.goto('/#/library/relations');
+  const inputs = page.locator('.rel-table input[aria-label="關聯名稱"]');
+  await expect(inputs.first()).toBeVisible();
+  // A field near the bottom of the screen.
+  const target = inputs.last();
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.querySelector('.page-scroll')!.scrollBy(0, -10000));
+  await page.evaluate(() => {
+    const els = [...document.querySelectorAll<HTMLInputElement>('.rel-table input[aria-label="關聯名稱"]')];
+    const low = els.find((e) => e.getBoundingClientRect().top > window.innerHeight * 0.7) ?? els[els.length - 1];
+    low.focus({ preventScroll: true });
+    (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets('24,0,24,0,320');
+  });
+  await page.waitForTimeout(900);
+  const { bottom, limit, nav } = await page.evaluate(() => ({
+    bottom: document.activeElement!.getBoundingClientRect().bottom,
+    limit: window.innerHeight - 320,
+    nav: getComputedStyle(document.querySelector('.mobile-nav')!).display,
+  }));
+  expect(bottom).toBeLessThanOrEqual(limit);
+  expect(nav).toBe('none');
+  // Keyboard closed: back to full height.
+  await page.evaluate(() => (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets('24,0,24,0,0'));
+  await expect(page.locator('.mobile-nav')).toBeVisible();
+});

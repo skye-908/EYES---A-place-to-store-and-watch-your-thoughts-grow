@@ -1699,7 +1699,7 @@ function MobileBar({
     </button>
   );
   return (
-    <div className="mobile-kbd-bar" style={{ bottom }}>
+    <div className="mobile-kbd-bar" style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
       {btn('/', '指令選單', onSlash)}
       {btn('☑', '待辦', onTodo)}
       {btn('→', '縮排', () => onIndent(1))}

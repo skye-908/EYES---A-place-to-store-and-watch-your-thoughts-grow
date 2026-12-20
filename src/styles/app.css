@@ -4357,3 +4357,15 @@ figure:hover .file-caption.empty {
 .sync-card .field {
   margin-bottom: 8px;
 }
+
+/* ---- the on-screen keyboard (Android, edge to edge: see src/lib/insets.ts) */
+.app {
+  height: calc(100dvh - var(--kbd-h, 0px));
+}
+.kbd-open .mobile-nav,
+.kbd-open .browse-bar {
+  display: none;
+}
+.kbd-open .page-scroll {
+  padding-bottom: 72px;
+}
