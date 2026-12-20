@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import type { EyesObject, ObjectType, Relation, Space, Widget } from '../db/schema';
@@ -18,7 +18,18 @@ export interface SpaceData extends QueryContext {
 
 const Ctx = createContext<SpaceData | null>(null);
 
-export function SpaceProvider({ spaceId, children, fallback }: { spaceId: string; children: ReactNode; fallback: ReactNode }) {
+export function SpaceProvider({
+  spaceId,
+  children,
+  fallback,
+  onMissing,
+}: {
+  spaceId: string;
+  children: ReactNode;
+  fallback: ReactNode;
+  /** The space does not exist or was deleted: open another one instead of waiting forever. */
+  onMissing?: () => void;
+}) {
   const raw = useLiveQuery(async () => {
     const [spaces, types, relations, objects, widgets] = await Promise.all([
       db.spaces.toArray(),
@@ -61,6 +72,11 @@ export function SpaceProvider({ spaceId, children, fallback }: { spaceId: string
       typeOf: (o) => types.get(o.typeId),
     };
   }, [raw, spaceId]);
+
+  const missing = !!raw && !raw.spaces.some((s) => s.id === spaceId && !s.deletedAt);
+  useEffect(() => {
+    if (missing) onMissing?.();
+  }, [missing, onMissing]);
 
   if (!value) return <>{fallback}</>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

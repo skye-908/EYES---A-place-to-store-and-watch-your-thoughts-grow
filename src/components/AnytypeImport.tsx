@@ -1,9 +1,8 @@
 // Settings card: bring a space over from Anytype (Any-Block export, JSON).
 import { useState } from 'react';
-import type { Converted } from '../lib/anytype';
 import { formatSize } from '../lib/files';
 import { notifyDone, notifyProgress } from '../lib/nativeProgress';
-import type { ImportStage } from '../db/anytypeImport';
+import type { ImportStage, PreparedImport } from '../db/anytypeImport';
 import { openBinaryFiles } from '../lib/platform';
 import { navigate } from '../state/router';
 import { useUI } from '../state/ui';
@@ -29,7 +28,7 @@ interface Progress {
 export function AnytypeImportCard() {
   const { showToast, setSpace } = useUI();
   const [stage, setStage] = useState<'idle' | 'reading' | 'writing'>('idle');
-  const [preview, setPreview] = useState<Converted | null>(null);
+  const [preview, setPreview] = useState<PreparedImport | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
 
   const onProgress = (st: ImportStage, done: number, total: number) => {
@@ -65,8 +64,7 @@ export function AnytypeImportCard() {
     setProgress({ stage: 'write', percent: 0, detail: '' });
     notifyProgress(NOTIFY_TITLE, `${STAGE_LABEL.write}… 0%`, 0);
     try {
-      const { writeAnytypeImport } = await import('../db/anytypeImport');
-      const stats = await writeAnytypeImport(preview, onProgress);
+      const stats = await preview.write(onProgress);
       setSpace(preview.space.id);
       setPreview(null);
       navigate({ name: 'home' });
@@ -75,7 +73,9 @@ export function AnytypeImportCard() {
       notifyDone(NOTIFY_TITLE, msg);
     } catch (e) {
       notifyDone(NOTIFY_TITLE, '匯入失敗');
-      alert(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
+      // The worker is gone after a failed write: start again from the file.
+      setPreview(null);
+      alert(`匯入失敗：${e instanceof Error ? e.message : String(e)}\n\n已寫入的部分會保留；再匯入一次同一個檔案即可補齊。`);
     } finally {
       setStage('idle');
       setProgress(null);
@@ -98,7 +98,11 @@ export function AnytypeImportCard() {
       {stage === 'reading' && progress && <ProgressBar progress={progress} />}
 
       {preview && r && (
-        <Modal title="匯入 Anytype 空間" onClose={() => stage === 'idle' && setPreview(null)}>
+        <Modal title="匯入 Anytype 空間" onClose={() => {
+            if (stage !== 'idle') return;
+            preview.cancel();
+            setPreview(null);
+          }}>
           <p>
             將匯入到空間「<b>{r.spaceName}</b>」{preview.space.icon}
           </p>
@@ -129,7 +133,14 @@ export function AnytypeImportCard() {
           {stage === 'writing' && progress && <ProgressBar progress={progress} />}
           {r.missingFiles > 0 && <p className="muted small">缺少的檔案通常是匯出時沒有勾選「包含檔案」。可以重新匯出後再匯入一次，已匯入的內容會被更新。</p>}
           <div className="row gap end">
-            <button className="btn" disabled={stage !== 'idle'} onClick={() => setPreview(null)}>
+            <button
+              className="btn"
+              disabled={stage !== 'idle'}
+              onClick={() => {
+                preview.cancel();
+                setPreview(null);
+              }}
+            >
               取消
             </button>
             <button className="btn primary" disabled={stage !== 'idle'} onClick={() => void confirm()}>

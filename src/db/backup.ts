@@ -165,6 +165,8 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
   files: F[],
   bytes: (f: F) => ArrayBuffer,
   onProgress: (done: number, total: number) => void = () => {},
+  /** Called once a file is stored, so its bytes can be let go. */
+  onFileDone?: (f: F) => void,
 ): Promise<MergeStats> {
   const total: MergeStats = { added: 0, updated: 0, skipped: 0 };
   // Progress: one step per table, per object and per file.
@@ -177,7 +179,8 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
     total.updated += s.updated;
     total.skipped += s.skipped;
   };
-  await db.transaction('rw', [db.spaces, db.types, db.relations, db.objects, db.widgets, db.files], async () => {
+  // 1. Records (small) in one transaction.
+  await db.transaction('rw', [db.spaces, db.types, db.relations, db.objects, db.widgets], async () => {
     const pairs = [
       [db.spaces, data.spaces],
       [db.types, data.types],
@@ -194,25 +197,25 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
       tick();
     }
     add(await importObjects(data.objects, (n) => tick(n)));
-    if (files.length) {
-      const local = await db.files.toArray();
-      const { put, stats } = mergeRecords<Versioned>(
-        local.map((f) => ({ id: f.id, updatedAt: f.updatedAt })),
-        files,
-      );
-      tick(files.length - put.length);
-      // Files go in small batches, so progress moves while large files are written.
-      const toPut = put as F[];
-      for (let i = 0; i < toPut.length; i += 10) {
-        const batch = toPut.slice(i, i + 10);
-        await db.files.bulkPut(batch.map((f) => ({ ...f, data: bytes(f) }) as EyesFile));
-        tick(batch.length);
-      }
-      add(stats);
-    }
   });
+  // 2. Files, a few per transaction: only their bytes are large, and a phone
+  // must not hold them all at once (nor everything already stored).
+  for (let i = 0; i < files.length; i += FILE_BATCH) {
+    const batch = files.slice(i, i + FILE_BATCH);
+    await db.transaction('rw', db.files, async () => {
+      const existing = await db.files.bulkGet(batch.map((f) => f.id));
+      const local = existing.flatMap((f) => (f ? [{ id: f.id, updatedAt: f.updatedAt }] : []));
+      const { put, stats } = mergeRecords<Versioned>(local, batch);
+      if (put.length) await db.files.bulkPut((put as F[]).map((f) => ({ ...f, data: bytes(f) }) as EyesFile));
+      add(stats);
+    });
+    batch.forEach((f) => onFileDone?.(f));
+    tick(batch.length);
+  }
   return total;
 }
+
+const FILE_BATCH = 4;
 
 // ---------------------------------------------------------------- markdown
 

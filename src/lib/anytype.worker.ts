@@ -1,28 +1,47 @@
-// Unzips and converts an Anytype export off the main thread, posting progress.
-import { convertAnytype, type Converted } from './anytype';
+// Imports an Anytype export off the main thread, posting progress:
+//   prepare: unzip and convert, then report what will be imported;
+//   write:   store it (in this worker: the files never pass through the page).
+// The converted export stays here between the two steps.
+import { writeConverted } from '../db/anytypeWrite';
+import { convertAnytype, type Converted, type ImportReport } from './anytype';
 import { readExportSync, type InputFile } from './anytypeZip';
+import type { MergeStats } from '../db/backup';
+import type { Space } from '../db/schema';
 
-export type WorkerIn = { files: InputFile[]; fallbackName?: string };
+export type WorkerIn = { type: 'prepare'; files: InputFile[]; fallbackName?: string } | { type: 'write' };
 export type WorkerOut =
-  | { type: 'progress'; stage: 'unzip' | 'convert'; done: number; total: number }
-  | { type: 'done'; result: Converted }
+  | { type: 'progress'; stage: 'unzip' | 'convert' | 'write'; done: number; total: number }
+  | { type: 'ready'; space: Space; report: ImportReport }
+  | { type: 'written'; stats: MergeStats }
   | { type: 'error'; message: string };
 
-const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
+const post = (m: WorkerOut) => (self as unknown as Worker).postMessage(m);
+let converted: Converted | null = null;
 
-self.onmessage = (e: MessageEvent<WorkerIn>) => {
+function reporter(stage: 'unzip' | 'convert' | 'write') {
+  let last = 0;
+  // At most every 50 ms; the last report always goes out.
+  return (done: number, total: number) => {
+    const t = Date.now();
+    if (t - last < 50 && done < total) return;
+    last = t;
+    post({ type: 'progress', stage, done, total });
+  };
+}
+
+self.onmessage = async (e: MessageEvent<WorkerIn>) => {
   try {
-    let last = 0;
-    // Post at most every 50 ms; the last report always goes out.
-    const report = (stage: 'unzip' | 'convert') => (done: number, total: number) => {
-      const t = Date.now();
-      if (t - last < 50 && done < total) return;
-      last = t;
-      post({ type: 'progress', stage, done, total });
-    };
-    const entries = readExportSync(e.data.files, report('unzip'));
-    const result = convertAnytype(entries, { fallbackName: e.data.fallbackName, onProgress: report('convert') });
-    post({ type: 'done', result }, result.files.map((f) => f.data));
+    if (e.data.type === 'prepare') {
+      let entries = readExportSync(e.data.files, reporter('unzip'));
+      converted = convertAnytype(entries, { fallbackName: e.data.fallbackName, onProgress: reporter('convert') });
+      entries = []; // the unzipped export is no longer needed
+      post({ type: 'ready', space: converted.space, report: converted.report });
+    } else if (e.data.type === 'write') {
+      if (!converted) throw new Error('沒有可匯入的資料');
+      const stats = await writeConverted(converted, reporter('write'));
+      converted = null;
+      post({ type: 'written', stats });
+    }
   } catch (err) {
     post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
   }

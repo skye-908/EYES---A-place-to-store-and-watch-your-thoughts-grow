@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { strToU8 } from 'fflate';
 import { T0, exportZip } from './fixtures/anytypeExport';
 import { EyesDB, db, useDatabase } from '../src/db/db';
+import * as repo from '../src/db/repo';
 import { readExport, writeAnytypeImport } from '../src/db/anytypeImport';
 import { convertAnytype, marksToHtml } from '../src/lib/anytype';
 
@@ -136,6 +137,23 @@ describe('Anytype import', () => {
     ]);
     // The type's default template.
     expect(c.objects.find((o) => o.id === 'any_tpl_book')!.relations.__defaultTemplate).toBe(true);
+  });
+
+  it('importing again after deleting the space brings it back (deletion marks do not win)', async () => {
+    const zip = exportZip();
+    const load = async () => convertAnytype(await readExport([{ name: 'Anytype.zip', mime: 'application/zip', data: zip.buffer as ArrayBuffer }]));
+    const first = await load();
+    await writeAnytypeImport(first);
+    await repo.deleteSpace(first.space.id);
+    expect((await db.spaces.get(first.space.id))?.deletedAt).toBeTruthy();
+
+    const again = await writeAnytypeImport(await load());
+    expect(again.added).toBeGreaterThan(10);
+    expect((await db.spaces.get(first.space.id))?.deletedAt).toBeUndefined();
+    const main = await db.objects.get('any_p_main');
+    expect(main?.deletedAt).toBeUndefined();
+    expect(main?.name).toBe('讀書計畫');
+    expect(main?.blocks.length).toBeGreaterThan(5);
   });
 
   it('explains what to do with a wrong export', () => {

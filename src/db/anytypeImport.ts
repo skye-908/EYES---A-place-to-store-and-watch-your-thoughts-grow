@@ -1,30 +1,13 @@
 // Read an Anytype export (zip, or its JSON files) and write it into a space.
-import { convertAnytype, type Converted, type ZipEntry } from '../lib/anytype';
+// Unzipping, converting and writing run in a worker, so the page stays
+// responsive and large files never pass through it.
+import { convertAnytype, type Converted, type ImportReport, type ZipEntry } from '../lib/anytype';
 import { readExportSync } from '../lib/anytypeZip';
 import type { WorkerIn, WorkerOut } from '../lib/anytype.worker';
 import type { PickedFile } from '../lib/platform';
-import { importRecords, type MergeStats } from './backup';
-import type { Block } from './schema';
-import { CODE_EMBEDS } from '../lib/embeds';
-import { sanitizeInline } from '../lib/sanitize';
-
-/** Sanitize the inline HTML of converted blocks (the worker cannot). */
-function cleanBlocks(list: Block[]): Block[] {
-  return list.map((b) => {
-    const out: Block = { ...b };
-    if (!(b.type === 'code' || b.type === 'latex' || (b.type === 'embed' && b.processor && (CODE_EMBEDS.has(b.processor) || b.processor === 'drawio')))) {
-      out.text = sanitizeInline(b.text);
-    }
-    if (b.desc) out.desc = sanitizeInline(b.desc);
-    if (b.rows) out.rows = b.rows.map((r) => r.map((c) => sanitizeInline(c)));
-    if (b.columns) out.columns = b.columns.map(cleanBlocks);
-    return out;
-  });
-}
-
-function sanitizeConverted(c: Converted): Converted {
-  return { ...c, objects: c.objects.map((o) => ({ ...o, blocks: cleanBlocks(o.blocks) })) };
-}
+import type { MergeStats } from './backup';
+import { writeConverted } from './anytypeWrite';
+import type { Space } from './schema';
 
 export type ImportStage = 'unzip' | 'convert' | 'write';
 export type OnImportProgress = (stage: ImportStage, done: number, total: number) => void;
@@ -34,36 +17,71 @@ export async function readExport(picked: PickedFile[]): Promise<ZipEntry[]> {
   return readExportSync(picked);
 }
 
-/** Unzip and convert, in a worker so the page stays responsive (on the page itself where workers are missing). */
-export async function prepareAnytypeImport(picked: PickedFile[], onProgress: OnImportProgress = () => {}): Promise<Converted> {
+export interface PreparedImport {
+  space: Space;
+  report: ImportReport;
+  /** Store it. */
+  write: (onProgress?: OnImportProgress) => Promise<MergeStats>;
+  /** Drop it without storing. */
+  cancel: () => void;
+}
+
+export async function prepareAnytypeImport(picked: PickedFile[], onProgress: OnImportProgress = () => {}): Promise<PreparedImport> {
   const fallbackName = picked[0]?.name.replace(/\.zip$/i, '');
   if (typeof Worker === 'undefined') {
     const entries = readExportSync(picked, (d, t) => onProgress('unzip', d, t));
-    return convertAnytype(entries, { fallbackName, onProgress: (d, t) => onProgress('convert', d, t) });
+    const c: Converted = convertAnytype(entries, { fallbackName, onProgress: (d, t) => onProgress('convert', d, t) });
+    return {
+      space: c.space,
+      report: c.report,
+      write: (p = () => {}) => writeConverted(c, (d, t) => p('write', d, t)),
+      cancel: () => {},
+    };
   }
   const worker = new Worker(new URL('../lib/anytype.worker.ts', import.meta.url), { type: 'module' });
-  try {
-    return await new Promise<Converted>((resolve, reject) => {
-      worker.onmessage = (e: MessageEvent<WorkerOut>) => {
-        const m = e.data;
-        if (m.type === 'progress') onProgress(m.stage, m.done, m.total);
-        else if (m.type === 'done') resolve(sanitizeConverted(m.result));
-        else reject(new Error(m.message));
-      };
-      worker.onerror = (e) => reject(new Error(e.message || '匯入程序發生錯誤'));
-      const msg: WorkerIn = { files: picked.map((f) => ({ name: f.name, data: f.data })), fallbackName };
-      worker.postMessage(msg, msg.files.map((f) => f.data));
+  let progress: OnImportProgress = onProgress;
+  let pending: { resolve: (m: WorkerOut) => void; reject: (e: Error) => void } | null = null;
+  worker.onmessage = (e: MessageEvent<WorkerOut>) => {
+    const m = e.data;
+    if (m.type === 'progress') progress(m.stage, m.done, m.total);
+    else if (m.type === 'error') pending?.reject(new Error(m.message));
+    else pending?.resolve(m);
+  };
+  worker.onerror = (e) => pending?.reject(new Error(e.message || '匯入程序發生錯誤'));
+  const ask = (msg: WorkerIn, transfer: Transferable[] = []) =>
+    new Promise<WorkerOut>((resolve, reject) => {
+      pending = { resolve, reject };
+      worker.postMessage(msg, transfer);
     });
-  } finally {
+  try {
+    const files = picked.map((f) => ({ name: f.name, data: f.data }));
+    const ready = await ask({ type: 'prepare', files, fallbackName }, files.map((f) => f.data));
+    if (ready.type !== 'ready') throw new Error('匯入程序沒有回應');
+    return {
+      space: ready.space,
+      report: ready.report,
+      write: async (p = () => {}) => {
+        progress = p;
+        try {
+          const done = await ask({ type: 'write' });
+          if (done.type !== 'written') throw new Error('匯入程序沒有回應');
+          return done.stats;
+        } finally {
+          worker.terminate();
+        }
+      },
+      cancel: () => worker.terminate(),
+    };
+  } catch (e) {
     worker.terminate();
+    throw e;
   }
 }
 
-export async function writeAnytypeImport(c: Converted, onProgress: OnImportProgress = () => {}): Promise<MergeStats> {
-  return importRecords(
-    { spaces: [c.space], types: c.types, relations: c.relations, objects: c.objects, widgets: c.widgets },
-    c.files,
-    (f) => f.data,
-    (d, t) => onProgress('write', d, t),
-  );
+/** Convert and store in one go (tests, and callers that need no preview). */
+export async function importAnytype(picked: PickedFile[]): Promise<MergeStats> {
+  const c = convertAnytype(readExportSync(picked));
+  return writeConverted(c);
 }
+
+export { writeConverted as writeAnytypeImport };

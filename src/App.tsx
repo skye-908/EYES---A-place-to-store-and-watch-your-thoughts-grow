@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createObject, ensureFirstSpace } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
@@ -52,12 +52,54 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The current space was deleted (or never written): open the first one left.
+  const openAnotherSpace = useCallback(() => {
+    void ensureFirstSpace().then((s) => setSpace(s.id));
+  }, [setSpace]);
+
   if (error) return <div className="boot">無法開啟本機資料庫：{error}</div>;
-  if (!ready || !spaceId) return <div className="boot">👁️</div>;
+  if (!ready || !spaceId) return <Boot />;
   return (
-    <SpaceProvider spaceId={spaceId} fallback={<div className="boot">👁️</div>}>
+    <SpaceProvider spaceId={spaceId} fallback={<Boot spaceId={spaceId} />} onMissing={openAnotherSpace}>
       <Shell />
     </SpaceProvider>
+  );
+}
+
+/**
+ * The loading screen. When opening a space takes long (a large import), it
+ * says so after a few seconds and offers to open another space instead.
+ */
+function Boot({ spaceId }: { spaceId?: string }) {
+  const setSpace = useUI((s) => s.setSpace);
+  const [slow, setSlow] = useState(false);
+  const [others, setOthers] = useState<{ id: string; name: string; icon: string }[]>([]);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!slow || !spaceId) return;
+    void db.spaces.toArray().then((all) => setOthers(all.filter((s) => s.id !== spaceId && !s.deletedAt)));
+  }, [slow, spaceId]);
+  return (
+    <div className="boot">
+      <div className="boot-eye">👁️</div>
+      {slow && (
+        <div className="boot-slow">
+          <p>正在開啟空間…資料較多時需要一點時間。</p>
+          {others.length > 0 && (
+            <div className="row gap wrap boot-actions">
+              {others.map((o) => (
+                <button key={o.id} className="btn small" onClick={() => setSpace(o.id)}>
+                  改開「{o.icon} {o.name}」
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

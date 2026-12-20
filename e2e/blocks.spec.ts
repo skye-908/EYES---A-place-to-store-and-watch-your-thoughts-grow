@@ -308,3 +308,28 @@ test('animations can be switched off', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
   await expect(page.getByLabel('介面動畫')).not.toBeChecked();
 });
+
+test('an Anytype space can be deleted and imported again', async ({ page }) => {
+  const { exportZip } = await import('../tests/fixtures/anytypeExport');
+  const importIt = async () => {
+    await page.goto('/#/settings');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: '選擇 Anytype 匯出檔…' }).click();
+    await (await chooser).setFiles({ name: 'Anytype.zip', mimeType: 'application/zip', buffer: Buffer.from(exportZip()) });
+    const dialog = page.getByRole('dialog', { name: '匯入 Anytype 空間' });
+    await dialog.getByRole('button', { name: '匯入', exact: true }).click();
+    await expect(page.locator('.home')).toBeVisible();
+    await expect(page.locator('.home')).toContainText('我的 Anytype');
+  };
+  await importIt();
+  // Delete the imported space from its settings.
+  await page.goto('/#/settings');
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: '刪除此空間' }).click();
+  await expect(page.locator('.home')).toBeVisible();
+  await expect(page.locator('.home')).not.toContainText('我的 Anytype');
+  // Importing again opens the space with its pages, instead of waiting forever.
+  await importIt();
+  await page.goto('/#/obj/any_p_main');
+  await expect(page.locator('.title-input')).toHaveText('讀書計畫');
+});
