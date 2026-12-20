@@ -5,15 +5,16 @@
 
 import type { MouseEvent, TouchEvent } from 'react';
 import { create } from 'zustand';
-import { updateObject } from '../db/repo';
+import { removeFromCollection, updateObject } from '../db/repo';
 import { openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { openInNewTab } from '../state/tabs';
 import { MenuList, Popover } from './common';
 
-const useObjMenu = create<{ at: { id: string; x: number; y: number } | null; show: (id: string, x: number, y: number) => void; hide: () => void }>((set) => ({
+type At = { id: string; x: number; y: number; container?: string };
+const useObjMenu = create<{ at: At | null; show: (id: string, x: number, y: number, container?: string) => void; hide: () => void }>((set) => ({
   at: null,
-  show: (id, x, y) => set({ at: { id, x, y } }),
+  show: (id, x, y, container) => set({ at: { id, x, y, container } }),
   hide: () => set({ at: null }),
 }));
 
@@ -21,8 +22,11 @@ const LONG_PRESS_MS = 480;
 let press: { timer: number; x: number; y: number; fired: boolean } | null = null;
 let suppressClickUntil = 0;
 
-/** Props for anything that opens an object. `before` runs first (e.g. closing a drawer). */
-export function openProps(id: string, before?: () => void) {
+/**
+ * Props for anything that opens an object. `before` runs first (e.g. closing a drawer).
+ * `container`: the collection or set it is shown in (its menu can take it out of a collection).
+ */
+export function openProps(id: string, before?: () => void, container?: string) {
   return {
     onClick: (e: MouseEvent) => {
       if (Date.now() < suppressClickUntil) {
@@ -45,7 +49,7 @@ export function openProps(id: string, before?: () => void) {
       e.preventDefault();
       e.stopPropagation();
       if (press?.fired) return; // the long-press already opened it
-      useObjMenu.getState().show(id, e.clientX, e.clientY);
+      useObjMenu.getState().show(id, e.clientX, e.clientY, container);
     },
     onTouchStart: (e: TouchEvent) => {
       const t = e.touches[0];
@@ -56,7 +60,7 @@ export function openProps(id: string, before?: () => void) {
         p.fired = true;
         suppressClickUntil = Date.now() + 700;
         navigator.vibrate?.(12);
-        useObjMenu.getState().show(id, p.x, p.y);
+        useObjMenu.getState().show(id, p.x, p.y, container);
       }, LONG_PRESS_MS);
       press = p;
     },
@@ -82,7 +86,9 @@ export function ObjectContextMenu() {
   const { at, hide } = useObjMenu();
   const { objects } = useSpace();
   const o = at ? objects.get(at.id) : undefined;
+  const coll = at?.container ? objects.get(at.container) : undefined;
   if (!at || !o) return null;
+  const inCollection = !!coll?.items?.includes(o.id);
   return (
     <Popover anchor={{ x: at.x, y: at.y }} onClose={hide} width={220} className="obj-menu">
       <MenuList
@@ -92,6 +98,7 @@ export function ObjectContextMenu() {
           { label: '在新分頁開啟', icon: 'tabs', onClick: () => openInNewTab(o.id) },
           'sep',
           { label: o.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
+          ...(inCollection && coll ? [{ label: '從收藏集移除', icon: 'close', onClick: () => void removeFromCollection(coll.id, [o.id]) }] : []),
         ]}
       />
     </Popover>

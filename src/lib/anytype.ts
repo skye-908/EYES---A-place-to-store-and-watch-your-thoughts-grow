@@ -26,6 +26,7 @@ import type {
   Relation,
   RelationFormat,
   RelationValue,
+  RelDate,
   SelectOption,
   Sort,
   Space,
@@ -156,6 +157,41 @@ const CONDITIONS = [
   'NotExactIn',
   'Exists',
 ];
+function allBlockIds(list: Block[]): string[] {
+  return list.flatMap((b) => [b.id, ...(b.columns ?? []).flatMap(allBlockIds)]);
+}
+
+const QUICK_OPTIONS = [
+  'ExactDate',
+  'Yesterday',
+  'Today',
+  'Tomorrow',
+  'LastWeek',
+  'CurrentWeek',
+  'NextWeek',
+  'LastMonth',
+  'CurrentMonth',
+  'NextMonth',
+  'NumberOfDaysAgo',
+  'NumberOfDaysNow',
+  'LastYear',
+  'CurrentYear',
+  'NextYear',
+];
+const QUICK_TO_REL: Record<string, RelDate | undefined> = {
+  Yesterday: 'yesterday',
+  Today: 'today',
+  Tomorrow: 'tomorrow',
+  LastWeek: 'lastWeek',
+  CurrentWeek: 'thisWeek',
+  NextWeek: 'nextWeek',
+  LastMonth: 'lastMonth',
+  CurrentMonth: 'thisMonth',
+  NextMonth: 'nextMonth',
+  NumberOfDaysAgo: 'daysAgo',
+  NumberOfDaysNow: 'daysAhead',
+  CurrentYear: 'thisYear',
+};
 const PROCESSORS = [
   'Latex',
   'Mermaid',
@@ -947,15 +983,16 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
       usedKeys.add(k);
       const rel = relOf(k);
       const cond = enumName(f.condition, CONDITIONS, 'Equal');
-      if (f.quickOption && f.quickOption !== 'ExactDate' && f.quickOption !== 0) notes.add('相對日期篩選（今天、本週…）改為固定日期或略過');
+      const quick = enumName(f.quickOption, QUICK_OPTIONS, 'ExactDate');
+      const relDate = QUICK_TO_REL[quick];
       let op: FilterOp | null = (
         {
           Equal: 'eq',
           NotEqual: 'neq',
           Greater: 'gt',
-          GreaterOrEqual: 'gt',
+          GreaterOrEqual: relDate ? 'gte' : 'gt',
           Less: 'lt',
-          LessOrEqual: 'lt',
+          LessOrEqual: relDate ? 'lte' : 'lt',
           Like: 'contains',
           NotLike: 'notContains',
           In: 'eq',
@@ -971,6 +1008,19 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
       )[cond] ?? null;
       if (!op) continue;
       const fid = `f_any_${safeKey(str(f.id) || `${k}_${filters.length}`)}`;
+      if (quick !== 'ExactDate' && (rel?.format === 'date' || ['createdAt', 'updatedAt', 'lastOpenedAt'].includes(k))) {
+        if (!relDate) {
+          notes.add('不支援的相對日期篩選（已略過）');
+          continue;
+        }
+        if (op === 'empty' || op === 'notEmpty') {
+          filters.push({ id: fid, key: k, op });
+          continue;
+        }
+        const days = Number(f.value);
+        filters.push({ id: fid, key: k, op, date: relDate, ...(relDate === 'daysAgo' || relDate === 'daysAhead' ? { value: Number.isFinite(days) ? days : 1 } : {}) });
+        continue;
+      }
       if (rel?.format === 'checkbox' && (op === 'eq' || op === 'neq')) {
         const on = f.value === true || f.value === 'true';
         op = (op === 'eq') === on ? 'checked' : 'unchecked';
@@ -1028,6 +1078,12 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
       } else notes.add('看板的分組關聯無法匯入');
     }
     if (type === 'gallery') view.showCover = !!str(v.coverRelationKey);
+    const limit = Number(v.pageLimit);
+    if (limit > 0) view.limit = Math.round(limit);
+    const newType = resolveType(str(v.defaultObjectTypeId));
+    if (newType && !['set', 'collection'].includes(types.get(newType)?.layout ?? '')) view.newTypeId = newType;
+    const newTpl = mapObject(str(v.defaultTemplateId));
+    if (newTpl) view.newTemplateId = newTpl;
     return view;
   };
 
@@ -1225,6 +1281,20 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
     const tpl = mapObject(str(s.details.defaultTemplateId));
     const o = tpl ? objects.find((x) => x.id === tpl) : undefined;
     if (o?.isTemplate) o.relations.__defaultTemplate = true;
+  }
+
+  // Objects made from a template know it, and so do their blocks: Anytype copies a
+  // template's blocks with their ids, so a block with a template block's id came from it.
+  // Template sync then updates these objects when the template changes.
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  for (const snap of pageSnaps) {
+    const o = byId.get(objId(snap.id));
+    const tpl = byId.get(mapObject(str(snap.details.sourceObject)) ?? '');
+    if (!o || !tpl?.isTemplate || o.isTemplate || o.typeId !== tpl.typeId) continue;
+    o.templateId = tpl.id;
+    const ids = new Set(allBlockIds(tpl.blocks));
+    const mark = (list: Block[]): Block[] => list.map((b) => ({ ...b, ...(ids.has(b.id) ? { tpl: b.id } : {}), ...(b.columns ? { columns: b.columns.map(mark) } : {}) }));
+    o.blocks = mark(o.blocks);
   }
 
   const space: Space = {
@@ -1468,7 +1538,8 @@ function convertBlock(ctx: BlockCtx, b: J, indent: number, nested: boolean): Blo
       return [{ id, type: 'link', text: '', targetId: target }, ...kids()];
     }
     case 'dataview': {
-      let target = ctx.mapObject(str(c.targetObjectId));
+      // The export spells it TargetObjectId; older ones targetObjectId.
+      let target = ctx.mapObject(str(c.targetObjectId ?? c.TargetObjectId));
       const views = arr(c.views)
         .map((v) => ctx.convertView(v))
         .filter((v): v is View => !!v);

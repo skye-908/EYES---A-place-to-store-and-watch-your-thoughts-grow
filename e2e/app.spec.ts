@@ -191,7 +191,7 @@ test('leaving a page never clears its title', async ({ page }) => {
   await page.goto('/#/graph');
   await page.waitForTimeout(400);
   await page.goto('/#/');
-  await expect(page.locator('.home-row', { hasText: '我的任務' })).toBeVisible();
+  await expect(page.locator('.home-row', { hasText: '我的任務' }).first()).toBeVisible();
   await expect(page.locator('.home-row', { hasText: '未命名' })).toHaveCount(0);
 });
 

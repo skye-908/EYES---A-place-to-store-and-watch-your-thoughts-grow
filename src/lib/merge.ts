@@ -52,12 +52,18 @@ function when(o: EyesObject, key: string): number {
 }
 
 /** Deterministic pick: newer wins; on a tie, the larger value wins on every device. */
-function pick<T>(a: T, ta: number, b: T, tb: number): 'a' | 'b' {
+function pick<T>(a: T, ta: number, b: T, tb: number, tieToB = false): 'a' | 'b' {
   if (ta !== tb) return ta > tb ? 'a' : 'b';
+  if (tieToB) return 'b';
   return (stable(a) ?? '') >= (stable(b) ?? '') ? 'a' : 'b';
 }
 
-export function mergeObject(local: EyesObject, incoming: EyesObject): EyesObject {
+/**
+ * `preferIncoming`: on a tie the incoming copy wins. A re-import of the same export
+ * carries the same dates as the earlier import: the newer conversion then replaces
+ * what was not edited since, while later edits (newer) still win.
+ */
+export function mergeObject(local: EyesObject, incoming: EyesObject, preferIncoming = false): EyesObject {
   // A permanent delete wins over edits (the later delete if both are deleted).
   if (local.deletedAt || incoming.deletedAt) {
     if (local.deletedAt && incoming.deletedAt) return local.deletedAt >= incoming.deletedAt ? local : incoming;
@@ -70,7 +76,7 @@ export function mergeObject(local: EyesObject, incoming: EyesObject): EyesObject
 
   for (const k of new Set([...Object.keys(local), ...Object.keys(incoming)])) {
     if (SKIP.has(k)) continue;
-    out[k] = pick(L[k], when(local, k), I[k], when(incoming, k)) === 'a' ? L[k] : I[k];
+    out[k] = pick(L[k], when(local, k), I[k], when(incoming, k), preferIncoming) === 'a' ? L[k] : I[k];
     if (out[k] === undefined) delete out[k];
   }
 
@@ -80,7 +86,7 @@ export function mergeObject(local: EyesObject, incoming: EyesObject): EyesObject
     const key = `rel.${k}`;
     const a = local.relations?.[k];
     const b = incoming.relations?.[k];
-    const v = pick(a, when(local, key), b, when(incoming, key)) === 'a' ? a : b;
+    const v = pick(a, when(local, key), b, when(incoming, key), preferIncoming) === 'a' ? a : b;
     if (v !== undefined) relations[k] = v;
   }
   out.relations = relations;
@@ -94,7 +100,7 @@ export function mergeObject(local: EyesObject, incoming: EyesObject): EyesObject
       const key = `view.${id}`;
       const a = lv.get(id) ?? null;
       const b = iv.get(id) ?? null;
-      const v = pick(a, when(local, key), b, when(incoming, key)) === 'a' ? a : b;
+      const v = pick(a, when(local, key), b, when(incoming, key), preferIncoming) === 'a' ? a : b;
       if (v) kept.set(id, v);
     }
     const orderFirst = pick(
@@ -102,6 +108,7 @@ export function mergeObject(local: EyesObject, incoming: EyesObject): EyesObject
       when(local, 'views'),
       (incoming.views ?? []).map((v) => v.id),
       when(incoming, 'views'),
+      preferIncoming,
     ) === 'a'
       ? local.views ?? []
       : incoming.views ?? [];

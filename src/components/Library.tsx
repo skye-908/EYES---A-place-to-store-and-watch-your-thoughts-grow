@@ -10,6 +10,7 @@ import { RelationPicker } from './RelationsPanel';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appConfirm } from './dialogs';
+import { createWithTemplate } from './newObject';
 
 const LAYOUT_LABEL: Record<Layout, string> = {
   basic: '基本（標題 + 內容）',
@@ -297,8 +298,8 @@ export function TypePage({ id }: { id: string }) {
             <button
               className="btn primary small"
               onClick={async () => {
-                const o = await createObject(space.space.id, type.id);
-                openObject(o.id);
+                const o = await createWithTemplate(space.space.id, type.id);
+                if (o) openObject(o.id);
               }}
             >
               <Icon name="plus" size={14} /> 新增{type.name}

@@ -1,5 +1,5 @@
 import { allBlocks, blockHtml, blockPlain } from './blocks';
-import type { EyesObject, Filter, ObjectType, Relation, RelationValue, Sort, View } from '../db/schema';
+import type { EyesObject, Filter, RelDate, ObjectType, Relation, RelationValue, Sort, View } from '../db/schema';
 import { mentionIds } from './sanitize';
 
 export interface QueryContext {
@@ -77,6 +77,8 @@ function compareValues(a: RelationValue, b: RelationValue, rel: Relation | undef
   return valueText(a, rel, ctx).localeCompare(valueText(b, rel, ctx), undefined, { numeric: true, sensitivity: 'base' });
 }
 
+const SYSTEM_DATES = ['createdAt', 'updatedAt', 'lastOpenedAt'];
+
 export function matchFilter(obj: EyesObject, f: Filter, ctx: QueryContext): boolean {
   const rel = ctx.relations.get(f.key);
   const v = getValue(obj, f.key, ctx);
@@ -89,6 +91,26 @@ export function matchFilter(obj: EyesObject, f: Filter, ctx: QueryContext): bool
       return v === true;
     case 'unchecked':
       return v !== true;
+  }
+  if (f.date && (rel?.format === 'date' || SYSTEM_DATES.includes(f.key))) {
+    const range = relDateRange(f.date, Number(f.value) || 0, Date.now());
+    if (isEmpty(v)) return f.op === 'neq';
+    const t = Number(v);
+    switch (f.op) {
+      case 'eq':
+        return t >= range[0] && t < range[1];
+      case 'neq':
+        return t < range[0] || t >= range[1];
+      case 'gt':
+        return t >= range[1];
+      case 'gte':
+        return t >= range[0];
+      case 'lt':
+        return t < range[0];
+      case 'lte':
+        return t < range[1];
+    }
+    return true;
   }
   if (f.value === undefined || isEmpty(f.value as RelationValue)) return true; // incomplete filter
   const target = f.value as RelationValue;
@@ -115,11 +137,63 @@ export function matchFilter(obj: EyesObject, f: Filter, ctx: QueryContext): bool
       return f.op === 'contains' ? has : !has;
     }
     case 'gt':
-      return !isEmpty(v) && Number(v) > Number(target);
+    case 'gte':
     case 'lt':
-      return !isEmpty(v) && Number(v) < Number(target);
+    case 'lte': {
+      if (isEmpty(v)) return false;
+      let a = Number(v);
+      let b = Number(target);
+      if (rel?.format === 'date' || SYSTEM_DATES.includes(f.key)) {
+        // Dates compare by day: "after the 3rd" starts on the 4th.
+        a = dayStart(a);
+        b = dayStart(b);
+      }
+      return f.op === 'gt' ? a > b : f.op === 'gte' ? a >= b : f.op === 'lt' ? a < b : a <= b;
+    }
   }
   return true;
+}
+
+function dayStart(t: number): number {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/** The time range [start, end) a relative date stands for, in local time. Weeks start on Monday. */
+export function relDateRange(rel: RelDate, days: number, nowMs: number): [number, number] {
+  const n = new Date(nowMs);
+  const day = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
+  const y = n.getFullYear();
+  const m = n.getMonth();
+  const d = n.getDate();
+  const monday = d - ((n.getDay() + 6) % 7);
+  switch (rel) {
+    case 'today':
+      return [day(y, m, d), day(y, m, d + 1)];
+    case 'yesterday':
+      return [day(y, m, d - 1), day(y, m, d)];
+    case 'tomorrow':
+      return [day(y, m, d + 1), day(y, m, d + 2)];
+    case 'thisWeek':
+      return [day(y, m, monday), day(y, m, monday + 7)];
+    case 'lastWeek':
+      return [day(y, m, monday - 7), day(y, m, monday)];
+    case 'nextWeek':
+      return [day(y, m, monday + 7), day(y, m, monday + 14)];
+    case 'thisMonth':
+      return [day(y, m, 1), day(y, m + 1, 1)];
+    case 'lastMonth':
+      return [day(y, m - 1, 1), day(y, m, 1)];
+    case 'nextMonth':
+      return [day(y, m + 1, 1), day(y, m + 2, 1)];
+    case 'thisYear':
+      return [day(y, 0, 1), day(y + 1, 0, 1)];
+    case 'daysAgo':
+      // The last N days, today included.
+      return [day(y, m, d - Math.max(0, days - 1)), day(y, m, d + 1)];
+    case 'daysAhead':
+      return [day(y, m, d), day(y, m, d + Math.max(1, days))];
+  }
 }
 
 function sameDay(a: number, b: number): boolean {

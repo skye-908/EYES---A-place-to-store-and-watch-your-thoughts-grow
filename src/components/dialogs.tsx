@@ -7,13 +7,22 @@ import { Modal } from './common';
 
 interface Dialog {
   id: number;
-  kind: 'alert' | 'confirm' | 'prompt';
+  kind: 'alert' | 'confirm' | 'prompt' | 'choose';
+  /** `choose`: the choices, one per row. */
+  choices?: Choice[];
   title: string;
   message: string;
   value?: string;
   ok: string;
   danger?: boolean;
   resolve: (v: unknown) => void;
+}
+
+export interface Choice {
+  value: string;
+  label: string;
+  icon?: string;
+  hint?: string;
 }
 
 const useDialogs = create<{ list: Dialog[] }>(() => ({ list: [] }));
@@ -36,6 +45,10 @@ export const appConfirm = (message: string, opts: { title?: string; ok?: string;
 export const appPrompt = (message: string, value = '', opts: { title?: string; ok?: string } = {}): Promise<string | null> =>
   open<string | null>({ kind: 'prompt', title: opts.title ?? message, message: opts.title ? message : '', value, ok: opts.ok ?? '確定' });
 
+/** Pick one of several choices; null when cancelled. */
+export const appChoose = (title: string, choices: Choice[], message = ''): Promise<string | null> =>
+  open<string | null>({ kind: 'choose', title, message, choices, ok: '' });
+
 /** Shows the open dialogs; rendered once in the app. */
 export function DialogHost() {
   const list = useDialogs((s) => s.list);
@@ -50,9 +63,9 @@ function DialogView({ d }: { d: Dialog }) {
   const okRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (d.kind === 'prompt') input.current?.select();
-    else okRef.current?.focus();
+    else if (d.kind !== 'choose') okRef.current?.focus();
   }, [d.kind]);
-  const cancel = () => close(d, d.kind === 'confirm' ? false : d.kind === 'prompt' ? null : undefined);
+  const cancel = () => close(d, d.kind === 'confirm' ? false : d.kind === 'prompt' || d.kind === 'choose' ? null : undefined);
   const ok = () => close(d, d.kind === 'confirm' ? true : d.kind === 'prompt' ? value : undefined);
   return (
     <Modal title={d.title} onClose={cancel}>
@@ -68,15 +81,28 @@ function DialogView({ d }: { d: Dialog }) {
             onKeyDown={(e) => e.key === 'Enter' && ok()}
           />
         )}
+        {d.kind === 'choose' && (
+          <div className="menu dialog-choices" role="listbox" aria-label={d.title}>
+            {d.choices?.map((c) => (
+              <button key={c.value} role="option" aria-selected={false} className="menu-item" onClick={() => close(d, c.value)}>
+                {c.icon !== undefined && <span className="menu-emoji">{c.icon}</span>}
+                <span className="grow">{c.label}</span>
+                {c.hint && <span className="hint">{c.hint}</span>}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="row gap end dialog-actions">
           {d.kind !== 'alert' && (
             <button className="btn" onClick={cancel}>
               取消
             </button>
           )}
-          <button ref={okRef} className={`btn ${d.danger ? 'danger-fill' : 'primary'}`} onClick={ok}>
-            {d.ok}
-          </button>
+          {d.kind !== 'choose' && (
+            <button ref={okRef} className={`btn ${d.danger ? 'danger-fill' : 'primary'}`} onClick={ok}>
+              {d.ok}
+            </button>
+          )}
         </div>
       </div>
     </Modal>

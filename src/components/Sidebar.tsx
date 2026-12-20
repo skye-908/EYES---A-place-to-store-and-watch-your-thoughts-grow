@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { EyesObject, Widget } from '../db/schema';
-import { addWidget, createObject, createSpace, moveWidget, removeWidget, updateWidget } from '../db/repo';
+import { addWidget, createSpace, moveWidget, removeWidget, updateWidget } from '../db/repo';
 import { useSpace } from '../state/space';
 import { navigate, openObject, useRoute } from '../state/router';
 import { isMobile, useUI } from '../state/ui';
@@ -9,6 +9,7 @@ import { openProps } from './ObjectOpen';
 import { displayName } from './sets/SetView';
 import { sourceObjects, applyView } from '../lib/query';
 import { appPrompt } from './dialogs';
+import { createWithTemplate } from './newObject';
 
 export function Sidebar() {
   const space = useSpace();
@@ -24,8 +25,8 @@ export function Sidebar() {
   };
 
   const createOfType = async (typeId: string) => {
-    const o = await createObject(space.space.id, typeId);
-    go(() => openObject(o.id));
+    const o = await createWithTemplate(space.space.id, typeId);
+    if (o) go(() => openObject(o.id));
   };
 
   const pageType = `${space.space.id}:type:page`;

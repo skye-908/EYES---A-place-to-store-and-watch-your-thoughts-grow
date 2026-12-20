@@ -10,7 +10,8 @@ export interface EditableProps {
   className: string;
   placeholder: string;
   blockId: string;
-  onChange: (id: string, html: string) => void;
+  /** `typed`: the text just typed (from the input event), when there is one. */
+  onChange: (id: string, html: string, typed?: string) => void;
   onKeyDown: (id: string, e: ReactKeyboardEvent<HTMLDivElement>) => void;
   onFocus: (id: string) => void;
 }
@@ -29,13 +30,17 @@ export const Editable = memo(function Editable({ html, plain, className, placeho
     e.classList.toggle('empty', !e.textContent);
   }, [html, plain]);
 
-  const emit = () => {
+  const emit = (ev?: Event) => {
     const e = el.current;
     if (!e) return;
     const value = plain ? escapeHtml(e.innerText.replace(/\n$/, '')) : e.innerHTML;
     lastEmitted.current = value;
     e.classList.toggle('empty', !e.textContent);
-    onChange(blockId, value);
+    // Phone keyboards send no key for "/" or "@" (keydown says "Unidentified"):
+    // what was typed comes with the input event.
+    const ie = ev as InputEvent | undefined;
+    const typed = ie && typeof ie.data === 'string' && ie.inputType?.startsWith('insert') ? ie.data : undefined;
+    onChange(blockId, value, typed);
   };
 
   return (
@@ -47,7 +52,7 @@ export const Editable = memo(function Editable({ html, plain, className, placeho
       spellCheck
       data-block-id={blockId}
       data-placeholder={placeholder}
-      onInput={emit}
+      onInput={(e) => emit(e.nativeEvent)}
       onKeyDown={(e) => onKeyDown(blockId, e)}
       onFocus={() => onFocus(blockId)}
       onPaste={(e) => {

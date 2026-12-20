@@ -12,7 +12,8 @@ import { openBinaryFiles, saveBinaryFile, type PickKind } from '../../lib/platfo
 import { escapeHtml, htmlToText } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { useUI } from '../../state/ui';
-import { Icon } from '../common';
+import { Icon, ObjIcon, relativeTime } from '../common';
+import { openProps } from '../ObjectOpen';
 import { useFile } from '../useFile';
 export { useFile };
 import { insertHtmlAtCaret, placeCaret } from './caret';
@@ -615,3 +616,131 @@ export function TocBlock({ blocks }: { blocks: Block[] }) {
   );
 }
 
+
+// ---------------------------------------------------------------- number bar
+
+/** 數字條: a number between a lower and an upper limit, shown as the number and a bar. */
+export function ProgressBlock({ block: b, patch }: BlockProps) {
+  const min = b.min ?? 0;
+  const max = b.max ?? 100;
+  const value = b.value ?? min;
+  const span = max - min;
+  const pct = span > 0 ? Math.max(0, Math.min(100, ((value - min) / span) * 100)) : 0;
+  const [edit, setEdit] = useState(false);
+  const num = (v: string, fallback: number) => {
+    const n = Number(v);
+    return v.trim() !== '' && Number.isFinite(n) ? n : fallback;
+  };
+  return (
+    <div className="progress-block" contentEditable={false} onKeyDown={stop}>
+      <div className="progress-top">
+        <SubText id={`${b.id}:label`} html={b.text} placeholder="名稱" className="progress-label" onChange={(text) => patch({ text })} />
+        <input
+          key={`v${value}`}
+          className="progress-value"
+          type="number"
+          inputMode="decimal"
+          aria-label="數值"
+          defaultValue={value}
+          onBlur={(e) => {
+            const n = num(e.target.value, value);
+            if (n !== value) patch({ value: n });
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        <span className="muted small progress-range">/ {max}</span>
+        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label="設定上下限" title="設定上下限" onClick={() => setEdit(!edit)}>
+          <Icon name="settings" size={13} />
+        </button>
+      </div>
+      <div
+        className="progress-track"
+        role="meter"
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={value}
+        aria-label={htmlToText(b.text) || '數字條'}
+      >
+        <div className={`progress-fill ${value > max || value < min ? 'over' : ''}`} style={{ width: `${pct}%` }} />
+      </div>
+      {edit && (
+        <div className="progress-limits">
+          <label>
+            下限
+            <input
+              className="input"
+              type="number"
+              inputMode="decimal"
+              aria-label="下限"
+              defaultValue={min}
+              onBlur={(e) => patch({ min: num(e.target.value, min) })}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+          </label>
+          <label>
+            上限
+            <input
+              className="input"
+              type="number"
+              inputMode="decimal"
+              aria-label="上限"
+              defaultValue={max}
+              onBlur={(e) => patch({ max: num(e.target.value, max) })}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- recent edits, favourites
+
+/** 最近編輯 / 我的最愛: the space's latest edited (or favourite) objects, as a list. */
+export function ObjectListBlock({ block: b, patch }: BlockProps) {
+  const space = useSpace();
+  const limit = b.limit ?? 8;
+  const live = space.all.filter((o) => !o.isArchived && !o.isTemplate && !o.isHome);
+  const list = b.type === 'favorites' ? live.filter((o) => o.isFavorite) : [...live].sort((x, y) => y.updatedAt - x.updatedAt);
+  const shown = list.slice(0, limit);
+  return (
+    <div className="objlist-block" contentEditable={false}>
+      <div className="objlist-head">
+        <span className="objlist-title">{b.type === 'favorites' ? '⭐ 我的最愛' : '🕘 最近編輯'}</span>
+        <label className="muted small objlist-limit">
+          顯示
+          <input
+            key={limit}
+            className="input"
+            type="number"
+            min={1}
+            inputMode="numeric"
+            aria-label="顯示數目"
+            defaultValue={limit}
+            onBlur={(e) => {
+              const n = Math.max(1, Math.round(Number(e.target.value) || limit));
+              if (n !== limit) patch({ limit: n });
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+          個
+        </label>
+      </div>
+      <div className="home-list">
+        {shown.map((o) => {
+          const type = space.typeOf(o);
+          return (
+            <button key={o.id} className="home-row" {...openProps(o.id)}>
+              <ObjIcon obj={o} type={type} />
+              <span className="ellipsis grow">{o.name || (type?.layout === 'note' ? htmlToText(o.blocks[0]?.text ?? '').slice(0, 80) : '') || '未命名'}</span>
+              <span className="muted small hide-narrow">{type?.name}</span>
+              <span className="muted small">{relativeTime(o.updatedAt)}</span>
+            </button>
+          );
+        })}
+        {shown.length === 0 && <div className="menu-empty">{b.type === 'favorites' ? '還沒有最愛的物件' : '還沒有物件'}</div>}
+      </div>
+    </div>
+  );
+}

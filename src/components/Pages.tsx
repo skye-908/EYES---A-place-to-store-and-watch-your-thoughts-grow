@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { EyesObject } from '../db/schema';
-import { createObject, deleteForever, deleteSpace, setArchived, updateSpace } from '../db/repo';
+import { deleteForever, deleteSpace, ensureHome, setArchived, updateSpace } from '../db/repo';
+import { BlockEditor } from './editor/BlockEditor';
 import { exportBackup, importBackup, parseBackup } from '../db/backup';
 import { getMeta, requestPersistence } from '../db/db';
 import { openBinaryFiles, openTextFile, saveTextFile, isTauri } from '../lib/platform';
@@ -9,39 +9,24 @@ import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
 import { AnytypeImportCard } from './AnytypeImport';
 import { clearCustomFont, setCustomFont } from '../lib/customFont';
-import { EmojiPicker, Icon, ObjIcon, Popover, Cover, formatDate, relativeTime, usePopover } from './common';
-import { openProps } from './ObjectOpen';
+import { EmojiPicker, Icon, ObjIcon, Popover, formatDate, relativeTime, usePopover } from './common';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
+import { createWithTemplate } from './newObject';
 
 // ---------------------------------------------------------------- home
 
 export function Home() {
   const space = useSpace();
   const openSearch = useUI((s) => s.openSearch);
-  const live = space.all.filter((o) => !o.isArchived && !o.isTemplate);
-  const favorites = live.filter((o) => o.isFavorite);
-  const recent = [...live].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
-  const quick = space.typeList.filter((t) => t.layout !== 'collection').slice(0, 6);
+  const quick = space.typeList.filter((t) => t.layout !== 'collection' && t.layout !== 'set').slice(0, 6);
   const hour = new Date().getHours();
   const greet = hour < 5 ? '夜深了' : hour < 12 ? '早安' : hour < 18 ? '午安' : '晚安';
-
-  const card = (o: EyesObject) => {
-    const type = space.typeOf(o);
-    return (
-      <button key={o.id} className="home-card" {...openProps(o.id)}>
-        <Cover className="home-card-cover" cover={o.cover} />
-        <div className="home-card-body">
-          <ObjIcon obj={o} type={type} size={22} />
-          <span className="ellipsis">{displayName(o, type?.layout)}</span>
-        </div>
-        <div className="muted small">
-          {type?.name} · {relativeTime(o.updatedAt)}
-        </div>
-      </button>
-    );
-  };
+  const home = space.home;
+  useEffect(() => {
+    if (!home) void ensureHome(space.space.id);
+  }, [home, space.space.id]);
 
   return (
     <div className="main">
@@ -60,8 +45,8 @@ export function Home() {
                 key={t.id}
                 className="quick-btn"
                 onClick={async () => {
-                  const o = await createObject(space.space.id, t.id);
-                  openObject(o.id);
+                  const o = await createWithTemplate(space.space.id, t.id);
+                  if (o) openObject(o.id);
                 }}
               >
                 <span className="quick-icon">{t.icon}</span>
@@ -69,27 +54,9 @@ export function Home() {
               </button>
             ))}
           </div>
-          {favorites.length > 0 && (
-            <>
-              <h2 className="section-title">⭐ 我的最愛</h2>
-              <div className="home-grid">{favorites.map(card)}</div>
-            </>
-          )}
-          <h2 className="section-title">🕘 最近編輯</h2>
-          <div className="home-list">
-            {recent.map((o) => {
-              const type = space.typeOf(o);
-              return (
-                <button key={o.id} className="home-row" {...openProps(o.id)}>
-                  <ObjIcon obj={o} type={type} />
-                  <span className="ellipsis grow">{displayName(o, type?.layout)}</span>
-                  <span className="muted small">{type?.name}</span>
-                  <span className="muted small">{relativeTime(o.updatedAt)}</span>
-                </button>
-              );
-            })}
-            {recent.length === 0 && <div className="menu-empty">建立第一個物件吧！</div>}
-          </div>
+          {/* The rest of the home page is edited like any page: blocks pinned from pages, recent edits, notes… */}
+          <div className="home-body">{home && <BlockEditor key={home.id} obj={home} />}</div>
+          <p className="muted small home-hint">首頁可以直接編輯。在頁面區塊的選單選「釘選到首頁」，或輸入 / 加入「最近編輯」「我的最愛」「數字條」等區塊。</p>
         </div>
       </div>
     </div>

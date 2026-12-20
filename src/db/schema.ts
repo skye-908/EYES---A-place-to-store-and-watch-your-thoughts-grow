@@ -104,7 +104,10 @@ export type BlockType =
   | 'embed'
   | 'bookmark'
   | 'toc'
-  | 'relation';
+  | 'relation'
+  | 'progress'
+  | 'recent'
+  | 'favorites';
 
 export type BlockAlign = 'left' | 'center' | 'right';
 
@@ -152,6 +155,14 @@ export interface Block {
   /** `set`: this inline set's own views. Without them it shows the source's views. */
   views?: View[];
   activeViewId?: Id;
+  /** Blocks copied from a template: the template block they came from (template sync). */
+  tpl?: Id;
+  /** `progress`: the value and its range (min defaults to 0, max to 100). */
+  value?: number;
+  min?: number;
+  max?: number;
+  /** `recent` / `favorites`: how many objects to show. */
+  limit?: number;
 }
 
 /** A file stored in the local database (images, attachments…). */
@@ -179,14 +190,34 @@ export type FilterOp =
   | 'notEmpty'
   | 'gt'
   | 'lt'
+  | 'gte'
+  | 'lte'
   | 'checked'
   | 'unchecked';
+
+/** A date relative to today, for date filters ("today", "last week"…). */
+export type RelDate =
+  | 'today'
+  | 'yesterday'
+  | 'tomorrow'
+  | 'thisWeek'
+  | 'lastWeek'
+  | 'nextWeek'
+  | 'thisMonth'
+  | 'lastMonth'
+  | 'nextMonth'
+  | 'thisYear'
+  | 'daysAgo'
+  | 'daysAhead';
 
 export interface Filter {
   id: Id;
   key: string;
   op: FilterOp;
+  /** The value; for `date` with daysAgo / daysAhead, the number of days. */
   value?: RelationValue;
+  /** Date filters: compare with a date relative to today instead of a fixed one. */
+  date?: RelDate;
 }
 
 export interface Sort {
@@ -206,6 +237,11 @@ export interface View {
   groupBy?: string;
   /** Gallery: show cover images. */
   showCover?: boolean;
+  /** Show this many objects, then a "show all" button. 0 = all. Unset = the default (10 in a page, all on the set's own page). */
+  limit?: number;
+  /** New objects made in this view: their type (else the set's single source type, or page) and template. */
+  newTypeId?: Id;
+  newTemplateId?: Id;
 }
 
 export interface EyesObject {
@@ -231,8 +267,12 @@ export interface EyesObject {
   isFavorite: boolean;
   isArchived: boolean;
   isTemplate?: boolean;
-  /** The template this object was made from, if any (used by smart fill). */
+  /** The template this object was made from, if any (smart fill, template sync). */
   templateId?: Id;
+  /** Templates: changes are copied to the objects made from it (on unless false). */
+  syncTemplate?: boolean;
+  /** The space's home page (not listed anywhere else). */
+  isHome?: boolean;
   /** Computed list of object ids this object links to (blocks + relations). */
   links: Id[];
   createdAt: number;

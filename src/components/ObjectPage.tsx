@@ -6,6 +6,7 @@ import {
   createObject,
   deleteForever,
   duplicateObject,
+  pinToHome,
   setArchived,
   setAsDefaultTemplate,
   setRelationValue,
@@ -55,8 +56,9 @@ export function ObjectPage({ id }: { id: string }) {
     <div className="main with-panel">
       <div className="main-col">
         <TopBar obj={obj} />
-        <div className="page-scroll">
-          <ObjectBody key={obj.id} obj={obj} />
+        {/* Keyed by the object: another page starts at its top, not where the last one was scrolled to. */}
+        <div className="page-scroll" key={obj.id}>
+          <ObjectBody obj={obj} />
         </div>
       </div>
       {relationsOpen && <RelationsPanel obj={obj} />}
@@ -110,6 +112,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
               設為預設
             </button>
           )}
+          <TemplateSync tpl={obj} />
         </div>
       )}
       {obj.cover && (
@@ -387,6 +390,11 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
   const items: (MenuItem | 'sep')[] = [
     { label: obj.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(obj.id, { isFavorite: !obj.isFavorite }) },
     {
+      label: '釘選到首頁',
+      icon: 'pin',
+      onClick: () => void pinToHome(obj.spaceId, { id: 'pin', type: type?.layout === 'set' || type?.layout === 'collection' ? 'set' : 'link', text: '', targetId: obj.id }).then(() => ui.showToast('已釘選到首頁')),
+    },
+    {
       label: '複製物件',
       icon: 'copy',
       onClick: async () => {
@@ -483,5 +491,34 @@ export function ObjectMenuButton({ obj }: { obj: EyesObject }) {
         </Popover>
       )}
     </>
+  );
+}
+
+/** On a template: whether its changes reach the objects made from it, and linking other objects of the type to it. */
+function TemplateSync({ tpl }: { tpl: EyesObject }) {
+  const ctx = useSpace();
+  const linked = ctx.all.filter((o) => o.templateId === tpl.id && !o.isTemplate);
+  const loose = ctx.all.filter((o) => o.typeId === tpl.typeId && !o.isTemplate && !o.templateId && !o.isArchived);
+  const on = tpl.syncTemplate !== false;
+  return (
+    <div className="tpl-sync">
+      <label className="check-line">
+        <input type="checkbox" checked={on} onChange={(e) => void updateObject(tpl.id, { syncTemplate: e.target.checked })} />
+        同步修改到使用此範本的 {linked.length} 個物件
+      </label>
+      <span className="muted small">物件裡已改動過的內容不會被覆蓋。</span>
+      {loose.length > 0 && (
+        <button
+          className="btn small"
+          onClick={async () => {
+            const yes = await appConfirm(`把 ${loose.length} 個沒有範本的「${ctx.typeOf(tpl)?.name ?? ''}」物件連到這個範本？之後範本的修改也會同步給它們（和範本內容相同的區塊才會跟著改）。`, { ok: '連結' });
+            if (!yes) return;
+            for (const o of loose) await updateObject(o.id, { templateId: tpl.id });
+          }}
+        >
+          連結其他同類型物件（{loose.length}）
+        </button>
+      )}
+    </div>
   );
 }

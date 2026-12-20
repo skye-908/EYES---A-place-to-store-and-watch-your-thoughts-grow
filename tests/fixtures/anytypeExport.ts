@@ -141,7 +141,30 @@ export function exportZip(): Uint8Array {
         { id: 'w3l', link: { targetBlockId: 'recent' } },
       ],
     ),
-    'templates/tpl.pb.json': snap('Template', { id: 'tpl_book', name: '書的範本', targetObjectType: 'tbook' }, [root('tpl_book', [])]),
+    'templates/tpl.pb.json': snap('Template', { id: 'tpl_book', name: '書的範本', targetObjectType: 'tbook', type: 'tbook' }, [root('tpl_book', ['th']), { id: 'th', text: { text: '讀後感', style: 'Header2' } }]),
+    // Made from the template: Anytype keeps the template's block ids. Its inline collection
+    // points at the 精選 collection (spelled TargetObjectId, as exports do), folds after 5,
+    // and a view shows what was made today.
+    'objects/review.pb.json': snap(
+      'Page',
+      { id: 'p_review', name: '書評', type: 'tbook', sourceObject: 'tpl_book' },
+      [
+        root('p_review', ['th', 'mine', 'dvt']),
+        { id: 'th', text: { text: '讀後感', style: 'Header2' } },
+        { id: 'mine', text: { text: '很好看' } },
+        {
+          id: 'dvt',
+          dataview: {
+            TargetObjectId: 'p_coll',
+            isCollection: true,
+            views: [
+              { id: 'vt', type: 'List', name: '今天', pageLimit: 5, defaultTemplateId: 'tpl_book', defaultObjectTypeId: 'tbook', filters: [{ RelationKey: 'createdDate', condition: 'Equal', quickOption: 'Today', value: null }] },
+              { id: 'vw', type: 'List', name: '上週起', filters: [{ RelationKey: 'createdDate', condition: 'GreaterOrEqual', quickOption: 'LastWeek', value: null }] },
+            ],
+          },
+        },
+      ],
+    ),
     'objects/old.pb.json': snap('Page', { id: 'p_old', name: '舊資料夾', type: 'tpage', isArchived: true }, [root('p_old', [])]),
     'objects/coll.pb.json': snap('Page', { id: 'p_coll', name: '精選', type: 'tcoll', layout: 14 }, [root('p_coll', ['dataview']), { id: 'dataview', dataview: { views: [{ id: 'cv', type: 'List', name: '清單' }] } }], { collections: { objects: ['p_book', 'p_missing'] } }),
   };

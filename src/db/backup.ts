@@ -62,7 +62,7 @@ type Versioned = { id: string; updatedAt: number };
  * only when it is strictly newer, so importing the same backup twice is a no-op
  * and importing an old backup never overwrites newer local edits.
  */
-export function mergeRecords<T extends Versioned>(local: T[], incoming: T[]): { put: T[]; stats: MergeStats } {
+export function mergeRecords<T extends Versioned>(local: T[], incoming: T[], preferIncoming = false): { put: T[]; stats: MergeStats } {
   const byId = new Map(local.map((r) => [r.id, r]));
   const put: T[] = [];
   const stats: MergeStats = { added: 0, updated: 0, skipped: 0 };
@@ -75,7 +75,7 @@ export function mergeRecords<T extends Versioned>(local: T[], incoming: T[]): { 
     if (!cur) {
       put.push(rec);
       stats.added++;
-    } else if (rec.updatedAt > cur.updatedAt) {
+    } else if (rec.updatedAt > cur.updatedAt || (preferIncoming && rec.updatedAt === cur.updatedAt && JSON.stringify(rec) !== JSON.stringify(cur))) {
       put.push(rec);
       stats.updated++;
     } else {
@@ -102,7 +102,7 @@ export function parseBackup(text: string): Backup {
 }
 
 /** Objects merge per field and per view, so edits from two devices both survive. */
-async function importObjects(incoming: EyesObject[], onEach: (n?: number) => void = () => {}): Promise<MergeStats> {
+async function importObjects(incoming: EyesObject[], onEach: (n?: number) => void = () => {}, preferIncoming = false): Promise<MergeStats> {
   const stats: MergeStats = { added: 0, updated: 0, skipped: 0 };
   const local = new Map((await db.objects.toArray()).map((o) => [o.id, o]));
   // Load relations up front: the loop below must not await anything, or a large
@@ -122,7 +122,7 @@ async function importObjects(incoming: EyesObject[], onEach: (n?: number) => voi
       continue;
     }
     const cur = local.get(rec.id);
-    const merged = cur ? mergeObject(cur, rec) : rec;
+    const merged = cur ? mergeObject(cur, rec, preferIncoming) : rec;
     if (cur && sameObject(cur, merged)) {
       stats.skipped++;
       continue;
@@ -167,6 +167,8 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
   onProgress: (done: number, total: number) => void = () => {},
   /** Called once a file is stored, so its bytes can be let go. */
   onFileDone?: (f: F) => void,
+  /** On equal dates the incoming records win (re-importing the same export; see mergeObject). */
+  preferIncoming = false,
 ): Promise<MergeStats> {
   const total: MergeStats = { added: 0, updated: 0, skipped: 0 };
   // Progress: one step per table, per object and per file.
@@ -191,12 +193,12 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const t = table as any;
       const local = (await t.toArray()) as Versioned[];
-      const { put, stats } = mergeRecords(local, rows as Versioned[]);
+      const { put, stats } = mergeRecords(local, rows as Versioned[], preferIncoming);
       if (put.length) await t.bulkPut(put);
       add(stats);
       tick();
     }
-    add(await importObjects(data.objects, (n) => tick(n)));
+    add(await importObjects(data.objects, (n) => tick(n), preferIncoming));
   });
   // 2. Files, a few per transaction: only their bytes are large, and a phone
   // must not hold them all at once (nor everything already stored).
@@ -313,6 +315,11 @@ export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string
         if (b.url) lines.push(`[${t || b.url}](${b.url})${b.desc ? ` — ${inlineToMarkdown(b.desc)}` : ''}`);
         break;
       case 'toc':
+      case 'recent':
+      case 'favorites':
+        break;
+      case 'progress':
+        lines.push(`${t ? `${t}：` : ''}${b.value ?? b.min ?? 0} / ${b.max ?? 100}`);
         break;
       default:
         lines.push(t);

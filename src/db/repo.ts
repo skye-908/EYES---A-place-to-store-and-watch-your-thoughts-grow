@@ -1,6 +1,6 @@
 import { newId, now } from '../lib/id';
 import { computeLinks } from '../lib/query';
-import { stampChanges } from '../lib/merge';
+import { stable, stampChanges } from '../lib/merge';
 import { db, getMeta, setMeta } from './db';
 import type {
   Block,
@@ -80,13 +80,24 @@ export async function createObject(
   spaceId: Id,
   typeIdValue: Id,
   init: Partial<EyesObject> = {},
+  /** The template to start from: its id, null for a blank object, or the type's default when left out. */
+  templateChoice?: Id | null,
 ): Promise<EyesObject> {
   const type = await db.types.get(typeIdValue);
   if (!type) throw new Error(`Unknown type ${typeIdValue}`);
-  const obj: EyesObject = { ...blankObject(spaceId, type), ...init, device: await getDeviceId() };
-  const template = !init.blocks ? await defaultTemplate(type.id) : undefined;
+  const obj: EyesObject = {
+    ...blankObject(spaceId, type),
+    ...init,
+    device: await getDeviceId(),
+  };
+  let template: EyesObject | undefined;
+  if (!init.blocks && !init.isTemplate && templateChoice !== null) {
+    const chosen = templateChoice ? await db.objects.get(templateChoice) : undefined;
+    template = chosen?.isTemplate && !chosen.deletedAt && chosen.typeId === type.id ? chosen : await defaultTemplate(type.id);
+  }
   if (template) {
-    obj.blocks = template.blocks.map((b) => ({ ...b, id: newId('b') }));
+    // Each block remembers the template block it came from (template sync).
+    obj.blocks = template.blocks.map((b) => tagCopy(b));
     obj.relations = { ...template.relations, ...obj.relations };
     obj.icon = obj.icon || template.icon;
     obj.cover = obj.cover || template.cover;
@@ -95,6 +106,24 @@ export async function createObject(
   obj.links = computeLinks(obj, await relationMap(spaceId));
   await db.objects.add(obj);
   return obj;
+}
+
+/** A copy of a template block (with new ids) that remembers where it came from. */
+function tagCopy(b: Block): Block {
+  return {
+    ...b,
+    id: newId('b'),
+    tpl: b.id,
+    ...(b.columns ? { columns: b.columns.map((c) => c.map(tagCopy)) } : {}),
+  };
+}
+
+/** The templates of a type, the default first. */
+export async function templatesOf(typeIdValue: Id): Promise<EyesObject[]> {
+  const list = (await db.objects.where('typeId').equals(typeIdValue).toArray()).filter((t) => t.isTemplate && !t.deletedAt && !t.isArchived);
+  return list.sort(
+    (a, b) => Number(b.relations.__defaultTemplate === true) - Number(a.relations.__defaultTemplate === true) || a.createdAt - b.createdAt,
+  );
 }
 
 async function defaultTemplate(typeIdValue: Id): Promise<EyesObject | undefined> {
@@ -110,6 +139,100 @@ export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<
   next.clock = stampChanges(cur, next, t);
   if (patch.blocks || patch.relations || patch.items) next.links = computeLinks(next, await relationMap(cur.spaceId));
   await db.objects.put(next);
+  if (cur.isTemplate && next.isTemplate && next.syncTemplate !== false && (patch.blocks || patch.relations || 'icon' in patch || 'cover' in patch)) {
+    await syncFromTemplate(cur, next);
+  }
+}
+
+/** Objects made from a template (and not themselves templates). */
+export async function objectsFromTemplate(tpl: EyesObject): Promise<EyesObject[]> {
+  return (await db.objects.where('typeId').equals(tpl.typeId).toArray()).filter((o) => o.templateId === tpl.id && !o.isTemplate && !o.deletedAt);
+}
+
+/**
+ * Template sync: what changed in a template (from `before` to `after`) is copied to
+ * the objects made from it, wherever they still hold what the template had before.
+ * What an object changed (filled in, edited, removed) stays as it is.
+ */
+export async function syncFromTemplate(before: EyesObject, after: EyesObject): Promise<number> {
+  const targets = await objectsFromTemplate(after);
+  if (!targets.length) return 0;
+  const rels = await relationMap(after.spaceId);
+  const t = now();
+  const dev = await getDeviceId();
+  const out: EyesObject[] = [];
+  for (const o of targets) {
+    const next: EyesObject = {
+      ...o,
+      blocks: syncBlocks(o.blocks, before.blocks, after.blocks),
+    };
+    const relations = { ...o.relations };
+    for (const k of new Set([...Object.keys(before.relations), ...Object.keys(after.relations)])) {
+      if (k.startsWith('__')) continue;
+      if (!same(before.relations[k], after.relations[k]) && same(o.relations[k], before.relations[k])) {
+        if (after.relations[k] === undefined) delete relations[k];
+        else relations[k] = after.relations[k];
+      }
+    }
+    next.relations = relations;
+    if (before.icon !== after.icon && o.icon === before.icon) next.icon = after.icon;
+    if (before.cover !== after.cover && o.cover === before.cover) next.cover = after.cover;
+    if (same(next.blocks, o.blocks) && same(next.relations, o.relations) && next.icon === o.icon && next.cover === o.cover) continue;
+    next.updatedAt = t;
+    next.device = dev;
+    next.clock = stampChanges(o, next, t);
+    next.links = computeLinks(next, rels);
+    out.push(next);
+  }
+  if (out.length) await db.objects.bulkPut(out);
+  return out.length;
+}
+
+const same = (a: unknown, b: unknown) => stable(a ?? null) === stable(b ?? null);
+const content = (b: Block) => stable({ ...b, id: undefined, tpl: undefined });
+
+/** An object's blocks after its template changed from `oldT` to `newT` (see syncFromTemplate). */
+export function syncBlocks(blocks: Block[], oldT: Block[], newT: Block[]): Block[] {
+  const oldById = new Map(oldT.map((b) => [b.id, b]));
+  const newById = new Map(newT.map((b) => [b.id, b]));
+  // Objects from before blocks remembered their template block: match unchanged copies by content.
+  let list = blocks;
+  if (!list.some((b) => b.tpl)) {
+    const taken = new Set<string>();
+    list = list.map((b) => {
+      const c = content(b);
+      const src = oldT.find((x) => !taken.has(x.id) && content(x) === c);
+      if (!src) return b;
+      taken.add(src.id);
+      return { ...b, tpl: src.id };
+    });
+  }
+  const out: Block[] = [];
+  for (const b of list) {
+    const was = b.tpl ? oldById.get(b.tpl) : undefined;
+    if (!b.tpl || !was) {
+      out.push(b);
+      continue;
+    }
+    const now_ = newById.get(b.tpl);
+    const untouched = content(b) === content(was);
+    if (!now_) {
+      if (!untouched) out.push(b); // removed from the template: goes unless the object changed it
+      continue;
+    }
+    out.push(untouched && content(was) !== content(now_) ? { ...now_, id: b.id, tpl: b.tpl } : b);
+  }
+  // Blocks added to the template go just before the copy of the template block after
+  // them (so after what the object wrote in the section above), else at the end.
+  newT.forEach((nb, i) => {
+    if (oldById.has(nb.id) || out.some((b) => b.tpl === nb.id)) return;
+    const copy: Block = { ...tagCopy(nb), tpl: nb.id };
+    let next = -1;
+    for (let j = i + 1; j < newT.length && next < 0; j++) next = out.findIndex((b) => b.tpl === newT[j].id);
+    if (next >= 0) out.splice(next, 0, copy);
+    else out.push(copy);
+  });
+  return out;
 }
 
 export async function setBlocks(id: Id, blocks: Block[]): Promise<void> {
@@ -388,4 +511,52 @@ export async function addFile(spaceId: Id, name: string, mime: string, data: Arr
   const id = newId('file');
   await db.files.put({ id, spaceId, name, mime, size: data.byteLength, data, createdAt: t, updatedAt: t });
   return id;
+}
+
+// ---------------------------------------------------------------- home page
+
+/** The space's home page: an object of its own, edited like a page, listed nowhere else. */
+export const homeIdOf = (spaceId: Id) => `${spaceId}:home`;
+
+export async function ensureHome(spaceId: Id): Promise<EyesObject> {
+  const id = homeIdOf(spaceId);
+  const dev = await getDeviceId();
+  // In one transaction: the home page and a pin to it may both make it at once.
+  return db.transaction('rw', db.objects, async () => {
+    const cur = await db.objects.get(id);
+    if (cur && !cur.deletedAt) return cur;
+    const home: EyesObject = {
+      ...blankObject(spaceId, {
+        id: `${spaceId}:type:page`,
+        layout: 'basic',
+      } as ObjectType),
+      id,
+      name: '首頁',
+      isHome: true,
+      // Fixed dates: two devices that each make the home page make the same one.
+      createdAt: 0,
+      updatedAt: 0,
+      lastOpenedAt: 0,
+      blocks: [
+        { id: `${id}:fav`, type: 'favorites', text: '', limit: 8 },
+        { id: `${id}:recent`, type: 'recent', text: '', limit: 8 },
+      ],
+      device: dev,
+    };
+    await db.objects.put(home);
+    return home;
+  });
+}
+
+/** Copy a block to the end of the home page (an inline set keeps showing the same set). */
+export async function pinToHome(spaceId: Id, block: Block): Promise<void> {
+  const home = await ensureHome(spaceId);
+  const copy = structuredClone(block);
+  const fresh = (b: Block): Block => ({
+    ...b,
+    id: newId('b'),
+    tpl: undefined,
+    ...(b.columns ? { columns: b.columns.map((c) => c.map(fresh)) } : {}),
+  });
+  await updateObject(home.id, { blocks: [...home.blocks, fresh(copy)] });
 }

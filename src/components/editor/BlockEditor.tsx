@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
-import { createObject, setBlocks, updateObject } from '../../db/repo';
+import { createObject, pinToHome, setBlocks, updateObject } from '../../db/repo';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
@@ -36,7 +36,7 @@ import { SetView } from '../sets/SetView';
 import { Editable, type EditableProps } from './Editable';
 import { CODE_EMBEDS } from '../../lib/embeds';
 import { suggestLines, type Suggestion } from '../../lib/suggest';
-import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
+import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appConfirm, appPrompt } from '../dialogs';
 
@@ -114,6 +114,8 @@ function BlockList({
   peers?: Block[][];
 }) {
   const space = useSpace();
+  const editorObj = useContext(EditorObject);
+  const showToast = useUI((s) => s.showToast);
   const pickObject = useUI((s) => s.pickObject);
   const smartFill = useUI((s) => s.smartFill);
   const peersRef = useRef(peers);
@@ -300,7 +302,10 @@ function BlockList({
   const openSlash = (blockId: string, start: number, prefix: number) => {
     const r = caretRect();
     const a = r ? { x: r.left, y: r.top, w: r.width, h: r.height || 20 } : anchorOf(elOf(blockId));
-    setSlash({ blockId, start, prefix, anchor: a, index: 0, query: '' });
+    // Text typed since the "/" (a fast keyboard can send it before the menu opens) is already the query.
+    const el = elOf(blockId);
+    const query = el && start > 0 ? (el.textContent ?? '').slice(start, Math.max(start, caretOffset(el))) : '';
+    setSlash({ blockId, start, prefix, anchor: a, index: 0, query });
   };
 
   const runSlash = (item: SlashItem) => {
@@ -390,10 +395,25 @@ function BlockList({
   // ---- typing
 
   const onChange = useCallback(
-    (id: string, html: string) => {
+    (id: string, html: string, typed?: string) => {
       const list = blocksRef.current;
       const b = list.find((x) => x.id === id);
       if (!b) return;
+      // "/" opens the command menu and "@" a mention, from any keyboard (see Editable).
+      if (typed && b.type !== 'code' && !slashRef.current) {
+        const el = elOf(id);
+        const last = typed.slice(-1);
+        if (el && (last === '/' || last === '@' || last === '＠' || last === '／')) {
+          const off = caretOffset(el);
+          const text = el.textContent ?? '';
+          if (text.charAt(off - 1) === last) {
+            if (last === '/' || last === '／') {
+              const prevChar = text.charAt(off - 2);
+              if (off === 1 || /\s/.test(prevChar)) setTimeout(() => openSlash(id, off, 1), 0);
+            } else setTimeout(() => startMention(id, off, true), 0);
+          }
+        }
+      }
       // Markdown shortcuts at the start of a text block.
       if (b.type === 'text') {
         const el = elOf(id);
@@ -476,18 +496,6 @@ function BlockList({
         }
       }
 
-      if (e.key === '/' && !mod && b.type !== 'code') {
-        const off = caretOffset(el);
-        const prevChar = (el.textContent ?? '').charAt(off - 1);
-        if (off === 0 || /\s/.test(prevChar)) setTimeout(() => openSlash(id, off + 1, 1), 0);
-        return;
-      }
-      if (e.key === '@' && b.type !== 'code') {
-        const off = caretOffset(el) + 1;
-        setTimeout(() => startMention(id, off, true), 0);
-        return;
-      }
-
       if (mod && !e.shiftKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) {
         e.preventDefault();
         document.execCommand({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]!);
@@ -548,7 +556,7 @@ function BlockList({
         const prev = list[i - 1];
         if (!TEXTLIKE.includes(prev.type)) {
           // Delete a divider / link card above; larger blocks (tables, columns, files…) stay.
-          if (['divider', 'link', 'toc', 'relation'].includes(prev.type)) commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
+          if (['divider', 'link', 'toc', 'relation', 'progress', 'recent', 'favorites'].includes(prev.type)) commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
           return;
         }
         const prevLen = htmlToText(prev.text).length;
@@ -734,6 +742,18 @@ function BlockList({
         icon: 'copy',
         onClick: () => insertAfter(b.id, { ...b, id: mkBlock().id }, null),
       },
+      ...(editorObj && !editorObj.isHome
+        ? [
+            {
+              label: '釘選到首頁',
+              icon: 'pin',
+              onClick: () => {
+                flush();
+                void pinToHome(space.space.id, blocksRef.current.find((x) => x.id === b.id) ?? b).then(() => showToast('已釘選到首頁'));
+              },
+            },
+          ]
+        : []),
       { label: '刪除', icon: 'bin', danger: true, onClick: () => removeBlock(b.id) },
     );
     return items;
@@ -909,6 +929,13 @@ function BlockList({
           if (!b || !el) return;
           patchBlock(focusedId, { indent: Math.max(0, Math.min(4, (b.indent ?? 0) + d)) }, { id: focusedId, at: caretOffset(el) });
         }}
+        onMenu={() => {
+          if (!focusedId) return;
+          const el = elOf(focusedId);
+          if (!el) return;
+          setMenuBlockId(focusedId);
+          blockMenu.openAt(anchorOf(el));
+        }}
         onTodo={() => {
           if (!focusedId) return;
           const b = blocksRef.current.find((x) => x.id === focusedId);
@@ -1046,6 +1073,11 @@ function BlockBody({
       return <BookmarkBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'toc':
       return <TocBlock blocks={blocks} />;
+    case 'progress':
+      return <ProgressBlock block={b} patch={patch} onRemove={onRemove} />;
+    case 'recent':
+    case 'favorites':
+      return <ObjectListBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'relation':
       return <RelationBlock relKey={b.relationKey} />;
     case 'columns':
@@ -1539,9 +1571,12 @@ function MobileBar({
   onIndent,
   onTodo,
   onMention,
+  onMenu,
 }: {
   focusedId: string | null;
   root: React.RefObject<HTMLDivElement | null>;
+  /** The block's menu (move, copy, pin to home, delete…): phones have no handles to open it. */
+  onMenu: () => void;
   onSlash: () => void;
   onIndent: (d: 1 | -1) => void;
   onTodo: () => void;
@@ -1595,6 +1630,7 @@ function MobileBar({
       {btn('B', '粗體', () => document.execCommand('bold'))}
       {btn('I', '斜體', () => document.execCommand('italic'))}
       {btn('@', '提及', onMention)}
+      {btn('⋮', '區塊選單', onMenu)}
       {btn('⌄', '收起鍵盤', () => (document.activeElement as HTMLElement | null)?.blur())}
     </div>
   );

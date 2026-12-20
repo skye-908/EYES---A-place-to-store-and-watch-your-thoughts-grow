@@ -51,5 +51,6 @@ export async function writeConverted(c: Converted, onProgress: (done: number, to
     (f) => {
       (f as Partial<EyesFile>).data = undefined;
     },
+    true,
   );
 }

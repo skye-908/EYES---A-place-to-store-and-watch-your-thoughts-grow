@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackClose } from '../state/backClose';
 import { createPortal } from 'react-dom';
-import { createObject } from '../db/repo';
 import { searchObjects } from '../lib/query';
 import { useSpace } from '../state/space';
 import { openObject } from '../state/router';
 import { useUI } from '../state/ui';
 import { Icon, ObjIcon, relativeTime } from './common';
 import { displayName } from './sets/SetView';
+import { createWithTemplate } from './newObject';
 
 export function SearchPalette() {
   const space = useSpace();
@@ -40,8 +40,8 @@ export function SearchPalette() {
 
   const create = async () => {
     const typeId = typeFilter ?? `${space.space.id}:type:page`;
-    const o = await createObject(space.space.id, typeId, { name: q.trim() });
-    choose(o.id);
+    const o = await createWithTemplate(space.space.id, typeId, { name: q.trim() });
+    if (o) choose(o.id);
   };
 
   const onKey = (e: React.KeyboardEvent) => {

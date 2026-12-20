@@ -24,7 +24,7 @@ describe('Anytype import', () => {
     const c = convertAnytype(entries);
     expect(c.space.name).toBe('我的 Anytype');
     expect(c.space.icon).toBe('🌿');
-    expect(c.report.objects).toBe(10);
+    expect(c.report.objects).toBe(11);
     expect(c.report.files).toBe(1);
     expect(c.report.missingFiles).toBe(0);
 
@@ -104,7 +104,7 @@ describe('Anytype import', () => {
 
     const again = await writeAnytypeImport(convertAnytype(await readExport([{ name: 'Anytype.zip', mime: 'application/zip', data: zip.buffer as ArrayBuffer }])));
     expect(again.added + again.updated).toBe(0);
-    expect(await db.objects.where('spaceId').equals(main!.spaceId).count()).toBe(11);
+    expect(await db.objects.where('spaceId').equals(main!.spaceId).count()).toBe(12);
   });
 
   it('brings over relation blocks, source-less inline sets, the sidebar and default templates', async () => {
@@ -137,6 +137,36 @@ describe('Anytype import', () => {
     ]);
     // The type's default template.
     expect(c.objects.find((o) => o.id === 'any_tpl_book')!.relations.__defaultTemplate).toBe(true);
+  });
+
+  it('inline sets of a real collection, folding, relative dates, and objects made from templates', async () => {
+    const zip = exportZip();
+    const c = convertAnytype(await readExport([{ name: 'Anytype.zip', mime: 'application/zip', data: zip.buffer as ArrayBuffer }]));
+    const review = c.objects.find((o) => o.id === 'any_p_review')!;
+    const dv = review.blocks.find((b) => b.type === 'set')!;
+    expect(dv.targetId).toBe('any_p_coll');
+    const [today, lastWeek] = dv.views!;
+    expect(today.limit).toBe(5);
+    expect(today.newTemplateId).toBe('any_tpl_book');
+    expect(today.filters.map((f) => [f.key, f.op, f.date])).toEqual([['createdAt', 'eq', 'today']]);
+    expect(lastWeek.filters.map((f) => [f.key, f.op, f.date])).toEqual([['createdAt', 'gte', 'lastWeek']]);
+    expect(review.templateId).toBe('any_tpl_book');
+    expect(review.blocks.map((b) => b.tpl ?? null)).toEqual(['b_any_th', null, null]);
+  });
+
+  it('re-importing replaces the earlier conversion where nothing was edited since, and keeps edits', async () => {
+    const zip = exportZip();
+    const read = async () => convertAnytype(await readExport([{ name: 'Anytype.zip', mime: 'application/zip', data: zip.buffer as ArrayBuffer }]));
+    const first = await read();
+    // As an older version converted it: an inline set without its collection.
+    const old = first.objects.find((o) => o.id === 'any_p_review')!;
+    old.blocks = old.blocks.map((b) => (b.type === 'set' ? { ...b, targetId: 'stale' } : b));
+    await writeAnytypeImport(first);
+    await repo.setRelationValue('any_p_book', 'name', '我改的名字');
+    await writeAnytypeImport(await read());
+    const review = await db.objects.get('any_p_review');
+    expect(review!.blocks.find((b) => b.type === 'set')!.targetId).toBe('any_p_coll');
+    expect((await db.objects.get('any_p_book'))!.name).toBe('我改的名字');
   });
 
   it('importing again after deleting the space brings it back (deletion marks do not win)', async () => {

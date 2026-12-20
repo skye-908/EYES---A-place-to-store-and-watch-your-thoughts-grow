@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { EyesObject, Filter, FilterOp, Relation, RelationValue, View } from '../../db/schema';
+import type { EyesObject, Filter, FilterOp, Relation, RelationValue, RelDate, View } from '../../db/schema';
 import {
   addToCollection,
   createObject,
@@ -10,6 +10,8 @@ import {
 } from '../../db/repo';
 import { objectViewStore, type ViewStore } from './viewStore';
 import { Select } from '../Select';
+import { createWithTemplate } from '../newObject';
+import { appPrompt } from '../dialogs';
 import { setRelationKeys, applyView, getValue, groupObjects, sourceObjects } from '../../lib/query';
 import { newId } from '../../lib/id';
 import { htmlToText } from '../../lib/sanitize';
@@ -32,17 +34,43 @@ const OPS: Record<FilterOp, string> = {
   notEmpty: '不為空',
   gt: '大於',
   lt: '小於',
+  gte: '大於或等於',
+  lte: '小於或等於',
   checked: '已勾選',
   unchecked: '未勾選',
 };
+
+const DATE_OPS: Partial<Record<FilterOp, string>> = { eq: '是', neq: '不是', gt: '晚於', gte: '晚於或當天', lt: '早於', lte: '早於或當天' };
+const opLabel = (op: FilterOp, rel: Relation) => (rel.format === 'date' && DATE_OPS[op]) || OPS[op];
+
+/** Relative dates offered by date filters. */
+const REL_DATES: [RelDate | '', string][] = [
+  ['', '指定日期'],
+  ['today', '今天'],
+  ['yesterday', '昨天'],
+  ['tomorrow', '明天'],
+  ['thisWeek', '本週'],
+  ['lastWeek', '上週'],
+  ['nextWeek', '下週'],
+  ['thisMonth', '本月'],
+  ['lastMonth', '上個月'],
+  ['nextMonth', '下個月'],
+  ['thisYear', '今年'],
+  ['daysAgo', '過去幾天'],
+  ['daysAhead', '未來幾天'],
+];
+
+/** Embedded views show this many objects before "show all", unless the view says otherwise. */
+const EMBED_LIMIT = 10;
 
 function opsFor(rel: Relation): FilterOp[] {
   switch (rel.format) {
     case 'checkbox':
       return ['checked', 'unchecked'];
-    case 'number':
     case 'date':
-      return ['eq', 'gt', 'lt', 'empty', 'notEmpty'];
+      return ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'empty', 'notEmpty'];
+    case 'number':
+      return ['eq', 'gt', 'gte', 'lt', 'lte', 'empty', 'notEmpty'];
     case 'select':
     case 'tag':
     case 'object':
@@ -72,7 +100,9 @@ export function SetView({
   const view = views.find((v) => v.id === store.activeViewId) ?? views[0];
   const isCollection = !!obj.items;
   const [q, setQ] = useState('');
+  const [expanded, setExpanded] = useState(false);
   const settings = usePopover();
+  const tplPop = usePopover();
   const [settingsTab, setSettingsTab] = useState<'filter' | 'sort' | 'fields' | 'view'>('view');
   const addViewPop = usePopover();
   const sourcePop = usePopover();
@@ -88,10 +118,16 @@ export function SetView({
 
   if (!view) return null;
   const columns = view.columns.map((k) => ctx.relations.get(k)).filter((r): r is Relation => !!r);
+  // Long views fold after `cap` objects (a page full of an inline set's rows is hard to read past).
+  const cap = view.limit ?? (embedded ? EMBED_LIMIT : 0);
+  const folded = cap > 0 && !expanded && rows.length > cap;
+  const shown = folded ? rows.slice(0, cap) : rows;
+  const newType = newTypeOf(view, obj, ctx.space.id);
+  const templates = ctx.all.filter((o) => o.isTemplate && !o.isArchived && o.typeId === newType);
 
-  const newObjectInView = async (preset: Record<string, RelationValue> = {}) => {
-    const of = obj.setOf ?? [];
-    const typeId = of.length === 1 ? of[0] : `${ctx.space.id}:type:page`;
+  /** `template`: an id, null for blank; left out = the view's template, else the type's default. */
+  const newObjectInView = async (preset: Record<string, RelationValue> = {}, template?: string | null) => {
+    const typeId = newType;
     const relations: Record<string, RelationValue> = {};
     // New objects match the view's "equals" filters, so they do not vanish.
     for (const f of view.filters) {
@@ -102,9 +138,14 @@ export function SetView({
     }
     Object.assign(relations, preset);
     const type = ctx.types.get(typeId);
-    const created = await createObject(ctx.space.id, typeId, {
-      relations: { ...(type?.layout === 'todo' ? { done: false } : {}), ...relations },
-    });
+    const viewTpl = view.newTemplateId && templates.some((t) => t.id === view.newTemplateId) ? view.newTemplateId : undefined;
+    const created = await createWithTemplate(
+      ctx.space.id,
+      typeId,
+      { relations: { ...(type?.layout === 'todo' ? { done: false } : {}), ...relations } },
+      template !== undefined ? template : view.newTemplateId === '' ? null : viewTpl,
+    );
+    if (!created) return;
     if (isCollection) await addToCollection(obj.id, [created.id]);
     openObject(created.id);
   };
@@ -177,9 +218,14 @@ export function SetView({
               <Icon name="link" size={14} /> 加入
             </button>
           ) : null}
-          <button className="btn primary small" onClick={() => void newObjectInView()}>
-            <Icon name="plus" size={14} /> 新增
-          </button>
+          <span className="split-btn">
+            <button className="btn primary small" onClick={() => void newObjectInView()}>
+              <Icon name="plus" size={14} /> 新增
+            </button>
+            <button className="btn primary small split-more" aria-label="選擇範本" title="選擇範本" onClick={tplPop.open}>
+              <Icon name="down" size={12} />
+            </button>
+          </span>
         </div>
       </div>
 
@@ -203,11 +249,47 @@ export function SetView({
         </div>
       ) : (
         <div className="view-body" key={view.id}>
-          {view.type === 'grid' && <GridView rows={rows} columns={columns} view={view} obj={obj} store={store} />}
-          {view.type === 'list' && <ListView rows={rows} columns={columns} obj={obj} />}
-          {view.type === 'gallery' && <GalleryView rows={rows} columns={columns} view={view} />}
-          {view.type === 'kanban' && <KanbanView rows={rows} columns={columns} view={view} obj={obj} onCreate={newObjectInView} />}
+          {view.type === 'grid' && <GridView rows={shown} columns={columns} view={view} obj={obj} store={store} />}
+          {view.type === 'list' && <ListView rows={shown} columns={columns} obj={obj} />}
+          {view.type === 'gallery' && <GalleryView rows={shown} columns={columns} view={view} obj={obj} />}
+          {view.type === 'kanban' && <KanbanView rows={rows} columns={columns} view={view} obj={obj} onCreate={newObjectInView} cap={expanded ? 0 : cap} />}
+          {view.type !== 'kanban' && cap > 0 && rows.length > cap && (
+            <button className="btn ghost full show-more" onClick={() => setExpanded(!expanded)}>
+              {folded ? `顯示全部（還有 ${rows.length - cap} 個）` : '收合'}
+            </button>
+          )}
+          {view.type === 'kanban' && cap > 0 && rows.length > cap && (
+            <button className="btn ghost full show-more" onClick={() => setExpanded(!expanded)}>
+              {expanded ? '收合' : '每欄顯示全部'}
+            </button>
+          )}
         </div>
+      )}
+
+      {tplPop.anchor && (
+        <Popover anchor={tplPop.anchor} onClose={tplPop.close} width={260}>
+          <MenuList
+            onClose={tplPop.close}
+            items={[
+              ...templates.map((t) => ({
+                label: t.name || '未命名範本',
+                icon: t.icon || '📄',
+                hint: t.id === view.newTemplateId ? '此檢視預設' : !view.newTemplateId && t.relations.__defaultTemplate === true ? '預設' : undefined,
+                onClick: () => void newObjectInView({}, t.id),
+              })),
+              { label: '空白', icon: '▫️', onClick: () => void newObjectInView({}, null) },
+              'sep' as const,
+              {
+                label: '管理範本…',
+                icon: 'template' as const,
+                onClick: () => {
+                  setSettingsTab('view');
+                  settings.openAt(tplPop.anchor!);
+                },
+              },
+            ]}
+          />
+        </Popover>
       )}
 
       {addViewPop.anchor && (
@@ -249,7 +331,7 @@ export function SetView({
       )}
       {settings.anchor && (
         <Popover anchor={settings.anchor} onClose={settings.close} width={360}>
-          <ViewSettings store={store} view={view} relevant={relevant} tab={settingsTab} setTab={setSettingsTab} onClose={settings.close} />
+          <ViewSettings store={store} view={view} relevant={relevant} tab={settingsTab} setTab={setSettingsTab} onClose={settings.close} obj={obj} embedded={!!embedded} />
         </Popover>
       )}
     </div>
@@ -258,6 +340,13 @@ export function SetView({
 
 // ---------------------------------------------------------------- settings
 
+/** The type of objects made with this view's 新增. */
+function newTypeOf(view: View, obj: EyesObject, spaceId: string): string {
+  if (view.newTypeId) return view.newTypeId;
+  const of = obj.setOf ?? [];
+  return of.length === 1 ? of[0] : `${spaceId}:type:page`;
+}
+
 function ViewSettings({
   store,
   view,
@@ -265,7 +354,11 @@ function ViewSettings({
   tab,
   setTab,
   onClose,
+  obj,
+  embedded,
 }: {
+  obj: EyesObject;
+  embedded: boolean;
   store: ViewStore;
   view: View;
   /** The relations this set uses; pickers list these unless "show all" is on. */
@@ -328,6 +421,27 @@ function ViewSettings({
               <input type="checkbox" checked={view.showCover !== false} onChange={(e) => patch({ showCover: e.target.checked })} /> 顯示封面
             </label>
           )}
+          <label className="field">
+            <span>顯示上限</span>
+            <span className="row gap">
+              <input
+                key={`${view.id}-${view.limit}`}
+                className="input limit-input"
+                type="number"
+                min={0}
+                inputMode="numeric"
+                aria-label="顯示上限"
+                defaultValue={view.limit ?? (embedded ? EMBED_LIMIT : 0)}
+                onBlur={(e) => {
+                  const n = Math.max(0, Math.round(Number(e.target.value) || 0));
+                  if (n !== view.limit) patch({ limit: n });
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+              <span className="muted small">超過這個數目就折疊；0 = 全部顯示</span>
+            </span>
+          </label>
+          <NewObjectSettings view={view} obj={obj} patch={patch} onClose={onClose} />
           {store.views.length > 1 && (
             <button
               className="menu-item danger"
@@ -444,11 +558,83 @@ function ViewSettings({
   );
 }
 
+/** What 新增 makes: the type and the template, and the templates themselves (open to edit, or add one). */
+function NewObjectSettings({ view, obj, patch, onClose }: { view: View; obj: EyesObject; patch: (p: Partial<View>) => void; onClose: () => void }) {
+  const ctx = useSpace();
+  const typeId = newTypeOf(view, obj, ctx.space.id);
+  const type = ctx.types.get(typeId);
+  const templates = ctx.all.filter((o) => o.isTemplate && !o.isArchived && o.typeId === typeId);
+  const tplValue = view.newTemplateId === '' ? '__blank' : view.newTemplateId && templates.some((t) => t.id === view.newTemplateId) ? view.newTemplateId : '__default';
+  return (
+    <div className="new-obj-settings">
+      <label className="field">
+        <span>新物件類型</span>
+        <Select
+          ariaLabel="新物件類型"
+          value={typeId}
+          options={ctx.typeList.filter((t) => t.layout !== 'set' && t.layout !== 'collection').map((t) => ({ value: t.id, label: t.name, icon: <span className="menu-emoji">{t.icon}</span> }))}
+          onChange={(id) => patch({ newTypeId: id, newTemplateId: undefined })}
+        />
+      </label>
+      <label className="field">
+        <span>新物件範本</span>
+        <Select
+          ariaLabel="新物件範本"
+          value={tplValue}
+          options={[
+            { value: '__default', label: '類型的預設範本' },
+            ...templates.map((t) => ({ value: t.id, label: t.name || '未命名範本', icon: <span className="menu-emoji">{t.icon || '📄'}</span> })),
+            { value: '__blank', label: '空白' },
+          ]}
+          onChange={(v) => patch({ newTemplateId: v === '__default' ? undefined : v === '__blank' ? '' : v })}
+        />
+      </label>
+      <div className="field">
+        <span>{type?.name ?? ''}範本</span>
+        <div className="tpl-list">
+          {templates.map((t) => (
+            <button
+              key={t.id}
+              className="menu-item"
+              onClick={() => {
+                onClose();
+                openObject(t.id);
+              }}
+            >
+              <span className="menu-emoji">{t.icon || '📄'}</span>
+              <span className="grow ellipsis">{t.name || '未命名範本'}</span>
+              <span className="hint">編輯</span>
+            </button>
+          ))}
+          <button
+            className="menu-item muted"
+            onClick={async () => {
+              if (!type) return;
+              const name = await appPrompt('範本名稱', `${type.name}範本`, { ok: '建立' });
+              if (name === null) return;
+              const t = await createObject(ctx.space.id, type.id, { isTemplate: true, name: name.trim() || `${type.name}範本` });
+              onClose();
+              openObject(t.id);
+            }}
+          >
+            <Icon name="plus" /> 新增範本
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The picker's relations, plus the one already chosen (even when it is not among them). */
 function withCurrent(usable: Relation[], all: Relation[], key: string): Relation[] {
   if (usable.some((r) => r.key === key)) return usable;
   const cur = all.find((r) => r.key === key);
   return cur ? [cur, ...usable] : usable;
+}
+
+function isoDay(t: number): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function FilterRow({
@@ -482,7 +668,7 @@ function FilterRow({
           onChange({ ...f, key: r.key, op: opsFor(r)[0], value: undefined });
         }}
       />
-      <Select ariaLabel="條件" value={f.op} options={ops.map((o) => ({ value: o, label: OPS[o] }))} onChange={(op) => onChange({ ...f, op })} />
+      <Select ariaLabel="條件" value={f.op} options={ops.map((o) => ({ value: o, label: opLabel(o, rel) }))} onChange={(op) => onChange({ ...f, op })} />
       {needsValue &&
         (rel.format === 'select' || rel.format === 'tag' ? (
           <Select
@@ -492,14 +678,41 @@ function FilterRow({
             onChange={(v) => onChange({ ...f, value: v || undefined })}
           />
         ) : rel.format === 'date' ? (
-          <input
-            className="input"
-            type="date"
-            onChange={(e) => {
-              const [y, m, d] = e.target.value.split('-').map(Number);
-              onChange({ ...f, value: e.target.value ? new Date(y, m - 1, d, 12).getTime() : undefined });
-            }}
-          />
+          <>
+            <Select
+              ariaLabel="日期"
+              value={f.date ?? ''}
+              options={REL_DATES.map(([v, label]) => ({ value: v, label }))}
+              onChange={(v) => {
+                const { date: _d, value: _v, ...rest } = f;
+                onChange(v ? { ...rest, date: v as RelDate, ...(v === 'daysAgo' || v === 'daysAhead' ? { value: 7 } : {}) } : rest);
+              }}
+            />
+            {!f.date && (
+              <input
+                className="input"
+                type="date"
+                aria-label="指定日期"
+                value={typeof f.value === 'number' ? isoDay(f.value) : ''}
+                onChange={(e) => {
+                  const [y, m, d] = e.target.value.split('-').map(Number);
+                  onChange({ ...f, value: e.target.value ? new Date(y, m - 1, d, 12).getTime() : undefined });
+                }}
+              />
+            )}
+            {(f.date === 'daysAgo' || f.date === 'daysAhead') && (
+              <input
+                className="input days-input"
+                type="number"
+                min={1}
+                inputMode="numeric"
+                aria-label="天數"
+                defaultValue={Number(f.value) || 7}
+                onBlur={(e) => onChange({ ...f, value: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+            )}
+          </>
         ) : (
           <input
             className="input"
@@ -554,11 +767,11 @@ function RowMenu({ o, container }: { o: EyesObject; container: EyesObject }) {
   );
 }
 
-function NameCell({ o }: { o: EyesObject }) {
+function NameCell({ o, container }: { o: EyesObject; container?: string }) {
   const ctx = useSpace();
   const type = ctx.typeOf(o);
   return (
-    <button className="name-cell" {...openProps(o.id)}>
+    <button className="name-cell" {...openProps(o.id, undefined, container)}>
       {type?.layout === 'todo' && !o.icon ? (
         <span
           className={`checkbox ${o.relations.done ? 'on' : ''}`}
@@ -617,7 +830,7 @@ function GridView({ rows, columns, view, obj, store }: { rows: EyesObject[]; col
           {rows.map((o) => (
             <tr key={o.id}>
               <td className="col-name">
-                <NameCell o={o} />
+                <NameCell o={o} container={obj.id} />
               </td>
               {columns.map((c) => (
                 <td key={c.key}>
@@ -642,7 +855,7 @@ function ListView({ rows, columns, obj }: { rows: EyesObject[]; columns: Relatio
     <div className="list-view">
       {rows.map((o) => (
         <div key={o.id} className="list-row">
-          <NameCell o={o} />
+          <NameCell o={o} container={obj.id} />
           <div className="list-fields">
             {columns.map((c) => (
               <span key={c.key} className="list-field">
@@ -659,7 +872,7 @@ function ListView({ rows, columns, obj }: { rows: EyesObject[]; columns: Relatio
 
 // ---------------------------------------------------------------- gallery
 
-function GalleryView({ rows, columns, view }: { rows: EyesObject[]; columns: Relation[]; view: View }) {
+function GalleryView({ rows, columns, view, obj }: { rows: EyesObject[]; columns: Relation[]; view: View; obj: EyesObject }) {
   const ctx = useSpace();
   return (
     <div className="gallery">
@@ -671,7 +884,7 @@ function GalleryView({ rows, columns, view }: { rows: EyesObject[]; columns: Rel
           .join(' ')
           .slice(0, 140);
         return (
-          <button key={o.id} className="card" {...openProps(o.id)}>
+          <button key={o.id} className="card" {...openProps(o.id, undefined, obj.id)}>
             {view.showCover !== false && (
               <Cover className="card-cover" cover={o.cover}>
                 {!o.cover && <span className="card-cover-text">{preview}</span>}
@@ -702,12 +915,15 @@ function KanbanView({
   view,
   obj,
   onCreate,
+  cap,
 }: {
   rows: EyesObject[];
   columns: Relation[];
   view: View;
   obj: EyesObject;
   onCreate: (preset: Record<string, RelationValue>) => void;
+  /** Show at most this many cards per column (0 = all). */
+  cap: number;
 }) {
   const ctx = useSpace();
   const key = view.groupBy ?? 'status';
@@ -753,7 +969,7 @@ function KanbanView({
             <span className="count">{g.objects.length}</span>
           </div>
           <div className="kanban-cards">
-            {g.objects.map((o) => {
+            {(cap > 0 ? g.objects.slice(0, cap) : g.objects).map((o) => {
               const type = ctx.typeOf(o);
               return (
                 <div
@@ -765,13 +981,13 @@ function KanbanView({
                     setDrag(null);
                     setOver(null);
                   }}
-                  {...openProps(o.id)}
+                  {...openProps(o.id, undefined, obj.id)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && openObject(o.id)}
                 >
                   <div className="card-title">
-                    <NameCell o={o} />
+                    <NameCell o={o} container={obj.id} />
                     <RowMenu o={o} container={obj} />
                   </div>
                   {columns
@@ -785,6 +1001,7 @@ function KanbanView({
                 </div>
               );
             })}
+            {cap > 0 && g.objects.length > cap && <div className="muted small kanban-more">還有 {g.objects.length - cap} 個</div>}
             <button className="kanban-add" onClick={() => onCreate(rel ? { [key]: valueFor(g.id) } : {})}>
               <Icon name="plus" size={14} /> 新增
             </button>

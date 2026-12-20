@@ -11,6 +11,8 @@ export interface SpaceData extends QueryContext {
   relationList: Relation[];
   /** Live (not deleted) objects in the space, including archived ones. */
   all: EyesObject[];
+  /** The space's home page, once made (see ensureHome); not in `all` or `objects`. */
+  home?: EyesObject;
   widgets: Widget[];
   backlinks: Map<string, string[]>;
   typeOf: (o: EyesObject) => ObjectType | undefined;
@@ -47,7 +49,8 @@ export function SpaceProvider({
     if (!space) return null;
     const typeList = raw.types.filter((t) => !t.deletedAt).sort((a, b) => Number(!a.system) - Number(!b.system) || a.createdAt - b.createdAt);
     const relationList = raw.relations.filter((r) => !r.deletedAt);
-    const all = raw.objects.filter((o) => !o.deletedAt);
+    const home = raw.objects.find((o) => o.isHome && !o.deletedAt);
+    const all = raw.objects.filter((o) => !o.deletedAt && !o.isHome);
     const backlinks = new Map<string, string[]>();
     for (const o of all) {
       if (o.isArchived) continue;
@@ -64,6 +67,7 @@ export function SpaceProvider({
       typeList,
       relationList,
       all,
+      home,
       widgets: raw.widgets.filter((w) => !w.deletedAt).sort((a, b) => a.order - b.order),
       types,
       relations: new Map(relationList.map((r) => [r.key, r])),

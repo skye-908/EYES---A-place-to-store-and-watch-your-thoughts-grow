@@ -3752,3 +3752,166 @@ figure:hover .file-caption.empty {
   border-radius: 50%;
   background: var(--tc);
 }
+
+/* ---- 0.3.14: split 新增 button, folding long views, templates for new objects */
+.split-btn {
+  display: inline-flex;
+}
+.split-btn > .btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.split-btn > .split-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding: 0 6px;
+  margin-left: 1px;
+}
+.show-more {
+  margin-top: 6px;
+  color: var(--text-2);
+}
+.kanban-more {
+  padding: 2px 6px;
+}
+.limit-input,
+.days-input {
+  width: 72px;
+  flex: none;
+}
+.new-obj-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.tpl-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow: auto;
+}
+.dialog-choices {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 4px 0 8px;
+  padding: 0;
+  box-shadow: none;
+  border: none;
+}
+.tpl-sync {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+
+/* 數字條 */
+.progress-block {
+  padding: 8px 2px;
+}
+.progress-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.progress-label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.progress-value {
+  width: 76px;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0 4px;
+}
+.progress-value:hover,
+.progress-value:focus {
+  border-color: var(--line);
+  outline: none;
+}
+.progress-range {
+  white-space: nowrap;
+}
+.progress-track {
+  margin-top: 6px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+.progress-fill.over {
+  background: var(--danger);
+}
+.progress-limits {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.progress-limits label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.progress-limits .input {
+  width: 90px;
+}
+
+/* 最近編輯 / 我的最愛 blocks, and the editable home page */
+.objlist-block {
+  padding: 6px 0;
+}
+.objlist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.objlist-title {
+  font-weight: 700;
+  font-size: 16px;
+}
+.objlist-limit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.objlist-limit .input {
+  width: 56px;
+  height: 26px;
+  padding: 0 6px;
+}
+.home-body {
+  margin-top: 18px;
+}
+.home-body .editor {
+  padding-left: 0;
+  padding-right: 0;
+}
+.home-hint {
+  margin-top: 18px;
+}
+@media (max-width: 520px) {
+  .hide-narrow {
+    display: none;
+  }
+}

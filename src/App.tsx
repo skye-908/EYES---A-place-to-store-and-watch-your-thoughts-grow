@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createObject, ensureFirstSpace } from './db/repo';
+import { ensureFirstSpace } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
 import { navigate, openObject, useRoute } from './state/router';
@@ -16,6 +16,7 @@ import { ObjectContextMenu } from './components/ObjectOpen';
 import { useTabs } from './state/tabs';
 import { useBackClose } from './state/backClose';
 import { DialogHost } from './components/dialogs';
+import { createWithTemplate } from './components/newObject';
 
 function useTheme() {
   const theme = useUI((s) => s.theme);
@@ -124,7 +125,7 @@ function Shell() {
         setSidebar(!useUI.getState().sidebarOpen);
       } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        void createObject(space.space.id, `${space.space.id}:type:page`).then((o) => openObject(o.id));
+        void createWithTemplate(space.space.id, `${space.space.id}:type:page`).then((o) => o && openObject(o.id));
       }
     };
     window.addEventListener('keydown', onKey);
@@ -210,8 +211,8 @@ function MobileNav() {
         aria-label="新增物件"
         className="fab"
         onClick={async () => {
-          const o = await createObject(space.space.id, `${space.space.id}:type:page`);
-          openObject(o.id);
+          const o = await createWithTemplate(space.space.id, `${space.space.id}:type:page`);
+          if (o) openObject(o.id);
         }}
       >
         <Icon name="plus" size={24} />
