@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
 import { createObject, setBlocks, updateObject } from '../../db/repo';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
@@ -7,6 +7,7 @@ import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
 import { EmojiPicker, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
 import { openProps } from '../ObjectOpen';
+import { FORMAT_ICON, ValueEditor } from '../RelationValue';
 import {
   caretAtEnd,
   caretAtStart,
@@ -74,8 +75,15 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
       .slice(0, 30)
       .map((o) => o.blocks);
   }, [space.all, obj.id, obj.typeId, obj.templateId]);
-  return <BlockList source={obj.blocks} save={save} autoFocus={autoFocus} peers={peers} />;
+  return (
+    <EditorObject.Provider value={obj}>
+      <BlockList source={obj.blocks} save={save} autoFocus={autoFocus} peers={peers} />
+    </EditorObject.Provider>
+  );
 }
+
+/** The object whose blocks are being edited (relation blocks show its values). */
+const EditorObject = createContext<EyesObject | null>(null);
 
 /** Sanitize the inline HTML of blocks, including table cells and blocks inside columns. */
 function cleanBlocks(list: Block[]): Block[] {
@@ -131,6 +139,7 @@ function BlockList({
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
   const iconPop = usePopover();
   const [iconBlockId, setIconBlockId] = useState<string | null>(null);
+  const [relPick, setRelPick] = useState<{ anchor: Anchor; pick: (key: string) => void } | null>(null);
 
   // ---- persistence
 
@@ -355,6 +364,11 @@ function BlockList({
       case 'mention':
         startMention(id, caretOffset(el), false);
         break;
+      case 'relation': {
+        const r = caretRect();
+        setRelPick({ anchor: r ? { x: r.left, y: r.top, w: r.width, h: r.height || 20 } : anchorOf(el), pick: (key) => replaceOrInsert(mkBlock('relation', '', { relationKey: key })) });
+        break;
+      }
     }
   };
 
@@ -533,7 +547,7 @@ function BlockList({
         const prev = list[i - 1];
         if (!TEXTLIKE.includes(prev.type)) {
           // Delete a divider / link card above; larger blocks (tables, columns, files…) stay.
-          if (['divider', 'link', 'toc'].includes(prev.type)) commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
+          if (['divider', 'link', 'toc', 'relation'].includes(prev.type)) commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
           return;
         }
         const prevLen = htmlToText(prev.text).length;
@@ -854,6 +868,17 @@ function BlockList({
           {STYLABLE.includes(menuBlock.type) && <BlockStyle block={menuBlock} patch={(p) => patchBlock(menuBlock.id, p)} />}
         </Popover>
       )}
+      {relPick && (
+        <Popover anchor={relPick.anchor} onClose={() => setRelPick(null)} width={260}>
+          <div className="menu-header">在頁面中顯示的關聯</div>
+          <MenuList
+            onClose={() => setRelPick(null)}
+            items={space.relationList
+              .filter((r) => !r.key.startsWith('__') && !['name', 'type', 'links', 'backlinks'].includes(r.key))
+              .map((r) => ({ label: r.name, icon: FORMAT_ICON[r.format], onClick: () => relPick.pick(r.key) }))}
+          />
+        </Popover>
+      )}
       {iconPop.anchor && iconBlockId && (
         <Popover anchor={iconPop.anchor} onClose={iconPop.close} width={300}>
           <EmojiPicker
@@ -1019,6 +1044,8 @@ function BlockBody({
       return <BookmarkBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'toc':
       return <TocBlock blocks={blocks} />;
+    case 'relation':
+      return <RelationBlock relKey={b.relationKey} />;
     case 'columns':
       // Columns never nest: a nested list shows their contents as plain blocks.
       return nested ? <div className="muted small">（多欄）</div> : <ColumnsBlock block={b} patch={patch} onUnwrap={onUnwrap} onRemove={onRemove} />;
@@ -1107,6 +1134,27 @@ function InlineSetName({ id, name, placeholder }: { id: string; name: string; pl
         if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur();
       }}
     />
+  );
+}
+
+// ---------------------------------------------------------------- relation block
+
+/** A relation of the page shown in its body: the name, and the value, editable in place. */
+function RelationBlock({ relKey }: { relKey?: string }) {
+  const obj = useContext(EditorObject);
+  const space = useSpace();
+  const rel = relKey ? space.relations.get(relKey) : undefined;
+  if (!obj || !rel || rel.deletedAt) return <div className="rel-block missing">已刪除的關聯</div>;
+  return (
+    <div className="rel-block" contentEditable={false}>
+      <span className="rel-block-name" title={rel.name}>
+        <span className="rel-icon">{FORMAT_ICON[rel.format]}</span>
+        <span className="ellipsis">{rel.name}</span>
+      </span>
+      <div className="rel-block-value">
+        <ValueEditor obj={obj} rel={rel} />
+      </div>
+    </div>
   );
 }
 

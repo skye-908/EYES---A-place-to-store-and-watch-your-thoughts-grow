@@ -970,16 +970,34 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
         } as Record<string, FilterOp>
       )[cond] ?? null;
       if (!op) continue;
+      const fid = `f_any_${safeKey(str(f.id) || `${k}_${filters.length}`)}`;
       if (rel?.format === 'checkbox' && (op === 'eq' || op === 'neq')) {
         const on = f.value === true || f.value === 'true';
         op = (op === 'eq') === on ? 'checked' : 'unchecked';
-        filters.push({ id: `f_any_${safeKey(str(f.id) || `${k}_${filters.length}`)}`, key: k, op });
+        filters.push({ id: fid, key: k, op });
         continue;
       }
-      if (['In', 'AllIn', 'NotIn', 'NotAllIn'].includes(cond) && arr(f.value).length > 1) notes.add('多值篩選只保留第一個值');
+      const many = arr(f.value);
+      if (many.length > 1 && (rel?.format === 'select' || rel?.format === 'tag' || rel?.format === 'object')) {
+        const values = many.map((x) => convertFilterValue(rel, k, x)).filter((x): x is string => typeof x === 'string');
+        // EYES: "equals [a, b]" means "has all of a, b" for tags and objects, and "is one of a, b" for a select.
+        if (cond === 'NotIn' || cond === 'NotExactIn' || (cond === 'NotAllIn' && rel.format === 'select')) {
+          values.forEach((v, i) => filters.push({ id: `${fid}_${i}`, key: k, op: 'neq', value: v }));
+          continue;
+        }
+        if ((cond === 'AllIn' || cond === 'ExactIn') && rel.format !== 'select') {
+          filters.push({ id: fid, key: k, op: 'eq', value: values });
+          continue;
+        }
+        if (cond === 'In' && rel.format === 'select') {
+          filters.push({ id: fid, key: k, op: 'eq', value: values });
+          continue;
+        }
+        notes.add('「包含其中之一」的多值篩選只保留第一個值');
+      }
       const value = op === 'empty' || op === 'notEmpty' ? undefined : convertFilterValue(rel, k, f.value);
       if (value === undefined && op !== 'empty' && op !== 'notEmpty') continue;
-      filters.push({ id: `f_any_${safeKey(str(f.id) || `${k}_${filters.length}`)}`, key: k, op, ...(value !== undefined ? { value } : {}) });
+      filters.push({ id: fid, key: k, op, ...(value !== undefined ? { value } : {}) });
     }
     const sorts: Sort[] = [];
     for (const s of arr(v.sorts)) {
@@ -1065,7 +1083,30 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
     const type = types.get(tId)!;
     const created = secToMs(d.createdDate) ?? base;
     const updated = secToMs(d.lastModifiedDate) ?? created;
-    const ctx: BlockCtx = { snap: s, byId: new Map(s.blocks.map((b) => [str(b.id), b])), notes, mapObject, fileFor, fileObjects, resolveType, convertView, extraObjects, spaceId, setTypeId: typeId(spaceId, 'set'), base, eyesKey, snapshots };
+    const ctx: BlockCtx = {
+      snap: s,
+      byId: new Map(s.blocks.map((b) => [str(b.id), b])),
+      notes,
+      mapObject,
+      fileFor,
+      fileObjects,
+      resolveType,
+      convertView,
+      extraObjects,
+      spaceId,
+      setTypeId: typeId(spaceId, 'set'),
+      collectionTypeId: typeId(spaceId, 'collection'),
+      base,
+      eyesKey,
+      snapshots,
+      host: { name: str(d.name), created, updated },
+      relationBlockKey: (anyKey: string) => {
+        const rel = ensureRelation(anyKey);
+        if (!rel || rel.readonly) return null;
+        usedKeys.add(rel.key);
+        return rel.key;
+      },
+    };
 
     // Title from the title block when the details have no name.
     let name = str(d.name);
@@ -1175,16 +1216,15 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
     if (s) r.updatedAt = Math.max(r.updatedAt, secToMs(s.details.lastModifiedDate) ?? 0);
   }
 
-  // Widgets: the EYES defaults, with stable ids.
-  const widgets: Widget[] = (['favorites', 'sets', 'recent'] as const).map((kind, order) => ({
-    id: `w_${spaceId}_${kind}`,
-    spaceId,
-    kind,
-    layout: kind === 'recent' ? 'compact' : 'list',
-    limit: 6,
-    order,
-    updatedAt: base,
-  }));
+  // Widgets: the sidebar as it is in Anytype, or the EYES defaults when the export has none.
+  const widgets = convertWidgets(bySb('Widget')[0], spaceId, base, mapObject, (id) => typeByAny.get(id), notes);
+
+  // Each type's default template in Anytype stays its default.
+  for (const s of typeSnaps) {
+    const tpl = mapObject(str(s.details.defaultTemplateId));
+    const o = tpl ? objects.find((x) => x.id === tpl) : undefined;
+    if (o?.isTemplate) o.relations.__defaultTemplate = true;
+  }
 
   const space: Space = {
     id: spaceId,
@@ -1220,6 +1260,51 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
   };
 }
 
+// ---------------------------------------------------------------- widgets
+
+const SPECIAL_WIDGETS: Record<string, Widget['kind']> = { favorite: 'favorites', recent: 'recent', recentOpen: 'recent', set: 'sets', collection: 'collections' };
+
+function convertWidgets(
+  snap: Snapshot | undefined,
+  spaceId: string,
+  base: number,
+  mapObject: (id: string) => string | null,
+  mapType: (id: string) => string | undefined,
+  notes: Notes,
+): Widget[] {
+  const out: Widget[] = [];
+  if (snap) {
+    const byId = new Map(snap.blocks.map((b) => [str(b.id), b]));
+    const root = byId.get(snap.id) ?? snap.blocks.find((b) => b.smartblock) ?? snap.blocks[0];
+    for (const wid of arr(root?.childrenIds).map(str)) {
+      const w = byId.get(wid);
+      if (!w?.widget) continue;
+      const link = arr(w.childrenIds)
+        .map((c) => byId.get(str(c)))
+        .find((c) => c?.link);
+      const target = str(link?.link?.targetBlockId);
+      const style = enumName(w.widget.layout, ['Link', 'Tree', 'List', 'CompactList', 'View'], 'Link');
+      const layout: Widget['layout'] = style === 'Link' ? 'link' : style === 'Tree' ? 'tree' : style === 'CompactList' ? 'compact' : 'list';
+      const limit = Number(w.widget.limit) > 0 ? Number(w.widget.limit) : 6;
+      const base_ = { id: `w_${spaceId}_any_${safeKey(wid)}`, spaceId, layout, limit, order: out.length, updatedAt: base };
+      if (SPECIAL_WIDGETS[target]) out.push({ ...base_, kind: SPECIAL_WIDGETS[target], layout: layout === 'link' ? 'list' : layout });
+      else if (mapType(target)) out.push({ ...base_, kind: 'type', targetId: mapType(target) });
+      else if (mapObject(target)) out.push({ ...base_, kind: 'object', targetId: mapObject(target)! });
+      else if (target) notes.add('側邊欄小工具指向不在匯出中的物件（已略過）');
+    }
+  }
+  if (out.length) return out;
+  return (['favorites', 'sets', 'recent'] as const).map((kind, order) => ({
+    id: `w_${spaceId}_${kind}`,
+    spaceId,
+    kind,
+    layout: kind === 'recent' ? 'compact' : 'list',
+    limit: 6,
+    order,
+    updatedAt: base,
+  }));
+}
+
 // ---------------------------------------------------------------- blocks
 
 interface BlockCtx {
@@ -1234,10 +1319,18 @@ interface BlockCtx {
   extraObjects: EyesObject[];
   spaceId: string;
   setTypeId: string;
+  collectionTypeId: string;
   base: number;
   eyesKey: (k: string) => string | null;
   snapshots: Snapshot[];
+  /** The page the blocks belong to. */
+  host: { name: string; created: number; updated: number };
+  /** The EYES key of a relation shown by a relation block, or null when it is not imported. */
+  relationBlockKey: (anyKey: string) => string | null;
 }
+
+/** setOf of a set whose source has not been chosen yet: it shows nothing (as in Anytype). */
+export const NO_SOURCE = '__no_source__';
 
 const SKIP_IDS = new Set(['header', 'title', 'description', 'featuredRelations']);
 
@@ -1374,17 +1467,23 @@ function convertBlock(ctx: BlockCtx, b: J, indent: number, nested: boolean): Blo
         .map((v) => ctx.convertView(v))
         .filter((v): v is View => !!v);
       if (!target) {
-        // An older inline set without its own object: make one.
+        // An inline set or collection without an object of its own (Anytype keeps its
+        // views on the block). Without a source Anytype shows nothing, so the object
+        // made for it starts empty too: a collection with no items, or a set whose
+        // source is still to be chosen. It is named after the page it is on.
+        const isCollection = !!c.isCollection;
         const sources = arr(c.source)
           .map((x) => ctx.resolveType(str(x)))
           .filter((x): x is string => !!x);
         const sid = `any_${safeKey(ctx.snap.id)}_${safeKey(str(b.id))}`;
         target = sid;
+        const ownViews = views.length ? views : [{ id: `view_${sid}`, name: '表格', type: 'grid' as const, filters: [], sorts: [], columns: ['type', 'updatedAt'] }];
+        const title = str(b.fields?.name) || `${ctx.host.name || '未命名'}・${isCollection ? '內嵌收藏集' : '內嵌集合查詢'}`;
         ctx.extraObjects.push({
           id: sid,
           spaceId: ctx.spaceId,
-          typeId: ctx.setTypeId,
-          name: str(b.fields?.name) || '內嵌集合',
+          typeId: isCollection ? ctx.collectionTypeId : ctx.setTypeId,
+          name: title,
           icon: '',
           cover: '',
           description: '',
@@ -1392,15 +1491,17 @@ function convertBlock(ctx: BlockCtx, b: J, indent: number, nested: boolean): Blo
           relations: {},
           extraRelationKeys: [],
           featuredKeys: ['type'],
-          setOf: sources,
-          views: views.length ? views : [{ id: `view_${sid}`, name: '表格', type: 'grid', filters: [], sorts: [], columns: ['type', 'updatedAt'] }],
+          ...(isCollection ? { items: [] } : { setOf: sources.length ? sources : [NO_SOURCE] }),
+          views: ownViews,
+          activeViewId: ownViews[0].id,
           isFavorite: false,
           isArchived: false,
           links: [],
-          createdAt: ctx.base,
-          updatedAt: ctx.base,
-          lastOpenedAt: ctx.base,
+          createdAt: ctx.host.created,
+          updatedAt: ctx.host.updated,
+          lastOpenedAt: ctx.host.updated,
         });
+        if (!sources.length && !isCollection) ctx.notes.add('沒有設定來源的內嵌集合查詢：匯入後是空的，可在集合中選擇來源類型');
       }
       const block: Block = { id, type: 'set', text: '', targetId: target };
       // Anytype keeps each inline set's views on the block: so does EYES.
@@ -1432,15 +1533,17 @@ function convertBlock(ctx: BlockCtx, b: J, indent: number, nested: boolean): Blo
     case 'tableOfContents':
       return [{ id, type: 'toc', text: '' }];
     case 'relation': {
-      ctx.notes.add('關聯區塊改為頁面右側的關聯欄位');
-      return kids();
+      // A relation shown in the page body: the field's name and its value.
+      const key = ctx.relationBlockKey(str(c.key));
+      if (!key) return kids();
+      return [{ id, type: 'relation', text: '', relationKey: key }, ...kids()];
     }
     case 'featuredRelations':
     case 'smartblock':
     case 'widget':
       return [];
     default:
-      ctx.notes.add(`不支援的區塊（${kind}）已略過`);
+      if (kind !== 'unknown') ctx.notes.add(`不支援的區塊（${kind}）已略過`);
       return kids();
   }
 }

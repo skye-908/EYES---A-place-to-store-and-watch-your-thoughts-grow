@@ -3566,3 +3566,41 @@ figure:hover .file-caption.empty {
     view-transition-name: none;
   }
 }
+
+/* Relation blocks: a page's field shown in its body. */
+.rel-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 32px;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.rel-block:hover {
+  background: var(--hover);
+}
+.rel-block-name {
+  flex: 0 0 34%;
+  max-width: 200px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--text-2);
+  font-size: 14px;
+  min-width: 0;
+}
+.rel-block-value {
+  flex: 1;
+  min-width: 0;
+}
+.rel-block.missing {
+  color: var(--text-3);
+  font-size: 13.5px;
+  padding: 6px 4px;
+}
+@media (max-width: 720px) {
+  .rel-block-name {
+    flex-basis: 40%;
+  }
+}

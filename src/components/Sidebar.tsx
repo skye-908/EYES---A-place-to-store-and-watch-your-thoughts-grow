@@ -258,12 +258,12 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
         <button className="widget-title" onClick={openHeader}>
           <span>{icon}</span> <span className="ellipsis">{title}</span>
         </button>
-        <span className="widget-count">{items.length || ''}</span>
+        <span className="widget-count">{w.layout === 'link' ? '' : items.length || ''}</span>
         <button className="icon-btn tiny widget-menu" aria-label="小工具選單" onClick={menu.open}>
           <Icon name="more" size={14} />
         </button>
       </div>
-      {!w.collapsed && (
+      {!w.collapsed && w.layout !== 'link' && (
         <div className={`widget-body layout-${w.layout}`}>
           {shown.length === 0 && <div className="widget-empty">{w.kind === 'favorites' ? '用 ☆ 把物件加入最愛' : '沒有物件'}</div>}
           {shown.map((o) => renderItem(o, 0, new Set([w.targetId ?? ''])))}
@@ -282,6 +282,9 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
               { label: '清單', checked: w.layout === 'list', onClick: () => void updateWidget(w.id, { layout: 'list' }) },
               { label: '精簡', checked: w.layout === 'compact', onClick: () => void updateWidget(w.id, { layout: 'compact' }) },
               { label: '樹狀（展開連結）', checked: w.layout === 'tree', onClick: () => void updateWidget(w.id, { layout: 'tree' }) },
+              ...(w.kind === 'object' || w.kind === 'type'
+                ? [{ label: '只顯示連結', checked: w.layout === 'link', onClick: () => void updateWidget(w.id, { layout: 'link' }) }]
+                : []),
               'sep',
               { label: '數量：4', checked: w.limit === 4, onClick: () => void updateWidget(w.id, { limit: 4 }) },
               { label: '數量：6', checked: w.limit === 6, onClick: () => void updateWidget(w.id, { limit: 6 }) },

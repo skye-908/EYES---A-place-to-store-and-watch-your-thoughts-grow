@@ -17,7 +17,7 @@ export function exportZip(): Uint8Array {
     // types
     'types/page.pb.json': snap('STType', { id: 'tpage', uniqueKey: 'ot-page', name: 'Page', recommendedRelations: ['rtag'] }),
     'types/task.pb.json': snap('STType', { id: 'ttask', uniqueKey: 'ot-task', name: 'Task', recommendedRelations: ['rstatus', 'rdone'] }),
-    'types/book.pb.json': snap('STType', { id: 'tbook', uniqueKey: 'ot-abc', name: '書', iconEmoji: '📚', recommendedLayout: 0, recommendedRelations: ['rauthor', 'rrating', 'rtag'] }),
+    'types/book.pb.json': snap('STType', { id: 'tbook', uniqueKey: 'ot-abc', name: '書', iconEmoji: '📚', recommendedLayout: 0, recommendedRelations: ['rauthor', 'rrating', 'rtag'], defaultTemplateId: 'tpl_book' }),
     'types/set.pb.json': snap('STType', { id: 'tset', uniqueKey: 'ot-set', name: 'Set' }),
     'types/coll.pb.json': snap('STType', { id: 'tcoll', uniqueKey: 'ot-collection', name: 'Collection' }),
     // relations
@@ -110,6 +110,36 @@ export function exportZip(): Uint8Array {
       { id: 'p_set', name: '我的書', type: 'tset', layout: 3, setOf: ['tbook'] },
       [root('p_set', ['dataview']), header, title('我的書'), { id: 'dataview', dataview: { views: [{ id: 'v1', type: 'Table', name: '全部', relations: [{ key: '64abc', isVisible: true }], sorts: [{ RelationKey: '64def', type: 'Desc' }] }, { id: 'v2', type: 'Gallery', name: '封面', coverRelationKey: 'iconImage' }] } }],
     ),
+    // A page like a report: fields shown in the body, then an inline collection and an inline set with no source.
+    'objects/report.pb.json': snap(
+      'Page',
+      { id: 'p_report', name: '觀察報告', type: 'tbook', '64def': 3 },
+      [
+        root('p_report', ['fields', 'dvc', 'dvs', 'empty']),
+        { id: 'fields', childrenIds: ['r1', 'r2'], layout: { style: 'Div' } },
+        { id: 'r1', relation: { key: '64def' } },
+        { id: 'r2', relation: { key: 'tag' } },
+        { id: 'dvc', dataview: { isCollection: true, source: [], views: [{ id: 'vc', type: 'List', name: '成員' }] } },
+        { id: 'dvs', dataview: { source: [], views: [{ id: 'vs', type: 'Table', name: '全部', filters: [{ RelationKey: 'tag', condition: 'AllIn', value: ['optRead', 'optRead2'] }] }] } },
+        { id: 'empty', fields: {} },
+      ],
+    ),
+    'relationsOptions/o4.pb.json': snap('STRelationOption', { id: 'optRead2', relationKey: 'tag', name: '重讀', relationOptionColor: 'pink' }),
+    // The sidebar: a tree of the set, a link to the main page, and recent pages.
+    'objects/widget.pb.json': snap(
+      'Widget',
+      { id: 'widgets' },
+      [
+        { id: 'widgets', childrenIds: ['w1', 'w2', 'w3'], smartblock: {} },
+        { id: 'w1', childrenIds: ['w1l'], widget: { layout: 'Tree', limit: 6 } },
+        { id: 'w1l', link: { targetBlockId: 'p_set' } },
+        { id: 'w2', childrenIds: ['w2l'], widget: { layout: 'Link', limit: 0 } },
+        { id: 'w2l', link: { targetBlockId: 'p_main' } },
+        { id: 'w3', childrenIds: ['w3l'], widget: { layout: 'CompactList', limit: 0 } },
+        { id: 'w3l', link: { targetBlockId: 'recent' } },
+      ],
+    ),
+    'templates/tpl.pb.json': snap('Template', { id: 'tpl_book', name: '書的範本', targetObjectType: 'tbook' }, [root('tpl_book', [])]),
     'objects/coll.pb.json': snap('Page', { id: 'p_coll', name: '精選', type: 'tcoll', layout: 14 }, [root('p_coll', ['dataview']), { id: 'dataview', dataview: { views: [{ id: 'cv', type: 'List', name: '清單' }] } }], { collections: { objects: ['p_book', 'p_missing'] } }),
   };
   const zipFiles: Record<string, Uint8Array> = {};

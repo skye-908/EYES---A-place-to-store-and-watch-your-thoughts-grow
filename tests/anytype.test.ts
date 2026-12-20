@@ -23,7 +23,7 @@ describe('Anytype import', () => {
     const c = convertAnytype(entries);
     expect(c.space.name).toBe('我的 Anytype');
     expect(c.space.icon).toBe('🌿');
-    expect(c.report.objects).toBe(6);
+    expect(c.report.objects).toBe(9);
     expect(c.report.files).toBe(1);
     expect(c.report.missingFiles).toBe(0);
 
@@ -103,7 +103,39 @@ describe('Anytype import', () => {
 
     const again = await writeAnytypeImport(convertAnytype(await readExport([{ name: 'Anytype.zip', mime: 'application/zip', data: zip.buffer as ArrayBuffer }])));
     expect(again.added + again.updated).toBe(0);
-    expect(await db.objects.where('spaceId').equals(main!.spaceId).count()).toBe(6);
+    expect(await db.objects.where('spaceId').equals(main!.spaceId).count()).toBe(10);
+  });
+
+  it('brings over relation blocks, source-less inline sets, the sidebar and default templates', async () => {
+    const zip = exportZip();
+    const c = convertAnytype(await readExport([{ name: 'Anytype.zip', mime: 'application/zip', data: zip.buffer as ArrayBuffer }]));
+    const report = c.objects.find((o) => o.id === 'any_p_report')!;
+    expect(report.blocks.map((b) => [b.type, b.relationKey])).toEqual([
+      ['relation', '64def'],
+      ['relation', 'tag'],
+      ['set', undefined],
+      ['set', undefined],
+    ]);
+    const [, , dvc, dvs] = report.blocks;
+    // An inline collection with no object: an empty collection named after its page, not "everything".
+    const coll = c.objects.find((o) => o.id === dvc.targetId)!;
+    expect(coll.name).toBe('觀察報告・內嵌收藏集');
+    expect(coll.items).toEqual([]);
+    expect(c.types.find((t) => t.id === coll.typeId)!.layout).toBe('collection');
+    expect(coll.updatedAt).toBe(report.updatedAt);
+    // An inline set with no source shows nothing until a source is chosen; its filter keeps both tags.
+    const set = c.objects.find((o) => o.id === dvs.targetId)!;
+    expect(set.name).toBe('觀察報告・內嵌集合查詢');
+    expect(set.setOf).toEqual(['__no_source__']);
+    expect(dvs.views![0].filters.map((f) => [f.key, f.op, f.value])).toEqual([['tag', 'eq', ['opt_any_optRead', 'opt_any_optRead2']]]);
+    // The sidebar as in Anytype.
+    expect(c.widgets.map((w) => [w.kind, w.layout, w.targetId ?? null])).toEqual([
+      ['object', 'tree', 'any_p_set'],
+      ['object', 'link', 'any_p_main'],
+      ['recent', 'compact', null],
+    ]);
+    // The type's default template.
+    expect(c.objects.find((o) => o.id === 'any_tpl_book')!.relations.__defaultTemplate).toBe(true);
   });
 
   it('explains what to do with a wrong export', () => {

@@ -103,7 +103,8 @@ export type BlockType =
   | 'latex'
   | 'embed'
   | 'bookmark'
-  | 'toc';
+  | 'toc'
+  | 'relation';
 
 export type BlockAlign = 'left' | 'center' | 'right';
 
@@ -146,6 +147,8 @@ export interface Block {
   processor?: string;
   /** `bookmark`: description (`text` holds the title). */
   desc?: string;
+  /** `relation`: the relation whose value this block shows (a relation key). */
+  relationKey?: string;
   /** `set`: this inline set's own views. Without them it shows the source's views. */
   views?: View[];
   activeViewId?: Id;
@@ -251,7 +254,8 @@ export interface Widget {
   kind: WidgetKind;
   /** For object/type widgets. */
   targetId?: Id;
-  layout: 'list' | 'compact' | 'tree';
+  /** link: only the title, which opens the object. */
+  layout: 'list' | 'compact' | 'tree' | 'link';
   limit: number;
   order: number;
   collapsed?: boolean;
