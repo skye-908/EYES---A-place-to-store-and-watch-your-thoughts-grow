@@ -13,6 +13,8 @@ interface UIState {
   relationsPanel: boolean;
   theme: Theme;
   font: FontChoice;
+  /** Suggest lines that other pages from the same template have (smart fill). */
+  smartFill: boolean;
   toast: { text: string; id: number } | null;
   setSpace: (id: string) => void;
   setSidebar: (open: boolean) => void;
@@ -22,6 +24,7 @@ interface UIState {
   toggleRelations: () => void;
   setTheme: (t: Theme) => void;
   setFont: (f: FontChoice) => void;
+  setSmartFill: (on: boolean) => void;
   showToast: (text: string) => void;
 }
 
@@ -49,6 +52,7 @@ export const useUI = create<UIState>((set) => ({
   relationsPanel: false,
   theme: (stored('eyes.theme') as Theme) || 'system',
   font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
+  smartFill: stored('eyes.smartFill') !== 'off',
   toast: null,
   setSpace: (id) => {
     save('eyes.space', id);
@@ -62,6 +66,10 @@ export const useUI = create<UIState>((set) => ({
   setTheme: (theme) => {
     save('eyes.theme', theme);
     set({ theme });
+  },
+  setSmartFill: (on) => {
+    save('eyes.smartFill', on ? 'on' : 'off');
+    set({ smartFill: on });
   },
   setFont: (font) => {
     save('eyes.font', font);

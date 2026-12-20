@@ -34,6 +34,7 @@ import {
 import { SetView } from '../sets/SetView';
 import { Editable, type EditableProps } from './Editable';
 import { CODE_EMBEDS } from '../../lib/embeds';
+import { suggestLines, type Suggestion } from '../../lib/suggest';
 import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
 
@@ -63,7 +64,17 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
     },
     [obj.id, isNote],
   );
-  return <BlockList source={obj.blocks} save={save} autoFocus={autoFocus} />;
+  // Smart fill compares with the newest pages made from the same template
+  // (or, for pages that do not know their template, of the same type).
+  const peers = useMemo(() => {
+    const pool = space.all.filter((o) => o.id !== obj.id && !o.isTemplate && !o.deletedAt && o.typeId === obj.typeId);
+    const same = obj.templateId ? pool.filter((o) => o.templateId === obj.templateId) : [];
+    return (same.length ? same : pool)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 30)
+      .map((o) => o.blocks);
+  }, [space.all, obj.id, obj.typeId, obj.templateId]);
+  return <BlockList source={obj.blocks} save={save} autoFocus={autoFocus} peers={peers} />;
 }
 
 /** Sanitize the inline HTML of blocks, including table cells and blocks inside columns. */
@@ -83,15 +94,24 @@ function BlockList({
   save,
   autoFocus,
   nested,
+  peers,
 }: {
   source: Block[];
   save: (blocks: Block[]) => void;
   autoFocus?: boolean;
   /** Inside a columns block: no title above, no columns inside. */
   nested?: boolean;
+  /** Blocks of similar pages, newest first, for smart fill suggestions. */
+  peers?: Block[][];
 }) {
   const space = useSpace();
   const pickObject = useUI((s) => s.pickObject);
+  const smartFill = useUI((s) => s.smartFill);
+  const peersRef = useRef(peers);
+  peersRef.current = smartFill ? peers : undefined;
+  const [suggest, setSuggest] = useState<SuggestState | null>(null);
+  const suggestRef = useRef(suggest);
+  suggestRef.current = suggest;
   const saveRef = useRef(save);
   saveRef.current = save;
   const [blocks, setLocal] = useState<Block[]>(source);
@@ -383,7 +403,9 @@ function BlockList({
         if (off < s.start || q.length > 24 || /\s\s/.test(q) || (q.length > 2 && filterSlash(q, nested).length === 0)) setSlash(null);
         else setSlash({ ...s, query: q, index: 0 });
       }
-      commit(list.map((x) => (x.id === id ? { ...x, text: html } : x)));
+      const next = list.map((x) => (x.id === id ? { ...x, text: html } : x));
+      commit(next);
+      updateSuggest(id, next);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [commit, turnInto],
@@ -397,6 +419,26 @@ function BlockList({
       const b = list[i];
       if (!b) return;
       const mod = e.ctrlKey || e.metaKey;
+
+      const sg = suggestRef.current;
+      if (sg && sg.blockId === id && !slashRef.current) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const d = e.key === 'ArrowDown' ? 1 : -1;
+          setSuggest({ ...sg, index: (sg.index + d + sg.items.length) % sg.items.length });
+          return;
+        }
+        if (e.key === 'Tab' && !e.shiftKey) {
+          e.preventDefault();
+          acceptSuggestion(sg.items[sg.index]);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setSuggest(null);
+          return;
+        }
+      }
 
       const s = slashRef.current;
       if (s) {
@@ -554,7 +596,32 @@ function BlockList({
     [commit, patchBlock],
   );
 
-  const onFocus = useCallback((id: string) => setFocusedId(id), []);
+  const onFocus = useCallback((id: string) => {
+    setFocusedId(id);
+    setSuggest((sg) => (sg && sg.blockId !== id ? null : sg));
+  }, []);
+
+  // ---- smart fill
+
+  /** Suggest lines that similar pages have in this section, for what has been typed. */
+  function updateSuggest(id: string, list: Block[]) {
+    const peerBlocks = peersRef.current;
+    const el = elOf(id);
+    const i = list.findIndex((b) => b.id === id);
+    if (!peerBlocks?.length || !el || i < 0 || slashRef.current || !caretAtEnd(el)) return setSuggest(null);
+    const items = suggestLines(list, i, el.textContent ?? '', peerBlocks);
+    if (!items.length) return setSuggest(null);
+    const r = caretRect();
+    const anchor = r ? { x: r.left, y: r.top, w: r.width, h: r.height || 20 } : anchorOf(el);
+    setSuggest({ blockId: id, items, index: 0, anchor });
+  }
+
+  function acceptSuggestion(item: Suggestion | undefined) {
+    const sg = suggestRef.current;
+    setSuggest(null);
+    if (!sg || !item) return;
+    patchBlock(sg.blockId, { text: sanitizeInline(item.html) }, { id: sg.blockId, at: 'end' });
+  }
 
   // Multi-line paste → one block per line.
   useEffect(() => {
@@ -763,6 +830,14 @@ function BlockList({
       })}
       <div className="editor-tail" onClick={onBlankClick} />
 
+      {suggest && !slash && (
+        <SuggestMenu
+          state={suggest}
+          onPick={acceptSuggestion}
+          onHover={(index) => setSuggest({ ...suggest, index })}
+          onClose={() => setSuggest(null)}
+        />
+      )}
       {slash && slashItems.length > 0 && (
         <SlashMenu items={slashItems} index={slash.index} anchor={slash.anchor} onPick={runSlash} onClose={closeSlash} onHover={(index) => setSlash({ ...slash, index })} />
       )}
@@ -1173,6 +1248,42 @@ function BlockStyle({ block: b, patch }: { block: Block; patch: (p: Partial<Bloc
         ))}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- smart fill
+
+interface SuggestState {
+  blockId: string;
+  items: Suggestion[];
+  index: number;
+  anchor: Anchor;
+}
+
+function SuggestMenu({ state, onPick, onHover, onClose }: { state: SuggestState; onPick: (s: Suggestion) => void; onHover: (i: number) => void; onClose: () => void }) {
+  return (
+    <Popover anchor={state.anchor} onClose={onClose} width={300} className="suggest" backClose={false}>
+      <div className="menu" role="listbox" aria-label="智慧填寫建議" onMouseDown={(e) => e.preventDefault()}>
+        <div className="menu-header">
+          <span>智慧填寫</span>
+          <span className="hint desktop-only">Tab 填入 · Esc 略過</span>
+          <span className="hint mobile-only">點選填入</span>
+        </div>
+        {state.items.map((it, i) => (
+          <button
+            key={it.text}
+            role="option"
+            aria-selected={i === state.index}
+            className={`menu-item suggest-item ${i === state.index ? 'active' : ''}`}
+            onMouseEnter={() => onHover(i)}
+            onClick={() => onPick(it)}
+          >
+            <span className="grow ellipsis">{it.text}</span>
+            {it.count > 1 && <span className="hint">{it.count} 頁</span>}
+          </button>
+        ))}
+      </div>
+    </Popover>
   );
 }
 

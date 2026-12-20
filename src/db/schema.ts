@@ -228,6 +228,8 @@ export interface EyesObject {
   isFavorite: boolean;
   isArchived: boolean;
   isTemplate?: boolean;
+  /** The template this object was made from, if any (used by smart fill). */
+  templateId?: Id;
   /** Computed list of object ids this object links to (blocks + relations). */
   links: Id[];
   createdAt: number;

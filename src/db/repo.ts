@@ -90,6 +90,7 @@ export async function createObject(
     obj.relations = { ...template.relations, ...obj.relations };
     obj.icon = obj.icon || template.icon;
     obj.cover = obj.cover || template.cover;
+    obj.templateId = template.id;
   }
   obj.links = computeLinks(obj, await relationMap(spaceId));
   await db.objects.add(obj);

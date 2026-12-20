@@ -162,3 +162,37 @@ test('an Anytype export is imported into its own space, inline views included', 
   await page.goto('/#/obj/any_p_set');
   await expect(page.locator('.set:not(.embedded)').getByRole('tab')).toHaveText(['全部', '封面']);
 });
+
+test('smart fill suggests lines that similar pages have under the same heading', async ({ page }) => {
+  const write = async (title: string, line: string) => {
+    await newPageTitled(page, title);
+    await page.keyboard.type('## 互動地點1');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(line);
+    await page.waitForTimeout(500);
+  };
+  await write('咖啡廳', '>預設');
+  await write('公園', '>預設');
+  await newPageTitled(page, '圖書館');
+  await page.keyboard.type('## 互動地點1');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('>');
+  const menu = page.getByRole('listbox', { name: '智慧填寫建議' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('option').first()).toContainText('>預設');
+  await expect(menu.getByRole('option').first()).toContainText('2 頁');
+  if (isMobile(page)) await menu.getByRole('option').first().click();
+  else await page.keyboard.press('Tab');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('.editor .b-text').last()).toHaveText('>預設');
+
+  // It can be switched off.
+  await page.goto('/#/settings');
+  await page.getByLabel('智慧填寫建議').uncheck();
+  await newPageTitled(page, '車站');
+  await page.keyboard.type('## 互動地點1');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('>');
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('listbox', { name: '智慧填寫建議' })).toHaveCount(0);
+});

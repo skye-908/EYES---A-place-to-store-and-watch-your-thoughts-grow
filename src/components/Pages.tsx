@@ -162,7 +162,7 @@ export function Bin() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -267,6 +267,16 @@ export function Settings() {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section className="settings-card">
+            <h2>編輯</h2>
+            <label className="check-line">
+              <input type="checkbox" checked={smartFill} onChange={(e) => setSmartFill(e.target.checked)} /> 智慧填寫建議
+            </label>
+            <p className="muted small">
+              用同一個範本建立的頁面，在同一個標題下輸入開頭相似的內容時，會根據其他頁面已有、這一頁還沒有的句子提供建議。按 Tab 或點選填入，Esc 略過。
+            </p>
           </section>
 
           <section className="settings-card">

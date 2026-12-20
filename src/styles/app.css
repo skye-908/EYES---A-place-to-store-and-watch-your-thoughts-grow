@@ -3279,3 +3279,19 @@ figure:hover .file-caption.empty {
 .row.end {
   justify-content: flex-end;
 }
+.suggest .menu-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.suggest .mobile-only {
+  display: none;
+}
+@media (max-width: 720px) {
+  .suggest .desktop-only {
+    display: none;
+  }
+  .suggest .mobile-only {
+    display: inline;
+  }
+}
