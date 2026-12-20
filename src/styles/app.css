@@ -4402,6 +4402,19 @@ figure:hover .file-caption.empty {
 .progress-cells.over > span.on {
   background: var(--danger);
 }
+/* A cell only partly reached: filled as far as the value goes. */
+.progress-cells > span.part {
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--hover) var(--fill));
+}
+.progress-cells.over > span.part {
+  background: linear-gradient(to right, var(--danger) var(--fill), var(--hover) var(--fill));
+}
+.progress-decimals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .progress-cells.big {
   display: flex;
   width: 100%;
@@ -4816,4 +4829,116 @@ figure:hover .file-caption.empty {
     transform: translateX(-40%);
     opacity: 0.3;
   }
+}
+
+/* ---- 繼續編輯...: pinned items, the page's numbers and groups */
+.edit-todos-title {
+  text-align: left;
+}
+.edit-todos-title:hover {
+  text-decoration: underline;
+}
+.edit-todos-pinned {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.edit-todos-section .edit-todo-item {
+  padding-left: 4px;
+}
+.edit-todo-item.pinned .edit-todo-name {
+  font-weight: 600;
+}
+.edit-todo-pin {
+  opacity: 0.35;
+  flex: none;
+}
+.edit-todo-item:hover .edit-todo-pin,
+.edit-todo-pin.on {
+  opacity: 1;
+}
+.edit-todo-pin.on {
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .edit-todo-pin {
+    opacity: 0.6;
+  }
+}
+.edit-todo-in {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.edit-todo-root {
+  margin-left: 4px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.edit-todos-more {
+  margin-top: 4px;
+  width: 100%;
+  justify-content: center;
+}
+.continue-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 4px 0 18px;
+}
+.continue-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.continue-stat b {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.continue-stat span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.continue-stat.main {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.continue-stat.main b {
+  color: var(--accent);
+}
+.continue-h {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+.continue-pinned {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-bottom-style: solid;
+}
+.continue-page .edit-todo-group {
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.continue-page .edit-todo-group + .edit-todo-group {
+  margin-top: 8px;
+}
+.dialog-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
 }

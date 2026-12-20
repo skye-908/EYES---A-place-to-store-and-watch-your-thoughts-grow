@@ -165,7 +165,20 @@ test('previous / next step through the objects of the view a page was opened fro
   await expect(page.locator('.title-input')).toHaveText(names[0].trim());
 });
 
-test('編輯待辦事項: mark a block, named after its headings; listed on home by page; ticked off to remove', async ({ page }) => {
+/** Opens 稍後回來... on the block with this text (the block menu). */
+async function openLater(page: Page, text: string) {
+  if (isMobile(page)) {
+    await page.locator('.editor .editable', { hasText: text }).click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  } else {
+    await page.locator('.editor .editable', { hasText: text }).hover();
+    await page.locator('.block-row', { has: page.locator('.editable', { hasText: text }) }).getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '稍後回來...' }).click();
+  return page.getByRole('alertdialog');
+}
+
+test('稍後回來: mark a block, named after its headings; listed in 繼續編輯 on home; ticked off to remove', async ({ page }) => {
   await newPageTitled(page, '報告A');
   await page.keyboard.type('# 背景');
   await page.keyboard.press('Enter');
@@ -173,28 +186,19 @@ test('編輯待辦事項: mark a block, named after its headings; listed on home
   await page.keyboard.press('Enter');
   await page.keyboard.type('這段要重寫');
   await page.waitForTimeout(400);
-  if (isMobile(page)) await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
-  else {
-    await page.locator('.editor .editable', { hasText: '這段要重寫' }).hover();
-    await page.locator('.block-row', { has: page.locator('.editable', { hasText: '這段要重寫' }) }).getByRole('button', { name: '區塊選單' }).click();
-  }
-  await page.getByRole('menuitem', { name: '設為待編輯…' }).click();
-  const dialog = page.getByRole('alertdialog');
-  await expect(dialog.getByLabel('待辦事項名稱')).toHaveValue('報告A › 背景 › 家庭');
+  const dialog = await openLater(page, '這段要重寫');
+  await expect(dialog.getByLabel('條目名稱')).toHaveValue('報告A › 背景 › 家庭');
   await dialog.getByLabel('內容').fill('補上時間線');
   await dialog.getByRole('button', { name: '加入' }).click();
   await expect(page.locator('.block-row.has-edit-todo')).toHaveCount(1);
   await page.waitForTimeout(600);
 
   await page.goto('/');
-  const section = page.getByRole('region', { name: '編輯待辦事項' });
-  await expect(section.locator('.edit-todo-page-name')).toContainText('報告A');
+  const section = page.getByRole('region', { name: '繼續編輯...' });
+  await expect(section.locator('.edit-todos-title')).toHaveText('📝 繼續編輯...');
   await expect(section.locator('.edit-todo-name')).toHaveText('報告A › 背景 › 家庭');
   await expect(section.locator('.edit-todo-note')).toHaveText('補上時間線');
-  // Groups fold by page.
-  await section.getByRole('button', { name: '收合 報告A' }).click();
-  await expect(section.locator('.edit-todo-item')).toHaveCount(0);
-  await section.getByRole('button', { name: '展開 報告A' }).click();
+  await expect(section.locator('.edit-todo-in')).toHaveCount(0); // the name already says 報告A
   // Pinned to the sidebar too.
   await section.getByRole('button', { name: '釘選到側邊欄' }).click();
   if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
@@ -202,11 +206,59 @@ test('編輯待辦事項: mark a block, named after its headings; listed on home
   if (isMobile(page)) await page.keyboard.press('Escape');
   await page.goto('/');
   // Opening it goes to the block; ticking it off removes it.
-  await page.getByRole('region', { name: '編輯待辦事項' }).locator('.edit-todo-text').click();
+  await page.getByRole('region', { name: '繼續編輯...' }).locator('.edit-todo-text').click();
   await expect(page.locator('.title-input')).toHaveText('報告A');
   await page.goto('/');
-  await page.getByRole('region', { name: '編輯待辦事項' }).getByRole('checkbox', { name: /完成/ }).click();
-  await expect(page.getByRole('region', { name: '編輯待辦事項' }).locator('.edit-todo-item')).toHaveCount(0);
+  await page.getByRole('region', { name: '繼續編輯...' }).getByRole('checkbox', { name: /完成/ }).click();
+  await expect(page.getByRole('region', { name: '繼續編輯...' }).locator('.edit-todo-item')).toHaveCount(0);
+});
+
+test('稍後回來: up to three pinned on top, five more on home, 顯示更多 opens the 繼續編輯 page', async ({ page }) => {
+  test.setTimeout(90_000);
+  await newPageTitled(page, '長篇');
+  const lines = ['第一段', '第二段', '第三段', '第四段', '第五段', '第六段', '第七段', '第八段', '第九段', '第十段'];
+  for (const [i, l] of lines.entries()) {
+    if (i) await page.keyboard.press('Enter');
+    await page.keyboard.type(l);
+  }
+  await page.waitForTimeout(400);
+  for (const [i, l] of lines.entries()) {
+    const d = await openLater(page, l);
+    await d.getByLabel('條目名稱').fill(l);
+    // Pin the first four: the fourth can't be (three at most).
+    if (i < 3) await d.getByLabel('釘選在上方').check();
+    if (i === 3) {
+      await expect(d.getByLabel('釘選在上方')).toBeDisabled();
+      await expect(d).toContainText('已釘選 3 個（上限）');
+    }
+    await d.getByRole('button', { name: '加入' }).click();
+    await expect(page.locator('.block-row.has-edit-todo')).toHaveCount(i + 1);
+  }
+  await page.waitForTimeout(600);
+  await page.goto('/');
+  const section = page.getByRole('region', { name: '繼續編輯...' });
+  await expect(section.getByRole('group', { name: '已釘選' }).locator('.edit-todo-name')).toHaveText(['第三段', '第二段', '第一段']);
+  await expect(section.getByRole('group', { name: '稍後回來' }).locator('.edit-todo-name')).toHaveText(['第十段', '第九段', '第八段', '第七段', '第六段']);
+  await expect(section.locator('.edit-todos-count')).toHaveText('10');
+  await section.getByRole('button', { name: /顯示更多（還有 2 個）/ }).click();
+  await expect(page).toHaveURL(/#\/continue$/);
+  const stats = page.getByRole('group', { name: '統計' });
+  await expect(stats).toContainText('10待編輯區塊');
+  await expect(stats).toContainText('1頁面');
+  await expect(stats).toContainText('3/3已釘選');
+  // Not under a sidebar page: 其他, folding like a widget.
+  const other = page.getByRole('group', { name: '其他' });
+  await expect(other.locator('.edit-todo-item')).toHaveCount(10);
+  await other.getByRole('button', { name: '收合 其他' }).click();
+  await expect(other.locator('.edit-todo-item')).toHaveCount(0);
+  await other.getByRole('button', { name: '展開 其他' }).click();
+  // Unpin one from the page, pin another.
+  await page.getByRole('region', { name: '已釘選' }).getByRole('button', { name: '取消釘選：第二段' }).click();
+  await expect(stats).toContainText('2/3已釘選');
+  await other.getByRole('button', { name: '釘選：第十段' }).click();
+  await expect(stats).toContainText('3/3已釘選');
+  await other.getByRole('button', { name: '釘選：第九段' }).click();
+  await expect(page.getByText('最多釘選 3 個')).toBeVisible();
 });
 
 test('the loading screen shows the eye, a bar and the words, then goes', async ({ page }) => {
@@ -250,6 +302,24 @@ test('數字條 properties: the range is set on the property and shared; pages s
   await page.locator('.progress-rel').getByLabel('好感度數值').press('Enter');
   await expect(page.locator('.progress-rel .progress-cells > span')).toHaveCount(10);
   await expect(page.locator('.progress-rel .progress-cells > span.on')).toHaveCount(5);
+  // As it is: 33 of 60 fills five and a half cells.
+  await page.locator('.progress-rel').getByLabel('好感度數值').fill('33');
+  await page.locator('.progress-rel').getByLabel('好感度數值').press('Enter');
+  await expect(page.locator('.progress-rel .progress-cells > span.on')).toHaveCount(5);
+  await expect(page.locator('.progress-rel .progress-cells > span.part')).toHaveAttribute('style', /--fill: 50(\.0+\d*)?%/);
+  // Decimals: up to three as needed, or a fixed number (zeros too), switched on and off.
+  await page.locator('.progress-rel').getByLabel('好感度數值').fill('12.34567');
+  await page.locator('.progress-rel').getByLabel('好感度數值').press('Enter');
+  await expect(page.locator('.progress-rel').getByLabel('好感度數值')).toHaveValue('12.346');
+  await page.getByRole('checkbox', { name: '固定小數位數' }).check();
+  await page.getByRole('group', { name: '小數位數' }).getByRole('button', { name: '2 位' }).click();
+  await expect(page.locator('.progress-rel').getByLabel('好感度數值')).toHaveValue('12.35');
+  await page.locator('.progress-rel').getByLabel('好感度數值').fill('30');
+  await page.locator('.progress-rel').getByLabel('好感度數值').press('Enter');
+  await expect(page.locator('.progress-rel').getByLabel('好感度數值')).toHaveValue('30.00');
+  await page.getByRole('checkbox', { name: '固定小數位數' }).uncheck();
+  await expect(page.locator('.progress-rel').getByLabel('好感度數值')).toHaveValue('30');
+  await expect(page.getByRole('group', { name: '小數位數' })).toHaveCount(0);
   // A second 數字條 in the same page: both are the page's properties.
   await page.locator('.editor .editable').last().click();
   await page.keyboard.type('/');
@@ -273,20 +343,20 @@ test('編輯首頁: widgets are removed, reordered and added back', async ({ pag
   await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯', '🗓️ 編輯紀錄']);
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await page.getByRole('button', { name: '移除 我的最愛' }).click();
-  await page.getByRole('button', { name: '移除 編輯待辦事項' }).click();
+  await page.getByRole('button', { name: '移除 繼續編輯...' }).click();
   await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
   await page.getByRole('menuitem', { name: '我的最愛' }).click();
   await page.getByRole('button', { name: '上移 我的最愛' }).click();
   await page.getByRole('button', { name: '完成' }).click();
   await expect(page.locator('.home-body .objlist-title')).toHaveText(['🕘 最近編輯', '⭐ 我的最愛', '🗓️ 編輯紀錄']);
-  await expect(page.getByRole('region', { name: '編輯待辦事項' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '繼續編輯...' })).toHaveCount(0);
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await page.getByRole('button', { name: '移除 最近編輯' }).click();
   await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
-  await page.getByRole('menuitem', { name: '編輯待辦事項' }).click();
+  await page.getByRole('menuitem', { name: '繼續編輯...' }).click();
   await page.getByRole('button', { name: '完成' }).click();
   await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🗓️ 編輯紀錄']);
-  await expect(page.getByRole('region', { name: '編輯待辦事項' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '繼續編輯...' })).toBeVisible();
 });
 
 test('properties: a type gets one from the page panel; its format and options are edited', async ({ page }) => {

@@ -76,6 +76,8 @@ export interface Relation {
   max?: number;
   /** For `progress` relations: one bar (default) or a row of cells. */
   progressStyle?: 'bar' | 'cells';
+  /** For `progress` relations: always show this many decimal places (0–3, zeros too); unset = as needed, up to 3. */
+  decimals?: number;
   /** For `object` relations: limit targets to these type ids (empty = any). */
   objectTypes?: Id[];
   /** Read-only relations computed by the app (created, modified, type...). */
@@ -170,7 +172,7 @@ export interface Block {
   max?: number;
   /** `recent` / `favorites`: how many objects to show. */
   limit?: number;
-  /** 編輯待辦事項: this block is marked to be edited (listed on the home page). */
+  /** 稍後回來: this block is marked to be edited (listed on the home page). */
   editTodo?: EditTodo;
 }
 
@@ -180,6 +182,8 @@ export interface EditTodo {
   at: number;
   /** A notification at this time (ms), if set. */
   remindAt?: number;
+  /** 稍後回來: kept at the top of 繼續編輯 (at most three). */
+  pinned?: boolean;
 }
 
 /** A file stored in the local database (images, attachments…). */

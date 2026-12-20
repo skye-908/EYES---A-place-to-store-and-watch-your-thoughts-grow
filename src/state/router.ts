@@ -8,7 +8,8 @@ export type Route =
   | { name: 'library'; tab: 'types' | 'relations' }
   | { name: 'graph' }
   | { name: 'bin' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'continue' };
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
@@ -25,6 +26,8 @@ export function parseHash(hash: string): Route {
       return { name: 'bin' };
     case 'settings':
       return { name: 'settings' };
+    case 'continue':
+      return { name: 'continue' };
     default:
       return { name: 'home' };
   }

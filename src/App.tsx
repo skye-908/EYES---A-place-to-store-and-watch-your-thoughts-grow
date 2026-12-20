@@ -8,6 +8,7 @@ import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
 import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
+import { ContinueEditing } from './components/EditTodos';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
 import { Icon } from './components/common';
@@ -221,6 +222,9 @@ function Shell() {
       break;
     case 'settings':
       page = <Settings />;
+      break;
+    case 'continue':
+      page = <ContinueEditing />;
       break;
     default:
       page = <Home />;

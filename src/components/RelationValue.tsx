@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { EyesObject, OptionColor, Relation, RelationValue } from '../db/schema';
 import { OPTION_COLORS } from '../db/schema';
 import { addOption, changeType, setRelationValue, updateRelation } from '../db/repo';
@@ -51,6 +51,12 @@ export const FORMAT_ICON: Record<Relation['format'], string> = {
 /** A 數字條 property's range (set on the property, shared by every object). */
 export const progressRange = (rel: Relation): [number, number] => [rel.min ?? 0, rel.max ?? 100];
 
+/** A 數字條 value as text: the property's fixed decimal places, or as many as it needs, up to 3. */
+export function formatProgress(rel: Relation, n: number): string {
+  if (rel.decimals !== undefined) return n.toFixed(Math.max(0, Math.min(3, rel.decimals)));
+  return String(Number(n.toFixed(3)));
+}
+
 /** A 數字條 value as a bar or as cells (the property's style); `big` in a page's relation block. */
 export function ProgressMeter({ rel, value, big }: { rel: Relation; value: number | null; big?: boolean }) {
   const [min, max] = progressRange(rel);
@@ -59,12 +65,14 @@ export function ProgressMeter({ rel, value, big }: { rel: Relation; value: numbe
   const aria = { role: 'meter', 'aria-valuemin': min, 'aria-valuemax': max, 'aria-valuenow': value ?? min, 'aria-label': rel.name } as const;
   if (rel.progressStyle === 'cells') {
     const n = progressCells(rel);
-    const filled = Math.round((pct / 100) * n);
+    // As it is: a cell can be partly filled (2.5 of 5 → two cells and half of the third).
+    const filled = (pct / 100) * n;
     return (
       <span className={`progress-cells ${big ? 'big' : ''} ${over ? 'over' : ''}`} {...aria}>
-        {Array.from({ length: n }, (_, i) => (
-          <span key={i} className={i < filled ? 'on' : ''} />
-        ))}
+        {Array.from({ length: n }, (_, i) => {
+          const f = Math.max(0, Math.min(1, filled - i));
+          return <span key={i} className={f >= 1 ? 'on' : f > 0 ? 'part' : ''} style={f > 0 && f < 1 ? ({ '--fill': `${f * 100}%` } as CSSProperties) : undefined} />;
+        })}
       </span>
     );
   }
@@ -105,7 +113,7 @@ export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Rela
       const n = Number(v);
       return (
         <span className="progress-inline">
-          <b>{n}</b>
+          <b>{formatProgress(rel, n)}</b>
           <ProgressMeter rel={rel} value={n} />
         </span>
       );
@@ -470,6 +478,7 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
   const [min] = progressRange(rel);
   const raw = getValue(obj, rel.key, ctx);
   const value = isEmpty(raw) ? null : Number(raw);
+  const shown = value === null ? '' : formatProgress(rel, value);
   const [edit, setEdit] = useState(false);
   const num = (v: string, fallback: number) => {
     const n = Number(v);
@@ -482,15 +491,17 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
           <span className="rel-icon">{FORMAT_ICON.progress}</span> {rel.name}
         </span>
         <input
-          key={`v${value}`}
+          key={`v${value}:${rel.decimals}`}
           className="progress-value"
           type="number"
           inputMode="decimal"
+          step="any"
           aria-label={`${rel.name}數值`}
           placeholder="—"
-          defaultValue={value ?? ''}
+          defaultValue={shown}
           onBlur={(e) => {
             const t = e.target.value.trim();
+            if (t === shown) return;
             const n = t === '' ? null : num(t, value ?? min);
             if (n !== value) void setRelationValue(obj.id, rel.key, n);
           }}
@@ -511,6 +522,13 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
 /** 下限 / 上限 of a 數字條 property. */
 export function ProgressRangeEditor({ rel }: { rel: Relation }) {
   const [min, max] = progressRange(rel);
+  // Shown at once, saved to the property.
+  const [decimals, setDecimalsState] = useState(rel.decimals);
+  useEffect(() => setDecimalsState(rel.decimals), [rel.decimals]);
+  const setDecimals = (d: number | undefined) => {
+    setDecimalsState(d);
+    void updateRelation(rel.id, { decimals: d });
+  };
   const set = (k: 'min' | 'max', v: string) => {
     const n = Number(v);
     if (v.trim() === '' || !Number.isFinite(n) || n === (k === 'min' ? min : max)) return;
@@ -537,6 +555,21 @@ export function ProgressRangeEditor({ rel }: { rel: Relation }) {
             {label}
           </button>
         ))}
+      </div>
+      <div className="progress-decimals">
+        <label className="row gap small">
+          <input type="checkbox" checked={decimals !== undefined} aria-label="固定小數位數" onChange={(e) => setDecimals(e.target.checked ? 1 : undefined)} />
+          固定小數位數
+        </label>
+        {decimals !== undefined && (
+          <div className="seg small" role="group" aria-label="小數位數">
+            {[0, 1, 2, 3].map((k) => (
+              <button key={k} className={decimals === k ? 'on' : ''} aria-pressed={decimals === k} onClick={() => setDecimals(k)}>
+                {k === 0 ? '整數' : `${k} 位`}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <span className="muted small">「{rel.name}」的設定，所有物件共用</span>
     </div>

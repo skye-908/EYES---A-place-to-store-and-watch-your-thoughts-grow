@@ -11,6 +11,7 @@ const PAGE_LABEL: Record<string, [string, string]> = {
   graph: ['🕸️', '關係圖'],
   bin: ['🗑️', '垃圾桶'],
   settings: ['⚙️', '設定'],
+  continue: ['📝', '繼續編輯...'],
 };
 
 /** A tab's icon, title and subtitle. */

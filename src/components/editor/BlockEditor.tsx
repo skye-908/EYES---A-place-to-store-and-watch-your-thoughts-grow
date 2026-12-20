@@ -39,9 +39,9 @@ import { suggestLines, type Suggestion } from '../../lib/suggest';
 import { ActivityBlock, BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
-import { allBlocks, editTodoName } from '../../lib/blocks';
+import { allBlocks, editTodoName, editTodos } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
-import { FOCUS_BLOCK_KEY } from '../EditTodos';
+import { FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 
 // ---------------------------------------------------------------- editor
@@ -773,7 +773,7 @@ function BlockList({
     shownIds.current = new Set(visibleIds);
   });
   const menuBlock = blocks.find((b) => b.id === menuBlockId);
-  // Opened from 編輯待辦事項: show that block.
+  // Opened from 繼續編輯: show that block.
   useEffect(() => {
     if (nested) return;
     const id = sessionStorage.getItem(FOCUS_BLOCK_KEY);
@@ -915,25 +915,36 @@ function BlockList({
     document.addEventListener('contextmenu', noSelect);
   };
 
-  /** 設為待編輯: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
+  /** 稍後回來...: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
   const editTodoDialog = async (b: Block) => {
     flush();
     const page = editorObj ? editorObj.name || '未命名' : '';
     // The whole page's blocks: this list, or, inside a column, the page's (just saved).
     const pageBlocks = !nested ? blocksRef.current : (editorObj?.blocks ?? blocksRef.current);
     const cur = b.editTodo;
-    const r = await appPair(cur ? '修改編輯待辦事項' : '設為待編輯', cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
-      labels: ['待辦事項名稱', '內容'],
+    // Pinned items: this page's as it is now, and the other pages'.
+    const pinnedIn = (bs: Block[]) => editTodos(bs).filter((x) => x.editTodo!.pinned && x.id !== b.id).length;
+    const pinnedElsewhere =
+      pinnedIn(pageBlocks) + space.all.filter((o) => o.id !== editorObj?.id && !o.isArchived && !o.isTemplate).reduce((n, o) => n + pinnedIn(o.blocks), 0);
+    const r = await appPair(cur ? '修改稍後回來' : '稍後回來...', cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
+      labels: ['條目名稱', '內容'],
       ok: cur ? '儲存' : '加入',
       when: { label: '提醒時間（選填）', value: cur?.remindAt ? localInput(cur.remindAt) : '' },
+      check: { label: '釘選在上方', value: !!cur?.pinned, disabled: pinnedElsewhere >= MAX_PINNED ? `已釘選 ${MAX_PINNED} 個（上限）` : undefined },
     });
     if (!r) return;
     const remindAt = r.when ? new Date(r.when).getTime() : undefined;
     patchBlock(b.id, {
-      editTodo: { name: r.value.trim() || editTodoName(page, pageBlocks, b.id), note: r.value2.trim(), at: cur?.at ?? Date.now(), ...(remindAt ? { remindAt } : {}) },
+      editTodo: {
+        name: r.value.trim() || editTodoName(page, pageBlocks, b.id),
+        note: r.value2.trim(),
+        at: cur?.at ?? Date.now(),
+        ...(remindAt ? { remindAt } : {}),
+        ...(r.check && (cur?.pinned || pinnedElsewhere < MAX_PINNED) ? { pinned: true } : {}),
+      },
     });
     if (remindAt) void ensureNotifyPermission();
-    if (!cur) showToast('已加入編輯待辦事項');
+    if (!cur) showToast('已加入繼續編輯');
   };
 
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
@@ -955,8 +966,8 @@ function BlockList({
       },
       ...(editorObj && !editorObj.isHome && !editorObj.isTemplate
         ? [
-            { label: b.editTodo ? '修改編輯待辦事項…' : '設為待編輯…', icon: '📝', onClick: () => void editTodoDialog(b) },
-            ...(b.editTodo ? [{ label: '移除待編輯', icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
+            { label: b.editTodo ? '修改稍後回來...' : '稍後回來...', icon: '📝', onClick: () => void editTodoDialog(b) },
+            ...(b.editTodo ? [{ label: '移除稍後回來', icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
           ]
         : []),
       ...(editorObj && !editorObj.isHome
@@ -1087,7 +1098,7 @@ function BlockList({
               onRemove={() => removeBlock(b.id)}
             />
             {b.editTodo && (
-              <button className="edit-todo-mark" contentEditable={false} title={`待編輯：${b.editTodo.name}${b.editTodo.note ? `\n${b.editTodo.note}` : ''}`} aria-label="編輯待辦事項" onClick={() => void editTodoDialog(b)}>
+              <button className="edit-todo-mark" contentEditable={false} title={`稍後回來：${b.editTodo.name}${b.editTodo.note ? `\n${b.editTodo.note}` : ''}`} aria-label="稍後回來" onClick={() => void editTodoDialog(b)}>
                 📝
               </button>
             )}

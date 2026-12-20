@@ -186,12 +186,12 @@ function AvatarUpload({ onPick }: { onPick: (icon: string) => void }) {
   );
 }
 
-/** Parts of the home page that are hidden (快速建立, 編輯待辦事項). */
+/** Parts of the home page that are hidden (快速建立, 繼續編輯...). */
 const homeHidden = (home?: EyesObject): string[] => (Array.isArray(home?.relations.__homeHidden) ? (home!.relations.__homeHidden as string[]) : []);
 
 const HOME_FIXED: Record<string, { label: string; icon: string }> = {
   quick: { label: '快速建立', icon: '⚡' },
-  editTodos: { label: '編輯待辦事項', icon: '📝' },
+  editTodos: { label: '繼續編輯...', icon: '📝' },
 };
 
 /** 編輯首頁: the home page's widgets as a list to reorder, remove and add to. */

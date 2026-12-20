@@ -56,6 +56,11 @@ export function editTodos(blocks: Block[]): Block[] {
   return allBlocks(blocks).filter((b) => b.editTodo);
 }
 
+/** The blocks with block `id` patched (also inside columns). */
+export function patchBlockDeep(blocks: Block[], id: string, patch: Partial<Block>): Block[] {
+  return blocks.map((b) => (b.id === id ? { ...b, ...patch } : b.columns ? { ...b, columns: b.columns.map((c) => patchBlockDeep(c, id, patch)) } : b));
+}
+
 /** The blocks with the edit to-do of block `id` removed (also inside columns). */
 export function withoutEditTodo(blocks: Block[], id: string): Block[] {
   return blocks.map((b) => {

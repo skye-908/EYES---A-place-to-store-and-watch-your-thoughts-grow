@@ -13,6 +13,8 @@ interface Dialog {
   labels?: [string, string];
   /** `pair`: an optional date-time field (as `YYYY-MM-DDTHH:mm`). */
   when?: { label: string; value: string };
+  /** `pair`: an optional checkbox (off and greyed out with `disabled`, which says why). */
+  check?: { label: string; value: boolean; disabled?: string };
   /** `choose`: the choices, one per row. */
   choices?: Choice[];
   title: string;
@@ -59,9 +61,9 @@ export const appPair = (
   title: string,
   value: string,
   value2: string,
-  opts: { labels: [string, string]; ok?: string; when?: { label: string; value: string } },
-): Promise<{ value: string; value2: string; when: string } | null> =>
-  open<{ value: string; value2: string; when: string } | null>({ kind: 'pair', title, message: '', value, value2, labels: opts.labels, ok: opts.ok ?? '確定', when: opts.when });
+  opts: { labels: [string, string]; ok?: string; when?: { label: string; value: string }; check?: { label: string; value: boolean; disabled?: string } },
+): Promise<{ value: string; value2: string; when: string; check: boolean } | null> =>
+  open<{ value: string; value2: string; when: string; check: boolean } | null>({ kind: 'pair', title, message: '', value, value2, labels: opts.labels, ok: opts.ok ?? '確定', when: opts.when, check: opts.check });
 
 /** Shows the open dialogs; rendered once in the app. */
 export function DialogHost() {
@@ -75,6 +77,7 @@ function DialogView({ d }: { d: Dialog }) {
   const [value, setValue] = useState(d.value ?? '');
   const [value2, setValue2] = useState(d.value2 ?? '');
   const [when, setWhen] = useState(d.when?.value ?? '');
+  const [check, setCheck] = useState(d.check?.value ?? false);
   const input = useRef<HTMLInputElement>(null);
   const okRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -82,7 +85,7 @@ function DialogView({ d }: { d: Dialog }) {
     else if (d.kind !== 'choose') okRef.current?.focus();
   }, [d.kind]);
   const cancel = () => close(d, d.kind === 'confirm' ? false : d.kind === 'prompt' || d.kind === 'choose' || d.kind === 'pair' ? null : undefined);
-  const ok = () => close(d, d.kind === 'confirm' ? true : d.kind === 'prompt' ? value : d.kind === 'pair' ? { value, value2, when } : undefined);
+  const ok = () => close(d, d.kind === 'confirm' ? true : d.kind === 'prompt' ? value : d.kind === 'pair' ? { value, value2, when, check } : undefined);
   return (
     <Modal title={d.title} onClose={cancel}>
       <div className="dialog" role="alertdialog" aria-label={d.title}>
@@ -118,6 +121,13 @@ function DialogView({ d }: { d: Dialog }) {
                     </button>
                   )}
                 </span>
+              </label>
+            )}
+            {d.check && (
+              <label className="dialog-check">
+                <input type="checkbox" checked={check} disabled={!!d.check.disabled && !check} aria-label={d.check.label} onChange={(e) => setCheck(e.target.checked)} />
+                <span>{d.check.label}</span>
+                {d.check.disabled && !check && <span className="muted small">{d.check.disabled}</span>}
               </label>
             )}
           </>
