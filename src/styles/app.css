@@ -4407,3 +4407,34 @@ figure:hover .file-caption.empty {
 .progress-style {
   flex: none;
 }
+
+/* ---- moving blocks on phones: a grip at the left of every block (drag it; tap for the menu) */
+@media (max-width: 720px) {
+  .page-inner {
+    padding-left: 30px;
+  }
+  .home {
+    padding-left: 30px;
+  }
+  .block-handles {
+    display: flex;
+    opacity: 0.45;
+    left: calc(var(--indent, 0) * 26px - 26px);
+  }
+  .block-handles > .handle-btn:first-child {
+    display: none;
+  }
+  .block-handles > .handle-btn {
+    width: 22px;
+    touch-action: none;
+  }
+  .block-row:focus-within > .block-handles {
+    opacity: 0.8;
+  }
+  .column .block-handles {
+    display: none;
+  }
+  .block-row.dragging {
+    opacity: 0.4;
+  }
+}

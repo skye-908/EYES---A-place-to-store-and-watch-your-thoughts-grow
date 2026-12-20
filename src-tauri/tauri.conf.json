@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "EYES",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "identifier": "app.eyes.notes",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -17,7 +17,8 @@
         "height": 820,
         "minWidth": 380,
         "minHeight": 520,
-        "resizable": true
+        "resizable": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -26,7 +27,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["msi", "nsis"],
+    "targets": [
+      "msi",
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -38,7 +42,9 @@
     "shortDescription": "Offline-first object notes",
     "longDescription": "EYES is an offline-first, object-based notes and knowledge app: pages, notes, tasks and people are objects with types and relations, organised in sets, collections and a graph.",
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": {
+        "installMode": "currentUser"
+      }
     },
     "android": {
       "minSdkVersion": 24

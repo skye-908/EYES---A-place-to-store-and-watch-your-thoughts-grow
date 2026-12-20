@@ -140,6 +140,7 @@ function BlockList({
   slashRef.current = slash;
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  const touchDragEndedAt = useRef(0);
   const blockMenu = usePopover();
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
   const iconPop = usePopover();
@@ -584,8 +585,17 @@ function BlockList({
         if (i === 0) return;
         const prev = list[i - 1];
         if (!TEXTLIKE.includes(prev.type)) {
-          // Delete a divider / link card above; larger blocks (tables, columns, files…) stay.
-          if (['divider', 'link', 'toc', 'relation', 'progress', 'recent', 'favorites'].includes(prev.type)) commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
+          // A divider or table of contents above goes; anything with content (properties,
+          // 數字條, links, sets, tables, files…) stays. An empty line under it goes instead,
+          // and the caret moves up to the text before it.
+          if (['divider', 'toc'].includes(prev.type)) {
+            commit(list.filter((x) => x.id !== prev.id), { id, at: 'start' });
+            return;
+          }
+          if (!el.textContent) {
+            const up = list.slice(0, i).reverse().find((x) => TEXTLIKE.includes(x.type));
+            commit(list.filter((x) => x.id !== id), up ? { id: up.id, at: 'end' } : undefined);
+          }
           return;
         }
         const prevLen = htmlToText(prev.text).length;
@@ -770,6 +780,57 @@ function BlockList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * Moving a block with a finger (HTML drag and drop is mouse-only): hold the grip and
+   * drag; the row under the finger shows where it goes. A tap still opens the menu.
+   */
+  const touchDragStart = (id: string, e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'mouse') return;
+    const handle = e.currentTarget;
+    const startY = e.clientY;
+    let moved = false;
+    let target: { id: string; after: boolean } | null = null;
+    const scroller = rootRef.current?.closest<HTMLElement>('.page-scroll');
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientY - startY) < 8) return;
+      if (!moved) {
+        moved = true;
+        setDragId(id);
+        navigator.vibrate?.(10);
+      }
+      ev.preventDefault();
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        if (ev.clientY < r.top + 60) scroller.scrollBy(0, -14);
+        else if (ev.clientY > r.bottom - 60) scroller.scrollBy(0, 14);
+      }
+      const row = document.elementFromPoint(window.innerWidth / 2, ev.clientY)?.closest<HTMLElement>('[data-row-id]');
+      if (!row || !rootRef.current?.contains(row) || row.closest('.columns')) return;
+      const r = row.getBoundingClientRect();
+      target = { id: row.dataset.rowId!, after: ev.clientY > r.top + r.height / 2 };
+      setDropAt(target.id === id ? null : target);
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      if (moved) {
+        touchDragEndedAt.current = Date.now();
+        if (target && target.id !== id) moveBlock(id, target.id, target.after);
+      }
+      setDragId(null);
+      setDropAt(null);
+    };
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      /* not capturable */
+    }
+    handle.addEventListener('pointermove', move, { passive: false });
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
+
   /** 設為待編輯: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
   const editTodoDialog = async (b: Block) => {
     flush();
@@ -910,7 +971,9 @@ function BlockList({
                   setDragId(null);
                   setDropAt(null);
                 }}
+                onPointerDown={(e) => touchDragStart(b.id, e)}
                 onClick={(e) => {
+                  if (Date.now() < touchDragEndedAt.current + 400) return; // the end of a touch drag, not a tap
                   setMenuBlockId(b.id);
                   blockMenu.open(e);
                 }}

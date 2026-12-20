@@ -414,3 +414,46 @@ test('the on-screen keyboard does not cover the field being edited (Android, edg
   await page.evaluate(() => (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets('24,0,24,0,0'));
   await expect(page.locator('.mobile-nav')).toBeVisible();
 });
+
+test('a block is moved with a finger on its grip (phones)', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '拖曳測試');
+  for (const t of ['第一行', '第二行', '第三行']) {
+    await page.keyboard.type(t);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  const texts = () => page.locator('.editor .editable').allTextContents();
+  // Drag 第三行 by its grip above 第一行.
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>('.editor .block-row')];
+    const from = rows.find((r) => r.textContent?.includes('第三行'))!;
+    const to = rows.find((r) => r.textContent?.includes('第一行'))!;
+    const grip = from.querySelector<HTMLElement>('[aria-label="區塊選單"]')!;
+    const g = grip.getBoundingClientRect();
+    const t = to.getBoundingClientRect();
+    const opts = (y: number) => ({ bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', clientX: g.left + 5, clientY: y, isPrimary: true });
+    grip.dispatchEvent(new PointerEvent('pointerdown', opts(g.top + 5)));
+    for (const y of [g.top - 20, t.top + 20, t.top + 2]) grip.dispatchEvent(new PointerEvent('pointermove', opts(y)));
+    grip.dispatchEvent(new PointerEvent('pointerup', opts(t.top + 2)));
+  });
+  await expect.poll(async () => (await texts()).filter(Boolean).slice(0, 3)).toEqual(['第三行', '第一行', '第二行']);
+});
+
+test('Backspace on an empty line under a 數字條 removes the line, not the 數字條', async ({ page }) => {
+  await newPageTitled(page, '退格測試');
+  await page.keyboard.type('/');
+  await page.keyboard.type('數字條', { delay: 20 });
+  await page.keyboard.press('Enter');
+  const d = page.getByRole('alertdialog');
+  if (await d.getByRole('option', { name: /新增數字條屬性/ }).count()) await d.getByRole('option', { name: /新增數字條屬性/ }).click();
+  await page.getByRole('alertdialog').getByRole('textbox').fill('退格度');
+  await page.getByRole('alertdialog').getByRole('button', { name: '建立' }).click();
+  await expect(page.locator('.progress-rel')).toBeVisible();
+  await page.locator('.editor .editable').last().click();
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(400);
+  await expect(page.locator('.progress-rel')).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.progress-rel')).toBeVisible();
+});
