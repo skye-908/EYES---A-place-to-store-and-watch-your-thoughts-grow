@@ -17,6 +17,8 @@ interface UIState {
   smartFill: boolean;
   /** Interface animations (also off when the system asks for reduced motion). */
   motion: boolean;
+  /** 標題背景板: a heading and its blocks share a panel. */
+  headingPanels: boolean;
   toast: { text: string; id: number } | null;
   setSpace: (id: string) => void;
   setSidebar: (open: boolean) => void;
@@ -28,6 +30,7 @@ interface UIState {
   setFont: (f: FontChoice) => void;
   setSmartFill: (on: boolean) => void;
   setMotion: (on: boolean) => void;
+  setHeadingPanels: (on: boolean) => void;
   showToast: (text: string) => void;
 }
 
@@ -57,6 +60,7 @@ export const useUI = create<UIState>((set) => ({
   font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
   smartFill: stored('eyes.smartFill') !== 'off',
   motion: stored('eyes.motion') !== 'off',
+  headingPanels: stored('eyes.headingPanels') !== 'off',
   toast: null,
   setSpace: (id) => {
     save('eyes.space', id);
@@ -70,6 +74,11 @@ export const useUI = create<UIState>((set) => ({
   setTheme: (theme) => {
     save('eyes.theme', theme);
     set({ theme });
+  },
+  setHeadingPanels: (on) => {
+    save('eyes.headingPanels', on ? 'on' : 'off');
+    document.documentElement.dataset.headingPanels = on ? 'on' : 'off';
+    set({ headingPanels: on });
   },
   setMotion: (on) => {
     save('eyes.motion', on ? 'on' : 'off');

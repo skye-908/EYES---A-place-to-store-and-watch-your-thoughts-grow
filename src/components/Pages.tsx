@@ -223,7 +223,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, headingPanels, setHeadingPanels, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -329,6 +329,11 @@ export function Settings() {
               ))}
             </div>
             <CustomFontRow />
+            <h3 className="settings-sub">頁面</h3>
+            <label className="check-line">
+              <input type="checkbox" checked={headingPanels} onChange={(e) => setHeadingPanels(e.target.checked)} /> 標題背景板
+            </label>
+            <p className="muted small">標題 1 與其下方的內容（直到下一個標題 1）以同一塊背景顯示；標題 2、標題 3 的內容以左側的線條標示。</p>
             <h3 className="settings-sub">動畫</h3>
             <label className="check-line">
               <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> 介面動畫

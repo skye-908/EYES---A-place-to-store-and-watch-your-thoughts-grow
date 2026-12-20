@@ -16,6 +16,7 @@ void loadCustomFont();
 try {
   document.documentElement.dataset.font = localStorage.getItem('eyes.font') === 'system' ? 'system' : 'wenkai';
   document.documentElement.dataset.motion = localStorage.getItem('eyes.motion') === 'off' ? 'off' : 'auto';
+  document.documentElement.dataset.headingPanels = localStorage.getItem('eyes.headingPanels') === 'off' ? 'off' : 'on';
 } catch {
   /* private mode */
 }

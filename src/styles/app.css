@@ -1555,6 +1555,7 @@ button.crumb:hover {
 .block-row {
   position: relative;
   margin: 1px 0;
+  padding-left: calc(var(--indent, 0) * 26px);
 }
 .block-row.dragging {
   opacity: 0.4;
@@ -1577,7 +1578,7 @@ button.crumb:hover {
 }
 .block-handles {
   position: absolute;
-  left: -50px;
+  left: calc(var(--indent, 0) * 26px - 50px);
   top: 3px;
   display: flex;
   opacity: 0;
@@ -3624,5 +3625,79 @@ figure:hover .file-caption.empty {
 @media (max-width: 720px) {
   .rel-block-name {
     flex-basis: 40%;
+  }
+}
+
+/* ---------------------------------------------------------------- 標題背景板
+   An H1 and everything under it share a panel; H2 and H3 sections get a bar
+   along their left side (drawn as backgrounds, so drop markers keep ::before
+   and ::after). Settings → 外觀. */
+
+:root:not([data-heading-panels='off']) .block-row:is(.sec, .m2, .m3) {
+  margin: 0;
+  /* Keep the headings' top margins inside the row, so the panel and bars have no gaps. */
+  display: flow-root;
+  padding-left: calc(var(--indent, 0) * 26px + var(--sec-pad, 0px) + var(--pad2, 0px) + var(--pad3, 0px));
+}
+:root:not([data-heading-panels='off']) .block-row.sec {
+  --sec-pad: 14px;
+  padding-right: 14px;
+  /* Opaque, so rows meet without seams. */
+  background-color: color-mix(in srgb, var(--panel) 70%, var(--bg));
+}
+:root:not([data-heading-panels='off']) .block-row.sec-start > .b-h1 {
+  margin-top: 8px;
+}
+:root:not([data-heading-panels='off']) .block-row.sec-start {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top-left-radius: 14px;
+  border-top-right-radius: 14px;
+}
+:root:not([data-heading-panels='off']) .block-row.sec-end {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+}
+:root:not([data-heading-panels='off']) .block-row.m2 {
+  --pad2: 16px;
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-size: 3px 100%;
+  background-position: calc(var(--sec-pad, 0px) + 1px) 0;
+}
+:root:not([data-heading-panels='off']) .block-row.m3 {
+  --pad3: 14px;
+  background-image:
+    linear-gradient(var(--accent), var(--accent)),
+    linear-gradient(color-mix(in srgb, var(--accent) 55%, transparent), color-mix(in srgb, var(--accent) 55%, transparent));
+  background-repeat: no-repeat;
+  background-size:
+    3px 100%,
+    2px 100%;
+  background-position:
+    calc(var(--sec-pad, 0px) + 1px) 0,
+    calc(var(--sec-pad, 0px) + var(--pad2, 0px) + 1px) 0;
+}
+/* An H3 with no H2 above it: only its own bar. */
+:root:not([data-heading-panels='off']) .block-row.m3:not(.m2) {
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 55%, transparent), color-mix(in srgb, var(--accent) 55%, transparent));
+  background-size: 2px 100%;
+  background-position: calc(var(--sec-pad, 0px) + 1px) 0;
+}
+:root:not([data-heading-panels='off']) .block-row:is(.sec, .m2, .m3) > .block-handles {
+  left: calc(var(--indent, 0) * 26px - 50px);
+}
+@media (max-width: 720px) {
+  :root:not([data-heading-panels='off']) .block-row.sec {
+    --sec-pad: 10px;
+    padding-right: 10px;
+  }
+  :root:not([data-heading-panels='off']) .block-row.m2 {
+    --pad2: 12px;
+  }
+  :root:not([data-heading-panels='off']) .block-row.m3 {
+    --pad3: 10px;
   }
 }

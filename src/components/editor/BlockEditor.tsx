@@ -709,6 +709,7 @@ function BlockList({
   // Blocks that just appeared (a new line, an opened toggle) fade in; the page's first render does not.
   const shownIds = useRef<Set<string> | null>(null);
   const visibleIds = blocks.filter((b) => !hidden.has(b.id)).map((b) => b.id);
+  const sections = useMemo(() => headingSections(blocks.filter((b) => !hidden.has(b.id))), [blocks, hidden]);
   const entering = shownIds.current ? new Set(visibleIds.filter((id) => !shownIds.current!.has(id))) : new Set<string>();
   useEffect(() => {
     shownIds.current = new Set(visibleIds);
@@ -763,8 +764,8 @@ function BlockList({
           <div
             key={b.id}
             data-row-id={b.id}
-            className={`block-row t-${b.type}${style}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
-            style={{ paddingLeft: indent * 26 }}
+            className={`block-row t-${b.type}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
+            style={{ '--indent': indent } as React.CSSProperties}
             onDragOver={(e) => {
               if (!dragId && e.dataTransfer.types.includes('Files')) {
                 e.preventDefault();
@@ -794,7 +795,7 @@ function BlockList({
               setDropAt(null);
             }}
           >
-            <div className="block-handles" style={{ left: indent * 26 - 52 }}>
+            <div className="block-handles">
               <button
                 className="handle-btn"
                 title="新增區塊"
@@ -1135,6 +1136,53 @@ function InlineSetName({ id, name, placeholder }: { id: string; name: string; pl
       }}
     />
   );
+}
+
+// ---------------------------------------------------------------- heading panels
+
+/**
+ * 標題背景板. An H1 and everything under it, up to the next H1 (its H2s and
+ * H3s included), share a panel; H2 and H3 sections are marked by a bar along
+ * their left side instead (the H3 bar thinner, inside the H2's).
+ * Returns each visible row's classes: " sec" (in an H1 panel) with
+ * " sec-start" / " sec-end" on its first and last row, " m2" and " m3"
+ * (in an H2 / H3 section).
+ */
+function headingSections(visible: Block[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let h1 = false;
+  let h2 = false;
+  let h3 = false;
+  let lastInPanel: string | null = null;
+  const close = () => {
+    if (lastInPanel) out.set(lastInPanel, `${out.get(lastInPanel) ?? ''} sec-end`);
+    lastInPanel = null;
+  };
+  for (const b of visible) {
+    const top = !(b.indent ?? 0);
+    let start = false;
+    if (top && b.type === 'h1') {
+      close();
+      h1 = true;
+      h2 = h3 = false;
+      start = true;
+    } else if (top && b.type === 'h2') {
+      h2 = true;
+      h3 = false;
+    } else if (top && b.type === 'h3') {
+      h3 = true;
+    }
+    let cls = '';
+    if (h1) {
+      cls += start ? ' sec sec-start' : ' sec';
+      lastInPanel = b.id;
+    }
+    if (h2) cls += ' m2';
+    if (h3) cls += ' m3';
+    if (cls) out.set(b.id, cls);
+  }
+  close();
+  return out;
 }
 
 // ---------------------------------------------------------------- relation block
