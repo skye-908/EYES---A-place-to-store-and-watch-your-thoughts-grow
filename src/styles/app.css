@@ -4032,12 +4032,22 @@ figure:hover .file-caption.empty {
   white-space: nowrap;
 }
 @media (max-width: 720px) {
-  /* Above the bottom navigation; out of the way while typing. */
+  /* Above the bottom navigation; while editing, it stays on top of the editing toolbar. */
   .browse-bar {
     margin-bottom: var(--nav-h);
   }
   .editing .browse-bar {
-    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--kbdbar-bottom, 0px) + var(--kbd-h, 0px) + 46px);
+    margin: 0;
+    z-index: 24;
+    padding: 2px 10px;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.18);
+  }
+  .editing .page-scroll {
+    padding-bottom: 140px;
   }
 }
 
@@ -4367,7 +4377,7 @@ figure:hover .file-caption.empty {
   height: calc(100dvh - var(--kbd-h, 0px));
 }
 .kbd-open .mobile-nav,
-.kbd-open .browse-bar {
+.kbd-open:not(:has(body.editing)) .browse-bar {
   display: none;
 }
 .kbd-open .page-scroll {
@@ -4669,4 +4679,141 @@ figure:hover .file-caption.empty {
 }
 .reminder-settings .field {
   margin-bottom: 8px;
+}
+
+/* ---- phone editing toolbar: colours, and its settings */
+.mobile-kbd-bar .kbd-tool-color,
+.toolbar-preview .kbd-tool-color,
+.tool-label.kbd-tool-color {
+  text-decoration: underline;
+  text-decoration-color: var(--c-red);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 3px;
+}
+.mobile-kbd-bar .kbd-tool-bg,
+.toolbar-preview .kbd-tool-bg,
+.tool-label.kbd-tool-bg {
+  color: var(--c-yellow);
+}
+.kbd-tool-bold {
+  font-weight: 800;
+}
+.kbd-tool-italic {
+  font-style: italic;
+}
+.mobile-kbd-bar button.on {
+  background: var(--accent-soft);
+  border-radius: 8px;
+}
+.mobile-palette {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 26;
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  overflow-x: auto;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.mobile-palette .swatch {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.toolbar-preview {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  margin: 8px 0 10px;
+  font-size: 18px;
+  color: var(--text-2);
+}
+.tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.tool-row.dragging {
+  opacity: 0.5;
+}
+.tool-row.drop {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.tool-grip {
+  cursor: grab;
+  touch-action: none;
+  color: var(--text-3);
+  padding: 2px 4px;
+  user-select: none;
+}
+.tool-label {
+  width: 26px;
+  text-align: center;
+  font-size: 17px;
+}
+.tool-unused {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+/* dragged sideways on its own row: shows the new indent */
+.block-row.drop-indent-in > :not(.block-handles) {
+  transform: translateX(26px);
+  transition: transform 0.12s;
+}
+.block-row.drop-indent-out > :not(.block-handles) {
+  transform: translateX(-20px);
+  transition: transform 0.12s;
+}
+.block-row.drop-indent-in::before,
+.block-row.drop-indent-out::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--indent, 0) * 26px + 8px);
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.block-row.drop-indent-out::before {
+  left: calc(var(--indent, 0) * 26px - 22px);
+}
+
+/* ---- a page swiped in from the side (phones) */
+.swipe-in {
+  animation: swipe-in 0.22s ease-out both;
+}
+.swipe-in.from-left {
+  animation-name: swipe-in-left;
+}
+@keyframes swipe-in {
+  from {
+    transform: translateX(40%);
+    opacity: 0.3;
+  }
+}
+@keyframes swipe-in-left {
+  from {
+    transform: translateX(-40%);
+    opacity: 0.3;
+  }
 }

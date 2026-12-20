@@ -64,6 +64,8 @@ let shown = location.hash;
 /** The hash a transition is already moving to (popstate and hashchange both fire for one change). */
 let target = shown;
 let direction: 'forward' | 'back' = 'back';
+/** The next change brings its own animation (a swipe): no view transition. */
+let instant = false;
 const listeners = new Set<() => void>();
 
 function onLocation() {
@@ -78,7 +80,9 @@ function onLocation() {
   };
   const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
   const still = document.documentElement.dataset.motion === 'off' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!doc.startViewTransition || still || document.visibilityState !== 'visible') {
+  const skip = instant;
+  instant = false;
+  if (!doc.startViewTransition || still || skip || document.visibilityState !== 'visible') {
     shown = next;
     listeners.forEach((l) => l());
     return;
@@ -99,4 +103,10 @@ function subscribe(cb: () => void) {
 export function useRoute(): Route {
   const hash = useSyncExternalStore(subscribe, () => shown);
   return parseHash(hash);
+}
+
+/** Go to a route without the page transition (the caller animates it). */
+export function navigateInstant(r: Route, replace = false): void {
+  instant = true;
+  navigate(r, replace);
 }

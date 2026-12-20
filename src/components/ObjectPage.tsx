@@ -29,6 +29,7 @@ import { ValueEditor } from './RelationValue';
 import { TopBar } from './TopBar';
 import { appAlert, appConfirm } from './dialogs';
 import { useBrowse } from '../state/browse';
+import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 
 export function ObjectPage({ id }: { id: string }) {
   const space = useSpace();
@@ -58,9 +59,9 @@ export function ObjectPage({ id }: { id: string }) {
       <div className="main-col">
         <TopBar obj={obj} />
         {/* Keyed by the object: another page starts at its top, not where the last one was scrolled to. */}
-        <div className="page-scroll" key={obj.id}>
+        <SwipePage key={obj.id} id={obj.id}>
           <ObjectBody obj={obj} />
-        </div>
+        </SwipePage>
         <BrowseBar id={obj.id} />
       </div>
       {relationsOpen && <RelationsPanel obj={obj} />}
@@ -548,5 +549,19 @@ function BrowseBar({ id }: { id: string }) {
         <Icon name="forward" size={18} />
       </button>
     </nav>
+  );
+}
+
+/** The page's scroller; on phones a swipe goes to the previous / next object (see swipeNav). */
+function SwipePage({ id, children }: { id: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { ids } = useBrowse();
+  const i = ids.indexOf(id);
+  useSwipeNav(ref, i > 0 ? ids[i - 1] : undefined, i >= 0 && i < ids.length - 1 ? ids[i + 1] : undefined);
+  const [enter] = useState(takeSwipeEntry);
+  return (
+    <div className="page-scroll" ref={ref}>
+      <div className={enter ? `swipe-in ${enter}` : undefined}>{children}</div>
+    </div>
   );
 }

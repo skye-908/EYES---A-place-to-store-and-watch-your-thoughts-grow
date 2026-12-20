@@ -493,3 +493,108 @@ test('Backspace on an empty line under a 數字條 removes the line, not the 數
   await page.keyboard.press('Backspace');
   await expect(page.locator('.progress-rel')).toBeVisible();
 });
+
+test('text colour and background: the selection bar on computers, the toolbar on phones', async ({ page }) => {
+  await newPageTitled(page, '顏色測試');
+  await page.keyboard.type('紅色的字');
+  await page.waitForTimeout(300);
+  // Select the text.
+  await page.locator('.editor .editable', { hasText: '紅色的字' }).evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const s = window.getSelection()!;
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+  if (isMobile(page)) {
+    const bar = page.locator('.mobile-kbd-bar');
+    // Not on the default toolbar any more: "/", "@" and the indent arrows.
+    for (const name of ['指令選單', '提及', '縮排', '取消縮排']) await expect(bar.getByRole('button', { name, exact: true })).toHaveCount(0);
+    await bar.getByRole('button', { name: '文字顏色' }).click();
+    await page.getByRole('group', { name: '文字顏色' }).getByRole('button', { name: '文字紅' }).click();
+  } else {
+    await page.locator('.format-bar').getByTitle('文字顏色與背景').click();
+    await page.locator('.fmt-palette').getByRole('button', { name: '文字紅' }).click();
+  }
+  await expect(page.locator('.editor [data-color="red"]')).toHaveText('紅色的字');
+  if (isMobile(page)) {
+    // Nothing selected: the whole block gets the background.
+    await page.locator('.editor .editable', { hasText: '紅色的字' }).click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '背景顏色' }).click();
+    await page.getByRole('group', { name: '背景顏色' }).getByRole('button', { name: '背景黃' }).click();
+    await expect(page.locator('.editor .block-row.bg-yellow')).toHaveCount(1);
+  }
+});
+
+test('the phone toolbar is set in 設定: buttons taken out, put back and reordered', async ({ page }) => {
+  await page.goto('/#/settings');
+  const card = page.locator('.toolbar-settings');
+  await card.getByRole('button', { name: '加入 指令選單' }).click();
+  await expect(card.locator('.tool-row').last()).toContainText('指令選單');
+  await card.getByRole('button', { name: '上移 指令選單' }).click();
+  await card.getByRole('button', { name: '移除 粗體' }).click();
+  const names = await card.locator('.tool-row .grow').allTextContents();
+  expect(names).toEqual(['待辦', '斜體', '文字顏色', '背景顏色', '區塊選單', '指令選單', '收起鍵盤']);
+  if (isMobile(page)) {
+    await newPageTitled(page, '工具列測試');
+    const bar = page.locator('.mobile-kbd-bar');
+    await expect(bar.getByRole('button', { name: '指令選單' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: '粗體' })).toHaveCount(0);
+  }
+});
+
+test('dragging a block sideways on its own row indents or outdents it', async ({ page }) => {
+  await newPageTitled(page, '縮排測試');
+  await page.keyboard.type('上一行');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('要縮排的行');
+  await page.waitForTimeout(400);
+  const row = page.locator('.block-row', { has: page.locator('.editable', { hasText: '要縮排的行' }) });
+  if (isMobile(page)) {
+    await longPressDrag(page, '要縮排的行', (r) => [r.left + 110, r.top + r.height / 2], '要縮排的行');
+  } else {
+    await row.hover();
+    const h = (await row.getByRole('button', { name: '區塊選單' }).boundingBox())!;
+    const r = (await row.boundingBox())!;
+    await row.getByRole('button', { name: '區塊選單' }).dragTo(row, { sourcePosition: { x: 5, y: 5 }, targetPosition: { x: h.x - r.x + 5 + 90, y: r.height / 2 } });
+  }
+  await expect(row).toHaveAttribute('style', /--indent: 1/);
+});
+
+test('phones: the previous / next bar stays above the editing toolbar, and a swipe changes page', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  await expect(page.locator('.set .grid tbody .name-cell')).toHaveCount(3);
+  const names = (await page.locator('.set .grid tbody .name-cell').allTextContents()).map((n) => n.trim());
+  await page.locator('.set .grid tbody .name-cell').first().click();
+  await expect(page.locator('.title-input')).toHaveText(names[0]);
+  // Editing: the bar sits on the toolbar.
+  await page.locator('.editor .editable').first().click();
+  const bar = page.getByRole('navigation', { name: '同一集合的物件' });
+  await expect(page.locator('.mobile-kbd-bar')).toBeVisible();
+  await expect(bar).toBeVisible();
+  const [b, k] = [await bar.boundingBox(), await page.locator('.mobile-kbd-bar').boundingBox()];
+  expect(b!.y + b!.height).toBeLessThanOrEqual(k!.y + 1);
+  await page.locator('.mobile-kbd-bar').getByRole('button', { name: '收起鍵盤' }).click();
+  // A swipe to the left: the next object.
+  await page.locator('.page-scroll').evaluate(async (el) => {
+    const w = window.innerWidth;
+    const y = window.innerHeight / 2;
+    const fire = (type: string, x: number) => {
+      const t = new Touch({ identifier: 9, target: el, clientX: x, clientY: y });
+      el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], targetTouches: type === 'touchend' ? [] : [t], changedTouches: [t] }));
+    };
+    fire('touchstart', w * 0.8);
+    for (const x of [w * 0.75, w * 0.6, w * 0.4, w * 0.3]) {
+      fire('touchmove', x);
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    fire('touchend', w * 0.3);
+  });
+  await expect(page.locator('.title-input')).toHaveText(names[1]);
+  await expect(bar).toContainText(`2/3`);
+});

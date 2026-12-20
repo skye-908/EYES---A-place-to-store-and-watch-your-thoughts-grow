@@ -40,6 +40,7 @@ import { ActivityBlock, BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, Object
 import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
 import { allBlocks, editTodoName } from '../../lib/blocks';
+import { TOOLS, useToolbar, type ToolId } from './toolbar';
 import { FOCUS_BLOCK_KEY } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 
@@ -49,6 +50,8 @@ interface DropAt {
   id: string;
   after: boolean;
   side?: 'left' | 'right';
+  /** Dragged sideways on its own row: one level in (1) or out (-1). */
+  indent?: 1 | -1;
 }
 
 interface SlashState {
@@ -791,7 +794,14 @@ function BlockList({
   const dropTarget = (row: HTMLElement, target: Block, x: number, y: number): DropAt | null => {
     const r = row.getBoundingClientRect();
     const dragged = dragRef.current ? blocksRef.current.find((b) => b.id === dragRef.current) : undefined;
-    if (dragged && dragged.id === target.id) return null;
+    if (dragged && dragged.id === target.id) {
+      // Sideways on its own row: indent (right) or outdent (left), like Anytype.
+      const dx = x - dragStartX.current;
+      const level = target.indent ?? 0;
+      if (dx > 36 && level < 4) return { id: target.id, after: false, indent: 1 };
+      if (dx < -36 && level > 0) return { id: target.id, after: false, indent: -1 };
+      return null;
+    }
     const sideOk = !nested && dragged && dragged.type !== 'columns' && (target.type !== 'columns' || (target.columns?.length ?? 2) < 5);
     if (sideOk && x < r.left + r.width * 0.18) return { id: target.id, after: false, side: 'left' };
     if (sideOk && x > r.right - r.width * 0.18) return { id: target.id, after: false, side: 'right' };
@@ -800,6 +810,11 @@ function BlockList({
 
   /** Put a dragged block where it was dropped: above / below, or beside the target (columns). */
   const placeBlock = (id: string, at: DropAt) => {
+    if (at.indent) {
+      const b = blocksRef.current.find((x) => x.id === id);
+      if (b) patchBlock(id, { indent: Math.max(0, Math.min(4, (b.indent ?? 0) + at.indent)) });
+      return;
+    }
     if (!at.side) {
       moveBlock(id, at.id, at.after);
       return;
@@ -824,6 +839,8 @@ function BlockList({
 
   const dragRef = useRef<string | null>(null);
   dragRef.current = dragId;
+  /** Where the drag started (x): dragging sideways on its own row indents. */
+  const dragStartX = useRef(0);
 
   /**
    * Phones: long-press a block that is not being edited, then drag it (up or down, or
@@ -837,6 +854,7 @@ function BlockList({
     const t0 = e.touches[0];
     if ((t0.target as HTMLElement).closest('button, input, textarea, select, a, .link-card, .set, .card, .kanban-card')) return;
     const start = { x: t0.clientX, y: t0.clientY };
+    dragStartX.current = t0.clientX;
     let dragging = false;
     let target: DropAt | null = null;
     const scroller = rootRef.current?.closest<HTMLElement>('.page-scroll');
@@ -862,7 +880,8 @@ function BlockList({
         if (t.clientY < r.top + 60) scroller.scrollBy(0, -14);
         else if (t.clientY > r.bottom - 60) scroller.scrollBy(0, 14);
       }
-      const over = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('[data-row-id]');
+      // The row under the finger (its own row when it has not left it: sideways = indent).
+      const over = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('[data-row-id]') ?? (Math.abs(t.clientY - start.y) < 30 ? row : null);
       if (!over || !rootRef.current?.contains(over) || over.closest('.columns')) return;
       const b = blocksRef.current.find((x) => x.id === over.dataset.rowId);
       target = b ? dropTarget(over, b, t.clientX, t.clientY) : null;
@@ -983,7 +1002,7 @@ function BlockList({
           <div
             key={b.id}
             data-row-id={b.id}
-            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.side ? `drop-${dropAt.side}` : dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
+            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.indent ? `drop-indent-${dropAt.indent > 0 ? 'in' : 'out'}` : dropAt.side ? `drop-${dropAt.side}` : dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
             style={{ '--indent': indent } as React.CSSProperties}
             onTouchStart={(e) => rowTouchStart(b.id, e)}
             onDragOver={(e) => {
@@ -1034,6 +1053,7 @@ function BlockList({
                 draggable
                 onDragStart={(e) => {
                   setDragId(b.id);
+                  dragStartX.current = e.clientX;
                   e.dataTransfer.effectAllowed = 'move';
                   e.dataTransfer.setData('text/plain', b.id);
                 }}
@@ -1148,6 +1168,11 @@ function BlockList({
           if (!focusedId) return;
           const el = elOf(focusedId);
           if (el) startMention(focusedId, caretOffset(el), false);
+        }}
+        onBlockColor={(k, c) => {
+          if (!focusedId) return;
+          const el = elOf(focusedId);
+          patchBlock(focusedId, { [k]: c ?? undefined }, el ? { id: focusedId, at: caretOffset(el) } : undefined);
         }}
       />
     </div>
@@ -1661,6 +1686,36 @@ function SlashMenu({
 
 // ---------------------------------------------------------------- format bar
 
+/** Colour the selected text (or its background); false when nothing is selected. */
+function paintSelection(attr: 'data-color' | 'data-bg', c: OptionColor | null): boolean {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  const host = (range.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range.commonAncestorContainer.parentElement)?.closest<HTMLElement>('.editable');
+  if (!host) return false;
+  const frag = range.extractContents();
+  // Drop the same attribute inside the selection, then wrap it once.
+  frag.querySelectorAll(`[${attr}]`).forEach((n) => n.removeAttribute(attr));
+  let node: Node = frag;
+  if (c) {
+    const span = document.createElement('span');
+    span.setAttribute(attr, c);
+    span.appendChild(frag);
+    node = span;
+  }
+  const last = node.nodeType === 11 ? node.lastChild : node;
+  range.insertNode(node);
+  if (last) {
+    const r = document.createRange();
+    r.setStartAfter(last);
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  host.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
 function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -1683,31 +1738,7 @@ function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
   if (!pos) return null;
   const run = (cmd: string, arg?: string) => document.execCommand(cmd, false, arg);
   const paint = (attr: 'data-color' | 'data-bg', c: OptionColor | null) => {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-    const range = sel.getRangeAt(0);
-    const host = (range.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range.commonAncestorContainer.parentElement)?.closest<HTMLElement>('.editable');
-    if (!host) return;
-    const frag = range.extractContents();
-    // Drop the same attribute inside the selection, then wrap it once.
-    frag.querySelectorAll(`[${attr}]`).forEach((n) => n.removeAttribute(attr));
-    let node: Node = frag;
-    if (c) {
-      const span = document.createElement('span');
-      span.setAttribute(attr, c);
-      span.appendChild(frag);
-      node = span;
-    }
-    const last = node.nodeType === 11 ? node.lastChild : node;
-    range.insertNode(node);
-    if (last) {
-      const r = document.createRange();
-      r.setStartAfter(last);
-      r.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(r);
-    }
-    host.dispatchEvent(new Event('input', { bubbles: true }));
+    paintSelection(attr, c);
     setPaletteOpen(false);
   };
   const btn = (label: string, title: string, fn: () => void, cls = '') => (
@@ -1783,7 +1814,10 @@ function MobileBar({
   onTodo,
   onMention,
   onMenu,
+  onBlockColor,
 }: {
+  /** Colour the whole block (when no text is selected). */
+  onBlockColor: (k: 'color' | 'bg', c: OptionColor | null) => void;
   focusedId: string | null;
   root: React.RefObject<HTMLDivElement | null>;
   /** The block's menu (move, copy, pin to home, delete…): phones have no handles to open it. */
@@ -1795,6 +1829,15 @@ function MobileBar({
 }) {
   const [active, setActive] = useState(false);
   const [bottom, setBottom] = useState(0);
+  const tools = useToolbar((s) => s.tools);
+  const [palette, setPalette] = useState<'data-color' | 'data-bg' | null>(null);
+  // The bars above it (previous / next) sit on it.
+  useEffect(() => {
+    document.documentElement.style.setProperty('--kbdbar-bottom', `${bottom}px`);
+  }, [bottom]);
+  useEffect(() => {
+    if (!active) setPalette(null);
+  }, [active]);
   useEffect(() => {
     const onFocus = () => {
       const a = document.activeElement;
@@ -1819,9 +1862,11 @@ function MobileBar({
     return () => document.body.classList.remove('editing');
   }, [active]);
   if (!active || !focusedId) return null;
-  const btn = (label: string, aria: string, fn: () => void) => (
+  const btn = (id: ToolId, fn: () => void, on = false) => (
     <button
-      aria-label={aria}
+      key={id}
+      aria-label={TOOLS[id].name}
+      className={`kbd-tool-${id} ${on ? 'on' : ''}`}
       onMouseDown={(e) => e.preventDefault()}
       onTouchEnd={(e) => {
         e.preventDefault();
@@ -1829,20 +1874,59 @@ function MobileBar({
       }}
       onClick={fn}
     >
-      {label}
+      {TOOLS[id].label}
+    </button>
+  );
+  const act: Record<ToolId, () => void> = {
+    todo: onTodo,
+    bold: () => document.execCommand('bold'),
+    italic: () => document.execCommand('italic'),
+    underline: () => document.execCommand('underline'),
+    strike: () => document.execCommand('strikeThrough'),
+    code: () => {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) document.execCommand('insertHTML', false, `<code>${escapeHtml(sel.toString())}</code>`);
+    },
+    color: () => setPalette(palette === 'data-color' ? null : 'data-color'),
+    bg: () => setPalette(palette === 'data-bg' ? null : 'data-bg'),
+    menu: onMenu,
+    hide: () => (document.activeElement as HTMLElement | null)?.blur(),
+    slash: onSlash,
+    mention: onMention,
+    indent: () => onIndent(1),
+    outdent: () => onIndent(-1),
+  };
+  // A colour: the selected text, or (nothing selected) the whole block.
+  const pick = (c: OptionColor | null) => {
+    const attr = palette!;
+    if (!paintSelection(attr, c)) onBlockColor(attr === 'data-color' ? 'color' : 'bg', c);
+    setPalette(null);
+  };
+  const swatch = (c: OptionColor | null) => (
+    <button
+      key={c ?? 'none'}
+      className={`swatch ${palette === 'data-color' ? 'fg' : 'bg'} ${c ? `c-${c}` : 'none'}`}
+      aria-label={`${palette === 'data-color' ? '文字' : '背景'}${c ? COLOR_NAME[c] : '預設'}`}
+      onMouseDown={(e) => e.preventDefault()}
+      onTouchEnd={(e) => {
+        e.preventDefault();
+        pick(c);
+      }}
+      onClick={() => pick(c)}
+    >
+      {palette === 'data-color' && c ? 'A' : ''}
     </button>
   );
   return (
-    <div className="mobile-kbd-bar" style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
-      {btn('/', '指令選單', onSlash)}
-      {btn('☑', '待辦', onTodo)}
-      {btn('→', '縮排', () => onIndent(1))}
-      {btn('←', '取消縮排', () => onIndent(-1))}
-      {btn('B', '粗體', () => document.execCommand('bold'))}
-      {btn('I', '斜體', () => document.execCommand('italic'))}
-      {btn('@', '提及', onMention)}
-      {btn('⋮', '區塊選單', onMenu)}
-      {btn('⌄', '收起鍵盤', () => (document.activeElement as HTMLElement | null)?.blur())}
-    </div>
+    <>
+      {palette && (
+        <div className="mobile-palette" role="group" aria-label={palette === 'data-color' ? '文字顏色' : '背景顏色'} style={{ bottom: `calc(${bottom + 46}px + var(--kbd-h, 0px))` }}>
+          {[null, ...OPTION_COLORS].map(swatch)}
+        </div>
+      )}
+      <div className="mobile-kbd-bar" style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
+        {tools.map((id) => btn(id, act[id], (id === 'color' && palette === 'data-color') || (id === 'bg' && palette === 'data-bg')))}
+      </div>
+    </>
   );
 }
