@@ -62,7 +62,7 @@ export async function createSpace(name: string, icon: string, withSamples = fals
   return built.space;
 }
 
-export async function updateSpace(id: Id, patch: Partial<Pick<Space, 'name' | 'icon'>>): Promise<void> {
+export async function updateSpace(id: Id, patch: Partial<Pick<Space, 'name' | 'icon' | 'greetings'>>): Promise<void> {
   await db.spaces.update(id, { ...patch, updatedAt: now() });
 }
 

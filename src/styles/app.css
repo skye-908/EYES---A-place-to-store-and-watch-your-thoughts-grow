@@ -4942,3 +4942,22 @@ figure:hover .file-caption.empty {
   flex-wrap: wrap;
   margin: 4px 0 8px;
 }
+
+/* ---- 空間設定: the home page's greetings */
+.greeting-settings {
+  margin-top: 12px;
+}
+.greeting-settings h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+.greeting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.greeting-label {
+  flex: none;
+  width: 92px;
+}

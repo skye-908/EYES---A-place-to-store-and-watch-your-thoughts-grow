@@ -668,3 +668,52 @@ test('phones: the previous / next bar stays above the editing toolbar, and a swi
   await expect(page.locator('.title-input')).toHaveText(names[1]);
   await expect(bar).toContainText(`2/3`);
 });
+
+test('going back returns to where the page was scrolled', async ({ page }) => {
+  await newPageTitled(page, '長頁面');
+  for (let i = 1; i <= 45; i++) {
+    await page.keyboard.insertText(`第 ${i} 行`);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(600);
+  const scroller = page.locator('.page-scroll');
+  await scroller.evaluate((el) => el.scrollTo(0, 700));
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(600);
+  const before = await scroller.evaluate((el) => el.scrollTop);
+  // Somewhere else, then back.
+  await page.evaluate(() => {
+    history.pushState(null, '', '#/settings');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  await expect(page.locator('.settings')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.title-input')).toHaveText('長頁面');
+  await expect.poll(() => page.locator('.page-scroll').evaluate((el) => el.scrollTop)).toBeGreaterThan(before - 5);
+});
+
+/** Change page inside the app (no reload, so saves still under way finish). */
+async function go(page: Page, hash: string) {
+  await page.evaluate((h) => {
+    history.pushState(null, '', h);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  }, hash);
+}
+
+test('空間設定: the home page greeting for each time of day can be changed', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-03-01T20:30:00'));
+  await page.goto('/#/settings');
+  await page.getByLabel('晚上問候語').fill('辛苦了！');
+  await page.getByLabel('晚上問候語').press('Enter');
+  await page.getByLabel('早上問候語').fill('早晨');
+  await page.getByLabel('早上問候語').press('Enter');
+  await go(page, '#/');
+  await expect(page.locator('.home-greet')).toContainText('辛苦了！');
+  await expect(page.locator('.home-greet')).not.toContainText('辛苦了！，');
+  // Emptied: back to the default.
+  await go(page, '#/settings');
+  await expect(page.getByLabel('晚上問候語')).toHaveValue('辛苦了！');
+  await page.getByLabel('晚上問候語').fill('');
+  await page.getByLabel('晚上問候語').press('Enter');
+  await go(page, '#/');
+  await expect(page.locator('.home-greet')).toContainText('晚安，');
+});

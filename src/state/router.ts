@@ -71,15 +71,55 @@ let direction: 'forward' | 'back' = 'back';
 let instant = false;
 const listeners = new Set<() => void>();
 
+// Where each page was scrolled to, so going back returns to the same place
+// (a long inline collection, a long page…). Kept for the session.
+const scrollMemory = new Map<string, number>();
+const scroller = () => document.querySelector<HTMLElement>('.page-area .page-scroll, .main .page-scroll');
+let restoring = 0;
+
+function rememberScroll(hash: string) {
+  const el = scroller();
+  if (el) scrollMemory.set(hash, el.scrollTop);
+}
+
+/** Scroll the new page back to where it was; its content may still be loading, so keep trying for a moment. */
+function restoreScroll(hash: string) {
+  const top = scrollMemory.get(hash);
+  const run = ++restoring;
+  if (!top) return;
+  const until = performance.now() + 2000;
+  let stop = false;
+  const cancel = () => (stop = true);
+  window.addEventListener('wheel', cancel, { once: true, passive: true });
+  window.addEventListener('touchstart', cancel, { once: true, passive: true });
+  window.addEventListener('keydown', cancel, { once: true });
+  const step = () => {
+    if (stop || run !== restoring) return;
+    const el = scroller();
+    if (el) {
+      el.scrollTop = top;
+      if (Math.abs(el.scrollTop - top) < 2 && el.scrollHeight - el.clientHeight >= top) {
+        // Reached; hold it a little longer while late content (images, sets) settles.
+        if (performance.now() > until - 1500) return;
+      }
+    }
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function onLocation() {
   const next = location.hash;
   const dir = direction;
   direction = 'back'; // a popstate is the back (or forward) button
   if (next === target) return;
   target = next;
+  rememberScroll(shown);
+  const after = () => (dir === 'back' ? restoreScroll(next) : ++restoring);
   const commit = () => {
     shown = next;
     flushSync(() => listeners.forEach((l) => l()));
+    after();
   };
   const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
   const still = document.documentElement.dataset.motion === 'off' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -88,6 +128,7 @@ function onLocation() {
   if (!doc.startViewTransition || still || skip || document.visibilityState !== 'visible') {
     shown = next;
     listeners.forEach((l) => l());
+    after();
     return;
   }
   document.documentElement.dataset.nav = dir;

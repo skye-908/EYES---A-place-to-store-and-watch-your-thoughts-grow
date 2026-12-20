@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addFile, deleteForever, deleteSpace, ensureHome, setArchived, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
-import type { Block, EyesObject } from '../db/schema';
+import type { Block, EyesObject, Space } from '../db/schema';
 import { newId } from '../lib/id';
 import { htmlToText } from '../lib/sanitize';
 import { SLASH_ITEMS } from './editor/blockTypes';
@@ -25,12 +25,56 @@ import { EditTodosSection } from './EditTodos';
 
 // ---------------------------------------------------------------- home
 
+/** The four times of day for the home page's greeting, and what each says unless changed. */
+export const GREETING_SLOTS = [
+  { label: '深夜', hours: '0–5 點', text: '夜深了' },
+  { label: '早上', hours: '5–12 點', text: '早安' },
+  { label: '下午', hours: '12–18 點', text: '午安' },
+  { label: '晚上', hours: '18–24 點', text: '晚安' },
+];
+
+export function greetingFor(space: Space, hour: number): string {
+  const i = hour < 5 ? 0 : hour < 12 ? 1 : hour < 18 ? 2 : 3;
+  return space.greetings?.[i]?.trim() || GREETING_SLOTS[i].text;
+}
+
+/** 問候語: the greeting for each time of day, in 空間設定. */
+function GreetingSettings({ space }: { space: Space }) {
+  const save = (i: number, v: string) => {
+    const next = GREETING_SLOTS.map((_s, j) => (j === i ? v.trim() : (space.greetings?.[j] ?? '')));
+    if (next.every((x, j) => x === (space.greetings?.[j] ?? ''))) return;
+    void updateSpace(space.id, { greetings: next.some(Boolean) ? next : undefined });
+  };
+  return (
+    <div className="greeting-settings">
+      <h3>首頁問候語</h3>
+      {GREETING_SLOTS.map((s, i) => (
+        <label key={`${space.id}${i}`} className="greeting-row">
+          <span className="greeting-label">
+            {s.label}
+            <span className="muted small"> {s.hours}</span>
+          </span>
+          <input
+            className="input grow"
+            aria-label={`${s.label}問候語`}
+            placeholder={s.text}
+            defaultValue={space.greetings?.[i] ?? ''}
+            key={`${space.greetings?.[i] ?? ''}`}
+            onBlur={(e) => save(i, e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </label>
+      ))}
+      <p className="muted small">留空就用預設的問候語。</p>
+    </div>
+  );
+}
+
 export function Home() {
   const space = useSpace();
   const openSearch = useUI((s) => s.openSearch);
   const quick = space.typeList.filter((t) => t.layout !== 'collection' && t.layout !== 'set').slice(0, 6);
-  const hour = new Date().getHours();
-  const greet = hour < 5 ? '夜深了' : hour < 12 ? '早安' : hour < 18 ? '午安' : '晚安';
+  const greet = greetingFor(space.space, new Date().getHours());
   const home = space.home;
   const [editing, setEditing] = useState(false);
   const coverPop = usePopover();
@@ -76,7 +120,9 @@ export function Home() {
           )}
           <div className="home-head">
             <h1 className="home-greet">
-              {greet}，<span className="muted">{space.space.icon} {space.space.name}</span>
+              {greet}
+              {/[，。！？!?,.~～…]$/.test(greet) ? ' ' : '，'}
+              <span className="muted">{space.space.icon} {space.space.name}</span>
             </h1>
             <button className={`btn small ${editing ? 'primary' : 'ghost'}`} aria-pressed={editing} onClick={() => setEditing(!editing)}>
               {editing ? (
@@ -477,6 +523,7 @@ export function Settings() {
               />
             </div>
             <p className="muted small">建立於 {formatDate(space.space.createdAt)} · {space.all.length} 個物件</p>
+            <GreetingSettings space={space.space} />
             {space.spaces.length > 1 && (
               <button
                 className="btn danger small"

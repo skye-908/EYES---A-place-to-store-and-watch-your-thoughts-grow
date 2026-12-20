@@ -8,6 +8,8 @@ export interface Space {
   id: Id;
   name: string;
   icon: string;
+  /** The home page's greetings: 深夜 (0–5), 早上 (5–12), 下午 (12–18), 晚上 (18–24); unset ones use the defaults. */
+  greetings?: string[];
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;

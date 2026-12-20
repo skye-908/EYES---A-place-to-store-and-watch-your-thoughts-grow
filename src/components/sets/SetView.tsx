@@ -105,7 +105,15 @@ export function SetView({
   const view = views.find((v) => v.id === store.activeViewId) ?? views[0];
   const isCollection = !!obj.items;
   const [q, setQ] = useState('');
-  const [expanded, setExpanded] = useState(false);
+  // 顯示全部 stays open for the session, so coming back to the page finds the same rows (and scroll place).
+  const expandKey = `eyes-set-expanded:${obj.id}:${view?.id ?? ''}`;
+  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  const expanded = expandedMap[expandKey] ?? sessionStorage.getItem(expandKey) === '1';
+  const setExpanded = (v: boolean) => {
+    if (v) sessionStorage.setItem(expandKey, '1');
+    else sessionStorage.removeItem(expandKey);
+    setExpandedMap((m) => ({ ...m, [expandKey]: v }));
+  };
   const settings = usePopover();
   const tplPop = usePopover();
   const [settingsTab, setSettingsTab] = useState<'filter' | 'sort' | 'fields' | 'view'>('view');
