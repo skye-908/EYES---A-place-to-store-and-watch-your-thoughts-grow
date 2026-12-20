@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 
 export type Route =
   | { name: 'home' }
@@ -50,21 +51,52 @@ export function navigate(r: Route, replace = false): void {
   if (location.hash === h) return;
   if (replace) history.replaceState(null, '', h);
   else history.pushState(null, '', h);
+  direction = 'forward';
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
 export const openObject = (id: string) => navigate({ name: 'object', id });
 
+// The route the app shows. It changes inside a view transition (when the
+// browser has them and animations are on), so pages slide in instead of
+// snapping; the back button slides the other way.
+let shown = location.hash;
+/** The hash a transition is already moving to (popstate and hashchange both fire for one change). */
+let target = shown;
+let direction: 'forward' | 'back' = 'back';
+const listeners = new Set<() => void>();
+
+function onLocation() {
+  const next = location.hash;
+  const dir = direction;
+  direction = 'back'; // a popstate is the back (or forward) button
+  if (next === target) return;
+  target = next;
+  const commit = () => {
+    shown = next;
+    flushSync(() => listeners.forEach((l) => l()));
+  };
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  const still = document.documentElement.dataset.motion === 'off' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!doc.startViewTransition || still || document.visibilityState !== 'visible') {
+    shown = next;
+    listeners.forEach((l) => l());
+    return;
+  }
+  document.documentElement.dataset.nav = dir;
+  doc.startViewTransition(commit);
+}
+window.addEventListener('hashchange', onLocation);
+window.addEventListener('popstate', onLocation);
+
 function subscribe(cb: () => void) {
-  window.addEventListener('hashchange', cb);
-  window.addEventListener('popstate', cb);
+  listeners.add(cb);
   return () => {
-    window.removeEventListener('hashchange', cb);
-    window.removeEventListener('popstate', cb);
+    listeners.delete(cb);
   };
 }
 
 export function useRoute(): Route {
-  const hash = useSyncExternalStore(subscribe, () => location.hash);
+  const hash = useSyncExternalStore(subscribe, () => shown);
   return parseHash(hash);
 }

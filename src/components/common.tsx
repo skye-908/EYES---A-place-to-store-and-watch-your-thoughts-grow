@@ -305,51 +305,7 @@ export function usePopover() {
 
 // ---------------------------------------------------------------- emoji picker
 
-const EMOJI_GROUPS: [string, string][] = [
-  ['常用', '📄 🗒️ ✅ ☑️ 📌 ⭐ 💡 🔥 🎯 🚀 📚 📖 ✏️ 🧠 💭 🌱 🌳 🌸 🌙 ☀️ 👁️ 🔖 🗂️ 🔎'],
-  ['表情', '😀 😄 😊 🙂 😉 😍 🤔 😴 😎 🥳 😢 😡 🤯 😇 🤗 🙃'],
-  ['人物', '👤 👥 🧑‍💻 👩‍🎨 🧑‍🍳 👨‍🏫 🧑‍🔬 🦸 🧘 🏃 👋 👏 🙏 💪'],
-  ['物品', '💼 📦 🧰 🔧 🔑 🎁 📷 🎧 🎮 🖥️ 📱 ⌚ 💰 🧾 📅 🗓️ ⏰ 🏷️ 📎 ✂️'],
-  ['自然', '🌍 🌊 ⛰️ 🌲 🍀 🌻 🍁 🌈 ❄️ ⚡ 🐱 🐶 🦊 🐦 🦋 🐝'],
-  ['飲食', '☕ 🍵 🍰 🍎 🍋 🍕 🍜 🍣 🥗 🍷'],
-  ['符號', '❤️ 🧡 💛 💚 💙 💜 🖤 ✨ ⚠️ ❓ ❗ ➕ 🔴 🟠 🟡 🟢 🔵 🟣'],
-];
-
-export function EmojiPicker({ onPick, onRemove }: { onPick: (e: string) => void; onRemove?: () => void }) {
-  const [custom, setCustom] = useState('');
-  return (
-    <div className="emoji-picker">
-      <div className="emoji-top">
-        <input
-          className="input"
-          placeholder="貼上任何表情符號…"
-          value={custom}
-          onChange={(e) => setCustom(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && custom.trim() && onPick(Array.from(custom.trim())[0] ?? '')}
-        />
-        {onRemove && (
-          <button className="btn ghost small" onClick={onRemove}>
-            移除
-          </button>
-        )}
-      </div>
-      <div className="emoji-scroll">
-        {EMOJI_GROUPS.map(([label, list]) => (
-          <div key={label}>
-            <div className="emoji-label">{label}</div>
-            <div className="emoji-grid">
-              {list.split(' ').map((e) => (
-                <button key={e} className="emoji" onClick={() => onPick(e)}>
-                  {e}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
+export { EmojiPicker } from './EmojiPicker';
 
 // ---------------------------------------------------------------- bits
 

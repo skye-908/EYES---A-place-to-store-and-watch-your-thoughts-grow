@@ -272,3 +272,39 @@ test('importing from Anytype shows its progress, in the app and in the notificat
     expect.stringMatching(/^已匯入「我的 Anytype」：新增 \d+、更新 0$/),
   ]);
 });
+
+test('the emoji picker has every emoji, searchable in Chinese and English, with recents and skin tones', async ({ page }) => {
+  await newPageTitled(page, '表情測試');
+  await page.getByRole('button', { name: /新增圖示/ }).click();
+  const picker = page.locator('.emoji-picker');
+  await expect(picker.locator('.emoji-section').first()).toBeVisible();
+  // Far more than the old hand-picked list.
+  expect(await picker.locator('.emoji-section .emoji').count()).toBeGreaterThan(1000);
+  await expect(picker.getByRole('tablist', { name: '表情符號分類' }).getByRole('button')).toHaveCount(9);
+
+  const search = picker.getByLabel('搜尋表情符號');
+  await search.fill('融化');
+  await expect(picker.getByRole('button', { name: '融化的臉' })).toBeVisible();
+  await search.fill('cat');
+  expect(await picker.locator('.emoji').count()).toBeGreaterThan(3);
+  await search.fill('讚');
+  // Skin tone applies to emoji that have tones.
+  await picker.getByRole('button', { name: '膚色' }).click();
+  await picker.getByRole('option').nth(3).click();
+  await picker.getByRole('button', { name: '讚', exact: true }).click();
+  await expect(page.locator('.big-icon')).toContainText('👍🏽');
+
+  // The pick shows up under 最近使用 next time.
+  await page.locator('.big-icon').click();
+  await expect(page.locator('.emoji-picker [data-group="-1"] .emoji').first()).toHaveText('👍🏽');
+});
+
+test('animations can be switched off', async ({ page }) => {
+  await page.goto('/#/settings');
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'auto');
+  await page.getByLabel('介面動畫').uncheck();
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await expect(page.getByLabel('介面動畫')).not.toBeChecked();
+});

@@ -1,7 +1,7 @@
 {
   "name": "eyes",
   "private": true,
-  "version": "0.3.5",
+  "version": "0.3.6",
   "type": "module",
   "description": "EYES — a place to store and watch your thoughts grow. Offline-first object notes for Windows and Android.",
   "scripts": {
@@ -33,6 +33,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "emojibase-data": "^18.0.0",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "typescript": "~5.9.3",

@@ -15,6 +15,8 @@ interface UIState {
   font: FontChoice;
   /** Suggest lines that other pages from the same template have (smart fill). */
   smartFill: boolean;
+  /** Interface animations (also off when the system asks for reduced motion). */
+  motion: boolean;
   toast: { text: string; id: number } | null;
   setSpace: (id: string) => void;
   setSidebar: (open: boolean) => void;
@@ -25,6 +27,7 @@ interface UIState {
   setTheme: (t: Theme) => void;
   setFont: (f: FontChoice) => void;
   setSmartFill: (on: boolean) => void;
+  setMotion: (on: boolean) => void;
   showToast: (text: string) => void;
 }
 
@@ -53,6 +56,7 @@ export const useUI = create<UIState>((set) => ({
   theme: (stored('eyes.theme') as Theme) || 'system',
   font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
   smartFill: stored('eyes.smartFill') !== 'off',
+  motion: stored('eyes.motion') !== 'off',
   toast: null,
   setSpace: (id) => {
     save('eyes.space', id);
@@ -66,6 +70,11 @@ export const useUI = create<UIState>((set) => ({
   setTheme: (theme) => {
     save('eyes.theme', theme);
     set({ theme });
+  },
+  setMotion: (on) => {
+    save('eyes.motion', on ? 'on' : 'off');
+    document.documentElement.dataset.motion = on ? 'auto' : 'off';
+    set({ motion: on });
   },
   setSmartFill: (on) => {
     save('eyes.smartFill', on ? 'on' : 'off');

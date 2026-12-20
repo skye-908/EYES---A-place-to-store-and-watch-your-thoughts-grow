@@ -223,7 +223,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -329,6 +329,11 @@ export function Settings() {
               ))}
             </div>
             <CustomFontRow />
+            <h3 className="settings-sub">動畫</h3>
+            <label className="check-line">
+              <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> 介面動畫
+            </label>
+            <p className="muted small">頁面切換、對話框、按鈕與新區塊的動畫。系統設定為「減少動態效果」時會自動關閉。</p>
           </section>
 
           <section className="settings-card">

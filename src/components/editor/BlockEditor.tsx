@@ -692,6 +692,13 @@ function BlockList({
   // ---- render
 
   const hidden = useMemo(() => hiddenBlockIds(blocks), [blocks]);
+  // Blocks that just appeared (a new line, an opened toggle) fade in; the page's first render does not.
+  const shownIds = useRef<Set<string> | null>(null);
+  const visibleIds = blocks.filter((b) => !hidden.has(b.id)).map((b) => b.id);
+  const entering = shownIds.current ? new Set(visibleIds.filter((id) => !shownIds.current!.has(id))) : new Set<string>();
+  useEffect(() => {
+    shownIds.current = new Set(visibleIds);
+  });
   const menuBlock = blocks.find((b) => b.id === menuBlockId);
 
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
@@ -742,7 +749,7 @@ function BlockList({
           <div
             key={b.id}
             data-row-id={b.id}
-            className={`block-row t-${b.type}${style} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
+            className={`block-row t-${b.type}${style}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
             style={{ paddingLeft: indent * 26 }}
             onDragOver={(e) => {
               if (!dragId && e.dataTransfer.types.includes('Files')) {

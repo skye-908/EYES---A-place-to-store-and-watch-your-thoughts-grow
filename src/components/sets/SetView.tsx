@@ -200,12 +200,12 @@ export function SetView({
           </button>
         </div>
       ) : (
-        <>
+        <div className="view-body" key={view.id}>
           {view.type === 'grid' && <GridView rows={rows} columns={columns} view={view} obj={obj} store={store} />}
           {view.type === 'list' && <ListView rows={rows} columns={columns} obj={obj} />}
           {view.type === 'gallery' && <GalleryView rows={rows} columns={columns} view={view} />}
           {view.type === 'kanban' && <KanbanView rows={rows} columns={columns} view={view} obj={obj} onCreate={newObjectInView} />}
-        </>
+        </div>
       )}
 
       {addViewPop.anchor && (

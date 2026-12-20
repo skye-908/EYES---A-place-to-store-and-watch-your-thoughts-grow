@@ -15,6 +15,7 @@ void loadCustomFont();
 // Apply the font choice before the first paint, so the page does not change font as it loads.
 try {
   document.documentElement.dataset.font = localStorage.getItem('eyes.font') === 'system' ? 'system' : 'wenkai';
+  document.documentElement.dataset.motion = localStorage.getItem('eyes.motion') === 'off' ? 'off' : 'auto';
 } catch {
   /* private mode */
 }
