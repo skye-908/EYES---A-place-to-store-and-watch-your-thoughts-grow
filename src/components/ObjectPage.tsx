@@ -226,7 +226,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
   );
 }
 
-function CoverPicker({ onPick }: { onPick: (c: string) => void }) {
+export function CoverPicker({ onPick }: { onPick: (c: string) => void }) {
   const [url, setUrl] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   return (
@@ -261,7 +261,7 @@ function CoverPicker({ onPick }: { onPick: (c: string) => void }) {
 }
 
 /** Store covers as compressed data URLs so they stay available offline. */
-async function downscaleImage(file: File, maxW: number): Promise<string> {
+export async function downscaleImage(file: File, maxW: number): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((res, rej) => {

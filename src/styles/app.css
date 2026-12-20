@@ -4297,3 +4297,48 @@ figure:hover .file-caption.empty {
   white-space: nowrap;
   flex: none;
 }
+
+/* ---- home cover and avatar */
+.home-cover-actions {
+  opacity: 1;
+}
+.home.has-cover {
+  padding-top: 0;
+}
+.home-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--panel);
+  border: 3px solid var(--bg);
+  margin-top: 18px;
+}
+.home.has-cover .home-avatar {
+  margin-top: -44px;
+  position: relative;
+}
+.home-avatar .obj-icon,
+.home-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.home-avatar:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.home-look {
+  margin: 12px 0 4px;
+}
+.home.has-cover:not(:has(.home-avatar)) {
+  padding-top: 24px;
+}
+.avatar-upload {
+  padding: 8px 8px 0;
+}

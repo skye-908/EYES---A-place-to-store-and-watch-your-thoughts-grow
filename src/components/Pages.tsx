@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { deleteForever, deleteSpace, ensureHome, setArchived, updateObject, updateSpace } from '../db/repo';
+import { useEffect, useRef, useState } from 'react';
+import { addFile, deleteForever, deleteSpace, ensureHome, setArchived, updateObject, updateSpace } from '../db/repo';
+import { CoverPicker, downscaleImage } from './ObjectPage';
 import type { Block, EyesObject } from '../db/schema';
 import { newId } from '../lib/id';
 import { htmlToText } from '../lib/sanitize';
@@ -13,7 +14,7 @@ import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
 import { AnytypeImportCard } from './AnytypeImport';
 import { clearCustomFont, setCustomFont } from '../lib/customFont';
-import { EmojiPicker, Icon, MenuList, ObjIcon, Popover, formatDate, relativeTime, usePopover } from './common';
+import { Cover, EmojiPicker, Icon, MenuList, ObjIcon, Popover, formatDate, relativeTime, usePopover } from './common';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
@@ -30,6 +31,8 @@ export function Home() {
   const greet = hour < 5 ? '夜深了' : hour < 12 ? '早安' : hour < 18 ? '午安' : '晚安';
   const home = space.home;
   const [editing, setEditing] = useState(false);
+  const coverPop = usePopover();
+  const avatarPop = usePopover();
   useEffect(() => {
     if (!home) void ensureHome(space.space.id);
   }, [home, space.space.id]);
@@ -39,7 +42,36 @@ export function Home() {
     <div className="main">
       <TopBar title="首頁" />
       <div className="page-scroll">
-        <div className={`home ${editing ? 'home-editing' : ''}`}>
+        {home?.cover && (
+          <Cover className="cover home-cover" cover={home.cover}>
+            {editing && (
+              <div className="cover-actions home-cover-actions">
+                <button className="btn small glass" onClick={coverPop.open}>
+                  更換封面
+                </button>
+                <button className="btn small glass" onClick={() => void updateObject(home.id, { cover: '' })}>
+                  移除
+                </button>
+              </div>
+            )}
+          </Cover>
+        )}
+        <div className={`home ${editing ? 'home-editing' : ''} ${home?.cover ? 'has-cover' : ''}`}>
+          {home?.icon && (
+            <button className="home-avatar" aria-label="首頁頭像" onClick={(e) => editing && avatarPop.open(e)} disabled={!editing}>
+              <ObjIcon obj={home} size={72} />
+            </button>
+          )}
+          {editing && home && (
+            <div className="row gap wrap home-look">
+              <button className="btn ghost small" onClick={coverPop.open}>
+                🖼 {home.cover ? '更換封面' : '新增封面'}
+              </button>
+              <button className="btn ghost small" onClick={avatarPop.open}>
+                😀 {home.icon ? '更換頭像' : '新增頭像'}
+              </button>
+            </div>
+          )}
           <div className="home-head">
             <h1 className="home-greet">
               {greet}，<span className="muted">{space.space.icon} {space.space.name}</span>
@@ -87,6 +119,67 @@ export function Home() {
           )}
         </div>
       </div>
+      {coverPop.anchor && home && (
+        <Popover anchor={coverPop.anchor} onClose={coverPop.close} width={320}>
+          <CoverPicker
+            onPick={(cover) => {
+              void updateObject(home.id, { cover });
+              coverPop.close();
+            }}
+          />
+        </Popover>
+      )}
+      {avatarPop.anchor && home && (
+        <Popover anchor={avatarPop.anchor} onClose={avatarPop.close} width={320}>
+          <AvatarUpload
+            onPick={(icon) => {
+              void updateObject(home.id, { icon });
+              avatarPop.close();
+            }}
+          />
+          <EmojiPicker
+            onPick={(icon) => {
+              void updateObject(home.id, { icon });
+              avatarPop.close();
+            }}
+            onRemove={
+              home.icon
+                ? () => {
+                    void updateObject(home.id, { icon: '' });
+                    avatarPop.close();
+                  }
+                : undefined
+            }
+          />
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+/** A photo as the home page's avatar: made square and small, stored offline. */
+function AvatarUpload({ onPick }: { onPick: (icon: string) => void }) {
+  const space = useSpace();
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div className="avatar-upload">
+      <button className="btn ghost full" onClick={() => ref.current?.click()}>
+        📷 上傳圖片作為頭像
+      </button>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const url = await downscaleImage(f, 320);
+          const data = await (await fetch(url)).arrayBuffer();
+          const id = await addFile(space.space.id, f.name, 'image/jpeg', data);
+          onPick(`file:${id}`);
+        }}
+      />
     </div>
   );
 }

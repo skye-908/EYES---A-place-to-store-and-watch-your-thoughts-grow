@@ -308,3 +308,16 @@ test('資料庫 › 關聯: properties are filtered by format, by type and by na
   await expect.poll(names).toContain('電子郵件');
   await expect.poll(names).not.toContain('優先度');
 });
+
+test('the home page has a cover and an avatar, set while editing it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  await page.getByRole('button', { name: /新增封面/ }).click();
+  await page.locator('.cover-swatch').first().click();
+  await expect(page.locator('.home-cover')).toBeVisible();
+  await page.getByRole('button', { name: /新增頭像/ }).click();
+  await page.locator('.popover .emoji-grid button.emoji').first().click();
+  await page.getByRole('button', { name: '完成' }).click();
+  await expect(page.locator('.home-cover')).toBeVisible();
+  await expect(page.getByRole('button', { name: '首頁頭像' })).toBeVisible();
+});

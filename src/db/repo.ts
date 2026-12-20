@@ -139,7 +139,7 @@ export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<
   next.clock = stampChanges(cur, next, t);
   if (patch.blocks || patch.relations || patch.items) next.links = computeLinks(next, await relationMap(cur.spaceId));
   await db.objects.put(next);
-  if (cur.isTemplate && next.isTemplate && next.syncTemplate !== false && (patch.blocks || patch.relations || 'icon' in patch || 'cover' in patch)) {
+  if (cur.isTemplate && next.isTemplate && next.syncTemplate !== false && (patch.blocks || patch.relations || patch.extraRelationKeys || patch.featuredKeys || 'icon' in patch || 'cover' in patch)) {
     await syncFromTemplate(cur, next);
   }
 }
@@ -175,9 +175,23 @@ export async function syncFromTemplate(before: EyesObject, after: EyesObject): P
       }
     }
     next.relations = relations;
+    // Properties added to (or taken off) the template itself, and those shown under the title.
+    const addKeys = after.extraRelationKeys.filter((k) => !before.extraRelationKeys.includes(k));
+    const dropKeys = before.extraRelationKeys.filter((k) => !after.extraRelationKeys.includes(k));
+    if (addKeys.length || dropKeys.length)
+      next.extraRelationKeys = [...new Set([...o.extraRelationKeys.filter((k) => !dropKeys.includes(k)), ...addKeys])];
+    if (!same(before.featuredKeys, after.featuredKeys) && same(o.featuredKeys, before.featuredKeys)) next.featuredKeys = after.featuredKeys;
     if (before.icon !== after.icon && o.icon === before.icon) next.icon = after.icon;
     if (before.cover !== after.cover && o.cover === before.cover) next.cover = after.cover;
-    if (same(next.blocks, o.blocks) && same(next.relations, o.relations) && next.icon === o.icon && next.cover === o.cover) continue;
+    if (
+      same(next.blocks, o.blocks) &&
+      same(next.relations, o.relations) &&
+      same(next.extraRelationKeys, o.extraRelationKeys) &&
+      same(next.featuredKeys, o.featuredKeys) &&
+      next.icon === o.icon &&
+      next.cover === o.cover
+    )
+      continue;
     next.updatedAt = t;
     next.device = dev;
     next.clock = stampChanges(o, next, t);
@@ -188,24 +202,59 @@ export async function syncFromTemplate(before: EyesObject, after: EyesObject): P
   return out.length;
 }
 
+const TEXT_TYPES = new Set(['text', 'h1', 'h2', 'h3', 'quote', 'callout', 'bullet', 'numbered', 'todo', 'toggle', 'code']);
 const same = (a: unknown, b: unknown) => stable(a ?? null) === stable(b ?? null);
 const content = (b: Block) => stable({ ...b, id: undefined, tpl: undefined });
+
+/**
+ * A template line the object filled in: 「削韌值：」 became 「削韌值：120」. When the
+ * template changes its own part (「削韌值（%）：」), that part changes in the object
+ * and what the object added stays: 「削韌值（%）：120」. Lines the object rewrote stay.
+ */
+function mergeFilled(b: Block, was: Block, now_: Block): Block {
+  if (b.type !== was.type || was.text === now_.text || !was.text) {
+    // Only the block's style changed in the template: follow it where the object kept the old one.
+    if (b.type === was.type && was.text === now_.text) {
+      const style: Partial<Block> = {};
+      for (const k of ['type', 'color', 'bg', 'align', 'checked'] as const) if (b[k] === was[k] && was[k] !== now_[k]) Object.assign(style, { [k]: now_[k] });
+      return Object.keys(style).length ? { ...b, ...style } : b;
+    }
+    return b;
+  }
+  let text: string | null = null;
+  if (b.text.startsWith(was.text)) text = now_.text + b.text.slice(was.text.length);
+  else if (b.text.endsWith(was.text)) text = b.text.slice(0, b.text.length - was.text.length) + now_.text;
+  if (text === null) return b;
+  return { ...b, text, ...(b.type === was.type && was.type !== now_.type ? { type: now_.type } : {}) };
+}
 
 /** An object's blocks after its template changed from `oldT` to `newT` (see syncFromTemplate). */
 export function syncBlocks(blocks: Block[], oldT: Block[], newT: Block[]): Block[] {
   const oldById = new Map(oldT.map((b) => [b.id, b]));
   const newById = new Map(newT.map((b) => [b.id, b]));
-  // Objects from before blocks remembered their template block: match unchanged copies by content.
+  // Template lines the object has under other ids (made before blocks remembered their
+  // template block, or copied by hand): matched in order, by type and by text (the same,
+  // or the template's text followed by what the object filled in).
   let list = blocks;
-  if (!list.some((b) => b.tpl)) {
-    const taken = new Set<string>();
-    list = list.map((b) => {
-      const c = content(b);
-      const src = oldT.find((x) => !taken.has(x.id) && content(x) === c);
-      if (!src) return b;
-      taken.add(src.id);
-      return { ...b, tpl: src.id };
-    });
+  const tagged = new Set(list.map((b) => b.tpl).filter(Boolean));
+  const plain = (b: Block) => b.text.trim();
+  let from = 0;
+  list = [...list];
+  for (const t of oldT) {
+    if (tagged.has(t.id)) {
+      const at = list.findIndex((b) => b.tpl === t.id);
+      if (at >= from) from = at + 1;
+      continue;
+    }
+    const c = content(t);
+    const tt = plain(t);
+    // An empty line could be any of the object's empty lines: leave those alone.
+    if (!tt && TEXT_TYPES.has(t.type)) continue;
+    const at = list.findIndex((b, i) => i >= from && !b.tpl && (content(b) === c || (tt && b.type === t.type && plain(b).startsWith(tt))));
+    if (at < 0) continue;
+    list[at] = { ...list[at], tpl: t.id };
+    tagged.add(t.id);
+    from = at + 1;
   }
   const out: Block[] = [];
   for (const b of list) {
@@ -220,7 +269,11 @@ export function syncBlocks(blocks: Block[], oldT: Block[], newT: Block[]): Block
       if (!untouched) out.push(b); // removed from the template: goes unless the object changed it
       continue;
     }
-    out.push(untouched && content(was) !== content(now_) ? { ...now_, id: b.id, tpl: b.tpl } : b);
+    if (untouched) {
+      out.push(content(was) !== content(now_) ? { ...now_, id: b.id, tpl: b.tpl } : b);
+      continue;
+    }
+    out.push(mergeFilled(b, was, now_));
   }
   // Blocks added to the template go just before the copy of the template block after
   // them (so after what the object wrote in the section above), else at the end.

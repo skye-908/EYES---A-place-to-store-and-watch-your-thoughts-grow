@@ -30,7 +30,14 @@ describe('template sync', () => {
     expect(removed.map((b) => b.text)).toEqual(['家庭背景', '我寫的內容', '多加的', '備註']);
   });
 
-  it('objects made before blocks remembered their template are matched by content', () => {
+  it("a line the object filled in follows the template's own part of it", () => {
+    const oldT = [text('a', '削韌值：'), text('b', '【技能效果放這裡】')];
+    const newT = [text('a', '削韌值（%）：'), text('b', '【效果】')];
+    const out = repo.syncBlocks([text('x', '削韌值：120', { tpl: 'a' }), text('y', '造成大量傷害', { tpl: 'b' })], oldT, newT);
+    expect(out.map((b) => b.text)).toEqual(['削韌值（%）：120', '造成大量傷害']);
+  });
+
+    it('objects made before blocks remembered their template are matched by content', () => {
     const oldT = [text('a', '標題'), text('b', '')];
     const out = repo.syncBlocks([text('x', '標題'), text('y', '已填')], oldT, [text('a', '新標題'), text('b', '')]);
     expect(out.map((b) => b.text)).toEqual(['新標題', '已填']);
