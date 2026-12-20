@@ -2,44 +2,83 @@
 import { useState } from 'react';
 import type { Converted } from '../lib/anytype';
 import { formatSize } from '../lib/files';
+import { notifyDone, notifyProgress } from '../lib/nativeProgress';
+import type { ImportStage } from '../db/anytypeImport';
 import { openBinaryFiles } from '../lib/platform';
 import { navigate } from '../state/router';
 import { useUI } from '../state/ui';
 import { Icon, Modal } from './common';
 
+const NOTIFY_TITLE = '從 Anytype 匯入';
+const STAGE_LABEL: Record<ImportStage, string> = { unzip: '解壓縮匯出檔', convert: '轉換頁面與區塊', write: '寫入資料庫' };
+
+/** Overall percent for a stage: reading takes the first half of the preparation, converting the rest. */
+function overall(stage: ImportStage, done: number, total: number): number {
+  const f = total > 0 ? Math.min(1, done / total) : 0;
+  if (stage === 'unzip') return f * 50;
+  if (stage === 'convert') return 50 + f * 50;
+  return f * 100;
+}
+
+interface Progress {
+  stage: ImportStage | 'open';
+  percent: number;
+  detail: string;
+}
+
 export function AnytypeImportCard() {
   const { showToast, setSpace } = useUI();
   const [stage, setStage] = useState<'idle' | 'reading' | 'writing'>('idle');
   const [preview, setPreview] = useState<Converted | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+
+  const onProgress = (st: ImportStage, done: number, total: number) => {
+    const percent = overall(st, done, total);
+    const detail = st === 'unzip' ? `${formatSize(done)} / ${formatSize(total)}` : `${done} / ${total}`;
+    setProgress({ stage: st, percent, detail });
+    notifyProgress(NOTIFY_TITLE, `${STAGE_LABEL[st]}… ${Math.round(percent)}%`, percent);
+  };
 
   const pick = async () => {
     try {
       const picked = await openBinaryFiles('any');
       if (!picked.length) return;
       setStage('reading');
+      setProgress({ stage: 'open', percent: 0, detail: '' });
+      notifyProgress(NOTIFY_TITLE, '讀取匯出檔…', -1);
       const { prepareAnytypeImport } = await import('../db/anytypeImport');
-      setPreview(await prepareAnytypeImport(picked));
+      const result = await prepareAnytypeImport(picked, onProgress);
+      setPreview(result);
+      notifyDone(NOTIFY_TITLE, `已讀取「${result.space.name}」，請回到 EYES 確認匯入`);
     } catch (e) {
+      notifyDone(NOTIFY_TITLE, '無法讀取 Anytype 匯出檔');
       alert(`無法讀取 Anytype 匯出：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setStage('idle');
+      setProgress(null);
     }
   };
 
   const confirm = async () => {
     if (!preview) return;
     setStage('writing');
+    setProgress({ stage: 'write', percent: 0, detail: '' });
+    notifyProgress(NOTIFY_TITLE, `${STAGE_LABEL.write}… 0%`, 0);
     try {
       const { writeAnytypeImport } = await import('../db/anytypeImport');
-      const stats = await writeAnytypeImport(preview);
+      const stats = await writeAnytypeImport(preview, onProgress);
       setSpace(preview.space.id);
       setPreview(null);
       navigate({ name: 'home' });
-      showToast(`已匯入「${preview.space.name}」：新增 ${stats.added}、更新 ${stats.updated}`);
+      const msg = `已匯入「${preview.space.name}」：新增 ${stats.added}、更新 ${stats.updated}`;
+      showToast(msg);
+      notifyDone(NOTIFY_TITLE, msg);
     } catch (e) {
+      notifyDone(NOTIFY_TITLE, '匯入失敗');
       alert(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setStage('idle');
+      setProgress(null);
     }
   };
 
@@ -56,6 +95,7 @@ export function AnytypeImportCard() {
       <button className="btn" disabled={stage !== 'idle'} onClick={() => void pick()}>
         <Icon name="restore" /> {stage === 'reading' ? '讀取中…' : '選擇 Anytype 匯出檔…'}
       </button>
+      {stage === 'reading' && progress && <ProgressBar progress={progress} />}
 
       {preview && r && (
         <Modal title="匯入 Anytype 空間" onClose={() => stage === 'idle' && setPreview(null)}>
@@ -86,6 +126,7 @@ export function AnytypeImportCard() {
               </ul>
             </details>
           )}
+          {stage === 'writing' && progress && <ProgressBar progress={progress} />}
           {r.missingFiles > 0 && <p className="muted small">缺少的檔案通常是匯出時沒有勾選「包含檔案」。可以重新匯出後再匯入一次，已匯入的內容會被更新。</p>}
           <div className="row gap end">
             <button className="btn" disabled={stage !== 'idle'} onClick={() => setPreview(null)}>
@@ -98,5 +139,24 @@ export function AnytypeImportCard() {
         </Modal>
       )}
     </section>
+  );
+}
+
+function ProgressBar({ progress }: { progress: Progress }) {
+  const label = progress.stage === 'open' ? '開啟檔案' : STAGE_LABEL[progress.stage];
+  const pct = Math.round(progress.percent);
+  return (
+    <div className="import-progress" role="progressbar" aria-label="匯入進度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <div className="import-progress-head">
+        <span>{label}…</span>
+        <span className="muted">
+          {progress.detail && `${progress.detail} · `}
+          {pct}%
+        </span>
+      </div>
+      <div className="import-progress-track">
+        <div className="import-progress-fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
   );
 }

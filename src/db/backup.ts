@@ -102,19 +102,21 @@ export function parseBackup(text: string): Backup {
 }
 
 /** Objects merge per field and per view, so edits from two devices both survive. */
-async function importObjects(incoming: EyesObject[]): Promise<MergeStats> {
+async function importObjects(incoming: EyesObject[], onEach: (n?: number) => void = () => {}): Promise<MergeStats> {
   const stats: MergeStats = { added: 0, updated: 0, skipped: 0 };
   const local = new Map((await db.objects.toArray()).map((o) => [o.id, o]));
+  // Load relations up front: the loop below must not await anything, or a large
+  // import outlives the IndexedDB transaction ("committed too early").
   const relsBySpace = new Map<string, Map<string, Relation>>();
-  const relsFor = async (spaceId: string) => {
-    if (!relsBySpace.has(spaceId)) {
-      const rels = await db.relations.where('spaceId').equals(spaceId).toArray();
-      relsBySpace.set(spaceId, new Map(rels.filter((r) => !r.deletedAt).map((r) => [r.key, r])));
-    }
-    return relsBySpace.get(spaceId)!;
-  };
+  for (const r of await db.relations.toArray()) {
+    if (r.deletedAt) continue;
+    if (!relsBySpace.has(r.spaceId)) relsBySpace.set(r.spaceId, new Map());
+    relsBySpace.get(r.spaceId)!.set(r.key, r);
+  }
+  const relsFor = (spaceId: string) => relsBySpace.get(spaceId) ?? new Map<string, Relation>();
   const put: EyesObject[] = [];
   for (const rec of incoming) {
+    onEach();
     if (!rec || typeof rec.id !== 'string' || typeof rec.updatedAt !== 'number') {
       stats.skipped++;
       continue;
@@ -125,12 +127,18 @@ async function importObjects(incoming: EyesObject[]): Promise<MergeStats> {
       stats.skipped++;
       continue;
     }
-    if (!merged.deletedAt) merged.links = computeLinks(merged, await relsFor(merged.spaceId));
+    if (!merged.deletedAt) merged.links = computeLinks(merged, relsFor(merged.spaceId));
     put.push(merged);
     if (cur) stats.updated++;
     else stats.added++;
   }
-  if (put.length) await db.objects.bulkPut(put);
+  // Saved in batches, so progress keeps moving on large imports.
+  onEach(incoming.length - put.length);
+  for (let i = 0; i < put.length; i += 200) {
+    const batch = put.slice(i, i + 200);
+    await db.objects.bulkPut(batch);
+    onEach(batch.length);
+  }
   return stats;
 }
 
@@ -156,8 +164,14 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
   data: ImportRecords,
   files: F[],
   bytes: (f: F) => ArrayBuffer,
+  onProgress: (done: number, total: number) => void = () => {},
 ): Promise<MergeStats> {
   const total: MergeStats = { added: 0, updated: 0, skipped: 0 };
+  // Progress: one step per table, per object and per file.
+  // Objects count twice: merged, then saved.
+  const steps = 4 + data.objects.length * 2 + files.length;
+  let step = 0;
+  const tick = (n = 1) => onProgress((step += n), steps);
   const add = (s: MergeStats) => {
     total.added += s.added;
     total.updated += s.updated;
@@ -177,15 +191,23 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
       const { put, stats } = mergeRecords(local, rows as Versioned[]);
       if (put.length) await t.bulkPut(put);
       add(stats);
+      tick();
     }
-    add(await importObjects(data.objects));
+    add(await importObjects(data.objects, (n) => tick(n)));
     if (files.length) {
       const local = await db.files.toArray();
       const { put, stats } = mergeRecords<Versioned>(
         local.map((f) => ({ id: f.id, updatedAt: f.updatedAt })),
         files,
       );
-      if (put.length) await db.files.bulkPut((put as F[]).map((f) => ({ ...f, data: bytes(f) }) as EyesFile));
+      tick(files.length - put.length);
+      // Files go in small batches, so progress moves while large files are written.
+      const toPut = put as F[];
+      for (let i = 0; i < toPut.length; i += 10) {
+        const batch = toPut.slice(i, i + 10);
+        await db.files.bulkPut(batch.map((f) => ({ ...f, data: bytes(f) }) as EyesFile));
+        tick(batch.length);
+      }
       add(stats);
     }
   });

@@ -96,6 +96,9 @@ jobs:
         run: npx tauri android init --ci
       - name: Keep the page clear of the status and navigation bars
         run: node scripts/android-insets.mjs
+      # After the insets patch: it adds its bridge to the same onWebViewCreate.
+      - name: Progress notifications (Anytype import)
+        run: node scripts/android-progress.mjs
       # `tauri android init` writes Tauri's default launcher icon; use the app's own.
       - name: Use the EYES launcher icon
         run: |

@@ -233,9 +233,42 @@ test('a font file can be chosen for English text, kept on the device', async ({ 
   await expect(page.getByRole('button', { name: '選擇字型檔…' })).toBeVisible();
 
   // A file that is not a font is refused.
-  page.once('dialog', (d) => void d.accept());
+  const alerted = page.waitForEvent('dialog');
   const chooser2 = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '選擇字型檔…' }).click();
   await (await chooser2).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+  const dialog = await alerted;
+  expect(dialog.message()).toContain('字型檔');
+  await dialog.accept();
   await expect(page.locator('html')).not.toHaveAttribute('data-custom-font', '1');
+});
+
+test('importing from Anytype shows its progress, in the app and in the notification bar', async ({ page }) => {
+  const { exportZip } = await import('../tests/fixtures/anytypeExport');
+  // What MainActivity offers on Android (scripts/android-progress.mjs): record the calls.
+  await page.addInitScript(() => {
+    const calls: unknown[][] = [];
+    (window as unknown as { __calls: unknown[][] }).__calls = calls;
+    (window as unknown as { EyesProgress: object }).EyesProgress = {
+      show: (...a: unknown[]) => calls.push(['show', ...a]),
+      done: (...a: unknown[]) => calls.push(['done', ...a]),
+      cancel: () => calls.push(['cancel']),
+    };
+  });
+  await page.goto('/#/settings');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '選擇 Anytype 匯出檔…' }).click();
+  await (await chooser).setFiles({ name: 'Anytype.zip', mimeType: 'application/zip', buffer: Buffer.from(exportZip()) });
+  const dialog = page.getByRole('dialog', { name: '匯入 Anytype 空間' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '匯入', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const calls = await page.evaluate(() => (window as unknown as { __calls: unknown[][] }).__calls);
+  const shows = calls.filter((c) => c[0] === 'show');
+  expect(shows.some((c) => String(c[2]).includes('解壓縮'))).toBe(true);
+  expect(shows.some((c) => String(c[2]).includes('寫入資料庫'))).toBe(true);
+  expect(calls.filter((c) => c[0] === 'done').map((c) => c[2])).toEqual([
+    '已讀取「我的 Anytype」，請回到 EYES 確認匯入',
+    expect.stringMatching(/^已匯入「我的 Anytype」：新增 \d+、更新 0$/),
+  ]);
 });

@@ -81,6 +81,8 @@ export interface ConvertOptions {
   spaceId?: string;
   /** Used when the export does not name its space. */
   fallbackName?: string;
+  /** Called as pages are converted. */
+  onProgress?: (done: number, total: number) => void;
 }
 
 // ---------------------------------------------------------------- enums
@@ -608,7 +610,9 @@ export function marksToHtml(text: string, marks: J[], mapObject: (id: string) =>
     }
     i = j;
   }
-  return sanitizeInline(out);
+  // Built from escaped text and known tags only. In a worker (no DOMParser)
+  // it is sanitized again on the page (sanitizeConverted).
+  return typeof DOMParser === 'undefined' ? out : sanitizeInline(out);
 }
 
 // ---------------------------------------------------------------- converter
@@ -1043,7 +1047,9 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
 
   const extraObjects: EyesObject[] = [];
 
+  let converted = 0;
   for (const s of pageSnaps) {
+    opts.onProgress?.(converted++, pageSnaps.length);
     if (s.sbType === 'Home') continue;
     const d = s.details;
     if (d.isDeleted || d.isUninstalled) continue;
