@@ -1,11 +1,9 @@
 // Blocks beyond plain text: files and images, tables, LaTeX, embeds, bookmarks and
 // a table of contents. (Columns live in BlockEditor, since they nest the editor.)
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
 import type { Block } from '../../db/schema';
-import { db } from '../../db/db';
 import { addFile } from '../../db/repo';
 import { CODE_EMBEDS, PROCESSOR_LABEL, RENDERED_CODE_EMBEDS, embedFrame } from '../../lib/embeds';
 import { fileKind, formatSize } from '../../lib/files';
@@ -15,6 +13,8 @@ import { escapeHtml, htmlToText } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { useUI } from '../../state/ui';
 import { Icon } from '../common';
+import { useFile } from '../useFile';
+export { useFile };
 import { insertHtmlAtCaret, placeCaret } from './caret';
 import { Editable } from './Editable';
 
@@ -64,14 +64,6 @@ function SubText({ id, html, placeholder, className, onChange }: { id: string; h
 }
 
 // ---------------------------------------------------------------- files
-
-/** The stored file's record and an object URL for showing it. */
-export function useFile(fileId?: string) {
-  const file = useLiveQuery(() => (fileId ? db.files.get(fileId) : undefined), [fileId]);
-  const url = useMemo(() => (file && !file.deletedAt ? URL.createObjectURL(new Blob([file.data], { type: file.mime })) : null), [file]);
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
-  return { file, url, loading: !!fileId && file === undefined };
-}
 
 const KIND_LABEL: Record<PickKind, string> = { image: '圖片', video: '影片', audio: '音訊', any: '檔案' };
 

@@ -134,3 +134,31 @@ test('the font can follow the system, and the choice is remembered', async ({ pa
   await expect(page.locator('html')).toHaveAttribute('data-font', 'system');
   await expect(page.getByRole('group', { name: '字體' }).getByRole('button', { name: '跟隨系統' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('an Anytype export is imported into its own space, inline views included', async ({ page }) => {
+  const { exportZip } = await import('../tests/fixtures/anytypeExport');
+  await page.goto('/#/settings');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '選擇 Anytype 匯出檔…' }).click();
+  await (await chooser).setFiles({ name: 'Anytype.zip', mimeType: 'application/zip', buffer: Buffer.from(exportZip()) });
+  const dialog = page.getByRole('dialog', { name: '匯入 Anytype 空間' });
+  await expect(dialog).toContainText('我的 Anytype');
+  await expect(dialog).toContainText('6 個物件');
+  await dialog.getByRole('button', { name: '匯入', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.home')).toBeVisible();
+
+  await page.goto('/#/obj/any_p_main');
+  await expect(page.locator('.title-input')).toHaveText('讀書計畫');
+  await expect(page.locator('.editor .b-h1')).toHaveText('今年');
+  await expect(page.locator('.columns-block .column')).toHaveCount(2);
+  await expect(page.locator('.table-block td')).toHaveCount(4);
+  await expect(page.locator('.latex-view .katex')).toBeVisible();
+  await expect(page.locator('.cover')).toHaveAttribute('style', /blob:/);
+  // The inline set shows its own kanban view, with the set's own views untouched.
+  const inline = page.locator('.inline-set');
+  await expect(inline.getByText('獨立檢視', { exact: true })).toBeVisible();
+  await expect(inline.getByRole('tab')).toHaveText(['依狀態', '日曆']);
+  await page.goto('/#/obj/any_p_set');
+  await expect(page.locator('.set:not(.embedded)').getByRole('tab')).toHaveText(['全部', '封面']);
+});

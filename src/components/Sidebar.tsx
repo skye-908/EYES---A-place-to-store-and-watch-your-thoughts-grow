@@ -4,7 +4,7 @@ import { addWidget, createObject, createSpace, moveWidget, removeWidget, updateW
 import { useSpace } from '../state/space';
 import { navigate, openObject, useRoute } from '../state/router';
 import { isMobile, useUI } from '../state/ui';
-import { Icon, MenuList, ObjIcon, Popover, usePopover, type MenuItem } from './common';
+import { Icon, MenuList, ObjIcon, Popover, textIcon, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
 import { displayName } from './sets/SetView';
 import { sourceObjects, applyView } from '../lib/query';
@@ -173,7 +173,7 @@ function widgetTitle(w: Widget, ctx: ReturnType<typeof useSpace>): { title: stri
     }
     case 'object': {
       const o = w.targetId ? ctx.objects.get(w.targetId) : undefined;
-      return { title: o ? displayName(o, ctx.typeOf(o)?.layout) : '已刪除的物件', icon: o ? o.icon || ctx.typeOf(o)?.icon || '📄' : '❔', target: o };
+      return { title: o ? displayName(o, ctx.typeOf(o)?.layout) : '已刪除的物件', icon: o ? textIcon(o, ctx.typeOf(o)) : '❔', target: o };
     }
   }
 }

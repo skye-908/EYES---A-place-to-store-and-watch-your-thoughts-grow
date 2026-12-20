@@ -7,7 +7,8 @@ import { openTextFile, saveTextFile, isTauri } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
-import { EmojiPicker, Icon, ObjIcon, Popover, coverStyle, formatDate, relativeTime, usePopover } from './common';
+import { AnytypeImportCard } from './AnytypeImport';
+import { EmojiPicker, Icon, ObjIcon, Popover, Cover, formatDate, relativeTime, usePopover } from './common';
 import { openProps } from './ObjectOpen';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
@@ -28,7 +29,7 @@ export function Home() {
     const type = space.typeOf(o);
     return (
       <button key={o.id} className="home-card" {...openProps(o.id)}>
-        <div className="home-card-cover" style={coverStyle(o.cover)} />
+        <Cover className="home-card-cover" cover={o.cover} />
         <div className="home-card-body">
           <ObjIcon obj={o} type={type} size={22} />
           <span className="ellipsis">{displayName(o, type?.layout)}</span>
@@ -299,6 +300,8 @@ export function Settings() {
               匯入會<b>合併</b>而不是覆蓋：每個物件保留最後修改的版本，刪除記錄也會同步。可以用這個方式在電腦與手機之間交換資料（例如透過隨身碟或雲端硬碟資料夾）。
             </p>
           </section>
+
+          <AnytypeImportCard />
 
           <section className="settings-card">
             <h2>快捷鍵</h2>

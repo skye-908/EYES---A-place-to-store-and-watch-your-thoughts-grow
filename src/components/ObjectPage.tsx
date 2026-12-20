@@ -19,7 +19,7 @@ import { saveTextFile, safeFileName } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI } from '../state/ui';
-import { COVERS, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
+import { COVERS, Cover, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
 import { BlockEditor } from './editor/BlockEditor';
 import { SetView, displayName } from './sets/SetView';
@@ -112,7 +112,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
         </div>
       )}
       {obj.cover && (
-        <div className="cover" style={coverStyle(obj.cover)}>
+        <Cover className="cover" cover={obj.cover}>
           <div className="cover-actions">
             <button className="btn small glass" onClick={coverPop.open}>
               更換封面
@@ -121,7 +121,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
               移除
             </button>
           </div>
-        </div>
+        </Cover>
       )}
       <div className="page-inner">
         <div className="page-head">

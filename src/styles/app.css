@@ -3252,3 +3252,30 @@ figure:hover .file-caption.empty {
     background: none;
   }
 }
+.obj-icon.img {
+  object-fit: cover;
+  border-radius: 4px;
+}
+.import-summary {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+  line-height: 1.8;
+}
+.import-notes {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.import-notes summary {
+  cursor: pointer;
+}
+.import-notes ul {
+  padding-left: 20px;
+  line-height: 1.7;
+}
+.warn-text {
+  color: var(--c-orange);
+}
+.row.end {
+  justify-content: flex-end;
+}

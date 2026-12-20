@@ -15,7 +15,7 @@ import { htmlToText } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
-import { Icon, MenuList, ObjIcon, Popover, Tag, coverStyle, usePopover, type IconName } from '../common';
+import { Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName } from '../common';
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, ValueEditor, ValueView } from '../RelationValue';
@@ -655,9 +655,9 @@ function GalleryView({ rows, columns, view }: { rows: EyesObject[]; columns: Rel
         return (
           <button key={o.id} className="card" {...openProps(o.id)}>
             {view.showCover !== false && (
-              <div className="card-cover" style={coverStyle(o.cover)}>
+              <Cover className="card-cover" cover={o.cover}>
                 {!o.cover && <span className="card-cover-text">{preview}</span>}
-              </div>
+              </Cover>
             )}
             <div className="card-body">
               <div className="card-title">

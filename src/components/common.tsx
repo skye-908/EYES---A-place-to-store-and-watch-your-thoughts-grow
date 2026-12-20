@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useBackClose } from '../state/backClose';
 import { createPortal } from 'react-dom';
 import type { EyesObject, ObjectType, OptionColor } from '../db/schema';
+import { fileRef, useFile } from './useFile';
 
 // ---------------------------------------------------------------- icons
 
 export function ObjIcon({ obj, type, size = 18 }: { obj?: EyesObject; type?: ObjectType; size?: number }) {
   const style: CSSProperties = { width: size, height: size, fontSize: size * 0.82, lineHeight: `${size}px` };
+  const img = fileRef(obj?.icon);
+  if (img) return <FileIcon fileId={img} style={style} fallback={type?.icon ?? '📄'} />;
   if (obj?.icon) return <span className="obj-icon" style={style}>{obj.icon}</span>;
   if (type?.layout === 'todo' && obj) {
     return <span className={`obj-icon todo-box ${obj.relations.done ? 'done' : ''}`} style={style} />;
@@ -25,6 +28,19 @@ export function ObjIcon({ obj, type, size = 18 }: { obj?: EyesObject; type?: Obj
       {fallback}
     </span>
   );
+}
+
+/** An icon that is a stored image (imported from Anytype, for example). */
+function FileIcon({ fileId, style, fallback }: { fileId: string; style: CSSProperties; fallback: string }) {
+  const { url } = useFile(fileId);
+  if (!url) return <span className="obj-icon faded" style={style}>{fallback}</span>;
+  return <img className="obj-icon img" style={style} src={url} alt="" draggable={false} />;
+}
+
+/** An emoji to show where only text fits (canvas, menus): image icons fall back to the type's. */
+export function textIcon(o: EyesObject | undefined, type?: ObjectType): string {
+  if (o?.icon && !fileRef(o.icon)) return o.icon;
+  return type?.icon ?? '📄';
 }
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
@@ -391,6 +407,17 @@ export const COVERS: Record<string, string> = {
   'color:sky': '#cfe1ff',
   'color:rose': '#f8d7de',
 };
+
+/** A cover area: a gradient, a colour, a web image or a stored image. */
+export function Cover({ cover, className, children }: { cover: string; className: string; children?: ReactNode }) {
+  const { url } = useFile(fileRef(cover));
+  const style = url ? { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : coverStyle(cover);
+  return (
+    <div className={className} style={style}>
+      {children}
+    </div>
+  );
+}
 
 export function coverStyle(cover: string): CSSProperties {
   if (!cover) return {};

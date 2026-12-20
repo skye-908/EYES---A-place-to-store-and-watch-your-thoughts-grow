@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSpace } from '../state/space';
 import { openObject } from '../state/router';
-import { ObjIcon } from './common';
+import { ObjIcon, textIcon } from './common';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 
@@ -50,7 +50,7 @@ export function GraphView() {
         return {
           id: o.id,
           label: displayName(o, type?.layout),
-          icon: o.icon || type?.icon || '📄',
+          icon: textIcon(o, type),
           color: typeColor.get(o.typeId) ?? '#888',
           x: Math.cos(a) * r,
           y: Math.sin(a) * r,

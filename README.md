@@ -21,6 +21,7 @@ requirement. Backups can be exported and **merged** between devices.
 | **Tabs** | Open pages in tabs: Ctrl/⌘-click or middle-click on desktop, long-press → 在新分頁開啟 on phones. The tab button in the top bar opens a right-hand drawer to switch instantly; each tab keeps its scroll position, and tabs are restored on restart |
 | **Graph** | Force-directed graph of all links: pan, zoom, pinch, drag, focus neighbours |
 | **Spaces** | Several independent spaces, each with its own types, relations and widgets |
+| **Import from Anytype** | Settings → 從 Anytype 匯入: reads an Any-Block **JSON** export (.zip or its .json files) into its own space on this device — pages, blocks (marks, mentions, colours, tables, columns, files, LaTeX, Mermaid, embeds, bookmarks), types, relations and options, sets and collections with their views, and each inline set's own views and filters. Ids follow Anytype's, so importing a newer export updates the same objects. A preview lists what could not be matched exactly (calendar views, "or" filters, relative dates…) |
 | **Offline & data** | Local IndexedDB storage, persistent-storage request, JSON backup export / import with field- and view-level merge and deletion tombstones, Markdown export |
 | **Platforms** | Windows (MSI / NSIS installer) and Android (APK) via Tauri 2; also runs as an installable offline web app |
 | **UI** | Traditional Chinese interface, light / dark / system theme, LXGW WenKai Mono TC or the system font, responsive layout with a phone bottom bar, drawer sidebar, bottom-sheet relations panel and keyboard toolbar |

@@ -135,6 +135,28 @@ async function importObjects(incoming: EyesObject[]): Promise<MergeStats> {
 }
 
 export async function importBackup(backup: Backup): Promise<MergeStats> {
+  return importRecords(backup, (backup.files ?? []).filter((f) => f && typeof f.data === 'string'), (f) =>
+    (f as BackupFile).data ? fromBase64((f as BackupFile).data) : new ArrayBuffer(0),
+  );
+}
+
+export interface ImportRecords {
+  spaces: Space[];
+  types: ObjectType[];
+  relations: Relation[];
+  objects: EyesObject[];
+  widgets: Widget[];
+}
+
+/**
+ * Merge records into the database (see mergeRecords / mergeObject). Files are
+ * compared without their bytes; `bytes` gives the bytes of the files that are put.
+ */
+export async function importRecords<F extends Omit<EyesFile, 'data'>>(
+  data: ImportRecords,
+  files: F[],
+  bytes: (f: F) => ArrayBuffer,
+): Promise<MergeStats> {
   const total: MergeStats = { added: 0, updated: 0, skipped: 0 };
   const add = (s: MergeStats) => {
     total.added += s.added;
@@ -143,14 +165,12 @@ export async function importBackup(backup: Backup): Promise<MergeStats> {
   };
   await db.transaction('rw', [db.spaces, db.types, db.relations, db.objects, db.widgets, db.files], async () => {
     const pairs = [
-      [db.spaces, backup.spaces],
-      [db.types, backup.types],
-      [db.relations, backup.relations],
-      [db.objects, backup.objects],
-      [db.widgets, backup.widgets],
+      [db.spaces, data.spaces],
+      [db.types, data.types],
+      [db.relations, data.relations],
+      [db.widgets, data.widgets],
     ] as const;
     for (const [table, rows] of pairs) {
-      if (table === db.objects) continue; // merged field by field below
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const t = table as any;
       const local = (await t.toArray()) as Versioned[];
@@ -158,19 +178,14 @@ export async function importBackup(backup: Backup): Promise<MergeStats> {
       if (put.length) await t.bulkPut(put);
       add(stats);
     }
-    add(await importObjects(backup.objects));
-    if (Array.isArray(backup.files)) {
+    add(await importObjects(data.objects));
+    if (files.length) {
       const local = await db.files.toArray();
-      // Compare without bytes; decode only the files that are put.
-      const { put, stats } = mergeRecords(
+      const { put, stats } = mergeRecords<Versioned>(
         local.map((f) => ({ id: f.id, updatedAt: f.updatedAt })),
-        backup.files.filter((f) => f && typeof f.data === 'string'),
+        files,
       );
-      if (put.length) {
-        await db.files.bulkPut(
-          (put as BackupFile[]).map((f) => ({ ...f, data: f.data ? fromBase64(f.data) : new ArrayBuffer(0) })),
-        );
-      }
+      if (put.length) await db.files.bulkPut((put as F[]).map((f) => ({ ...f, data: bytes(f) }) as EyesFile));
       add(stats);
     }
   });
