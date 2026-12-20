@@ -2031,22 +2031,38 @@ tr:hover .row-menu,
   flex-direction: column;
 }
 .list-row {
-  display: flex;
+  /* The title (and its menu) on the first line, the fields on the next, so they never cover the title. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name menu'
+    'fields fields';
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
+  row-gap: 2px;
   padding: 6px 4px;
   border-bottom: 1px solid var(--line);
 }
 .list-row .name-cell {
-  flex: 1;
+  grid-area: name;
+  min-width: 0;
+}
+.list-row > .row-menu {
+  grid-area: menu;
 }
 .list-fields {
+  grid-area: fields;
   display: flex;
-  gap: 10px;
+  align-items: center;
+  gap: 6px 10px;
   font-size: 13px;
   color: var(--text-2);
   flex-wrap: wrap;
-  justify-content: flex-end;
+  /* Lined up with the title's text, after its icon. */
+  padding-left: 30px;
+}
+.list-fields:empty {
+  display: none;
 }
 .gallery {
   display: grid;
@@ -3686,4 +3702,53 @@ figure:hover .file-caption.empty {
   :root:not([data-heading-panels='off']) .block-row.sec {
     --sec-pad: 16px;
   }
+}
+
+/* In-app dropdowns (Select) and dialogs. */
+.select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.select-btn .select-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.select-btn .ico {
+  flex: none;
+  color: var(--text-3);
+}
+.menu-item.active {
+  background: var(--hover);
+}
+.dialog-message {
+  margin: 0 0 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.dialog-input {
+  width: 100%;
+  margin-bottom: 14px;
+}
+.dialog-actions {
+  margin-top: 4px;
+}
+.btn.danger-fill {
+  background: var(--c-red);
+  color: #fff;
+  border-color: transparent;
+}
+.tag-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tc);
 }

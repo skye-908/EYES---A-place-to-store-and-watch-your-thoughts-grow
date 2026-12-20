@@ -15,6 +15,7 @@ import { TabsPanel } from './components/TabsPanel';
 import { ObjectContextMenu } from './components/ObjectOpen';
 import { useTabs } from './state/tabs';
 import { useBackClose } from './state/backClose';
+import { DialogHost } from './components/dialogs';
 
 function useTheme() {
   const theme = useUI((s) => s.theme);
@@ -183,6 +184,7 @@ function Shell() {
       <TabsPanel />
       <ObjectContextMenu />
       {searchOpen && <SearchPalette />}
+      <DialogHost />
       {toast && (
         <div className="toast" role="status" key={toast.id}>
           {toast.text}

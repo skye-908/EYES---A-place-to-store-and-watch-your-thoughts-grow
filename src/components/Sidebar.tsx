@@ -8,6 +8,7 @@ import { Icon, MenuList, ObjIcon, Popover, textIcon, usePopover, type MenuItem }
 import { openProps } from './ObjectOpen';
 import { displayName } from './sets/SetView';
 import { sourceObjects, applyView } from '../lib/query';
+import { appPrompt } from './dialogs';
 
 export function Sidebar() {
   const space = useSpace();
@@ -93,8 +94,10 @@ export function Sidebar() {
                 className="menu-item"
                 onClick={() => {
                   spacePop.close();
-                  setSpace(s.id);
-                  navigate({ name: 'home' });
+                  go(() => {
+                    setSpace(s.id);
+                    navigate({ name: 'home' });
+                  });
                 }}
               >
                 <span className="menu-emoji">{s.icon}</span>
@@ -107,11 +110,13 @@ export function Sidebar() {
               className="menu-item"
               onClick={async () => {
                 spacePop.close();
-                const name = prompt('新空間名稱', '新空間');
+                const name = await appPrompt('新空間名稱', '新空間', { ok: '建立' });
                 if (!name) return;
                 const s = await createSpace(name.trim() || '新空間', '✨');
-                setSpace(s.id);
-                navigate({ name: 'home' });
+                go(() => {
+                  setSpace(s.id);
+                  navigate({ name: 'home' });
+                });
               }}
             >
               <Icon name="plus" /> 建立空間

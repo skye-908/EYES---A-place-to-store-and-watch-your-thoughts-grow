@@ -13,6 +13,7 @@ import { EmojiPicker, Icon, ObjIcon, Popover, Cover, formatDate, relativeTime, u
 import { openProps } from './ObjectOpen';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
+import { appAlert, appConfirm } from './dialogs';
 
 // ---------------------------------------------------------------- home
 
@@ -128,8 +129,8 @@ export function Bin() {
               </button>
               <button
                 className="btn danger"
-                onClick={() => {
-                  if (!confirm(`永久刪除 ${ids.length} 個物件？此操作無法復原。`)) return;
+                onClick={async () => {
+                  if (!(await appConfirm(`永久刪除 ${ids.length} 個物件？此操作無法復原。`, { ok: '永久刪除', danger: true }))) return;
                   void deleteForever(ids);
                   setSel(new Set());
                 }}
@@ -178,7 +179,7 @@ function CustomFontRow() {
       setName(file.name);
       showToast('已套用英文字體');
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e));
+      void appAlert(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -243,7 +244,7 @@ export function Settings() {
       const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}-${stamp}.json`, JSON.stringify(data), 'json');
       if (ok) showToast('備份已匯出');
     } catch (e) {
-      alert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
@@ -255,7 +256,7 @@ export function Settings() {
       const stats = await importBackup(parseBackup(text));
       showToast(`合併完成：新增 ${stats.added}、更新 ${stats.updated}、略過 ${stats.skipped}`);
     } catch (e) {
-      alert(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -286,8 +287,8 @@ export function Settings() {
             {space.spaces.length > 1 && (
               <button
                 className="btn danger small"
-                onClick={() => {
-                  if (!confirm(`刪除空間「${space.space.name}」與其中所有物件？`)) return;
+                onClick={async () => {
+                  if (!(await appConfirm(`刪除空間「${space.space.name}」與其中所有物件？`, { ok: '刪除空間', danger: true }))) return;
                   const other = space.spaces.find((s) => s.id !== space.space.id)!;
                   void deleteSpace(space.space.id).then(() => {
                     setSpace(other.id);

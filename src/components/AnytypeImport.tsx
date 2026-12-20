@@ -7,6 +7,7 @@ import { openBinaryFiles } from '../lib/platform';
 import { navigate } from '../state/router';
 import { useUI } from '../state/ui';
 import { Icon, Modal } from './common';
+import { appAlert } from './dialogs';
 
 const NOTIFY_TITLE = '從 Anytype 匯入';
 const STAGE_LABEL: Record<ImportStage, string> = { unzip: '解壓縮匯出檔', convert: '轉換頁面與區塊', write: '寫入資料庫' };
@@ -51,7 +52,7 @@ export function AnytypeImportCard() {
       notifyDone(NOTIFY_TITLE, `已讀取「${result.space.name}」，請回到 EYES 確認匯入`);
     } catch (e) {
       notifyDone(NOTIFY_TITLE, '無法讀取 Anytype 匯出檔');
-      alert(`無法讀取 Anytype 匯出：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(`無法讀取 Anytype 匯出：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setStage('idle');
       setProgress(null);
@@ -75,7 +76,7 @@ export function AnytypeImportCard() {
       notifyDone(NOTIFY_TITLE, '匯入失敗');
       // The worker is gone after a failed write: start again from the file.
       setPreview(null);
-      alert(`匯入失敗：${e instanceof Error ? e.message : String(e)}\n\n已寫入的部分會保留；再匯入一次同一個檔案即可補齊。`);
+      void appAlert(`匯入失敗：${e instanceof Error ? e.message : String(e)}\n\n已寫入的部分會保留；再匯入一次同一個檔案即可補齊。`);
     } finally {
       setStage('idle');
       setProgress(null);

@@ -26,6 +26,7 @@ import { SetView, displayName } from './sets/SetView';
 import { RelationsPanel } from './RelationsPanel';
 import { ValueEditor } from './RelationValue';
 import { TopBar } from './TopBar';
+import { appAlert, appConfirm } from './dialogs';
 
 export function ObjectPage({ id }: { id: string }) {
   const space = useSpace();
@@ -88,8 +89,8 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
           </button>
           <button
             className="btn small danger"
-            onClick={() => {
-              if (confirm('永久刪除後無法復原，確定嗎？')) {
+            onClick={async () => {
+              if (await appConfirm('永久刪除後無法復原，確定嗎？', { ok: '永久刪除', danger: true })) {
                 void deleteForever([obj.id]);
                 navigate({ name: 'bin' }, true);
               }
@@ -430,7 +431,7 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
           const md = `# ${title}\n\n${blocksToMarkdown(obj.blocks, (id) => ctx.objects.get(id)?.name || '未命名', (id) => files.get(id))}\n`;
           if (await saveTextFile(`${safeFileName(title)}.md`, md, 'md')) ui.showToast('已匯出');
         } catch (e) {
-          alert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
+          void appAlert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
         }
       },
     },

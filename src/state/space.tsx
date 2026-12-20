@@ -38,11 +38,11 @@ export function SpaceProvider({
       db.objects.where('spaceId').equals(spaceId).toArray(),
       db.widgets.where('spaceId').equals(spaceId).toArray(),
     ]);
-    return { spaces, types, relations, objects, widgets };
+    return { spaceId, spaces, types, relations, objects, widgets };
   }, [spaceId]);
 
   const value = useMemo<SpaceData | null>(() => {
-    if (!raw) return null;
+    if (!raw || raw.spaceId !== spaceId) return null;
     const space = raw.spaces.find((s) => s.id === spaceId && !s.deletedAt);
     if (!space) return null;
     const typeList = raw.types.filter((t) => !t.deletedAt).sort((a, b) => Number(!a.system) - Number(!b.system) || a.createdAt - b.createdAt);
@@ -73,7 +73,9 @@ export function SpaceProvider({
     };
   }, [raw, spaceId]);
 
-  const missing = !!raw && !raw.spaces.some((s) => s.id === spaceId && !s.deletedAt);
+  // Only a result loaded for this space counts: right after a switch, the previous
+  // space's result (without a just-created space) is still showing.
+  const missing = !!raw && raw.spaceId === spaceId && !raw.spaces.some((s) => s.id === spaceId && !s.deletedAt);
   useEffect(() => {
     if (missing) onMissing?.();
   }, [missing, onMissing]);

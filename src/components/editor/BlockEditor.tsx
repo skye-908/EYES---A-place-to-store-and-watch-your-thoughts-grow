@@ -38,6 +38,7 @@ import { CODE_EMBEDS } from '../../lib/embeds';
 import { suggestLines, type Suggestion } from '../../lib/suggest';
 import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
+import { appAlert, appConfirm, appPrompt } from '../dialogs';
 
 // ---------------------------------------------------------------- editor
 
@@ -694,7 +695,7 @@ function BlockList({
       else list.splice(at + 1, 0, ...added);
       commit(list);
     } catch (e) {
-      alert(`無法加入檔案：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(`無法加入檔案：${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
@@ -1088,7 +1089,7 @@ function InlineSet({ block: b, patch }: { block: Block; patch: Patch }) {
       aria-pressed={own}
       onClick={() => {
         if (own) {
-          if (window.confirm('改用來源集合的檢視？這個區塊自己的檢視與篩選會被移除。')) patch({ views: undefined, activeViewId: undefined });
+          void appConfirm('改用來源集合的檢視？這個區塊自己的檢視與篩選會被移除。', { ok: '改用', danger: true }).then((yes) => yes && patch({ views: undefined, activeViewId: undefined }));
         } else patch(copyViews(o.views ?? [], o.activeViewId));
       }}
     >
@@ -1253,7 +1254,7 @@ function ColumnsBlock({ block: b, patch, onUnwrap, onRemove }: { block: Block; p
         <button className="chip small" title="取消分欄，內容依序排成單欄" onClick={onUnwrap}>
           取消分欄
         </button>
-        <button className="icon-btn small" aria-label="刪除多欄區塊" title="刪除多欄區塊與其內容" onClick={() => window.confirm('刪除這個多欄區塊和裡面的所有內容？') && onRemove()}>
+        <button className="icon-btn small" aria-label="刪除多欄區塊" title="刪除多欄區塊與其內容" onClick={() => void appConfirm('刪除這個多欄區塊和裡面的所有內容？', { ok: '刪除', danger: true }).then((yes) => yes && onRemove())}>
           <Icon name="bin" size={14} />
         </button>
       </div>
@@ -1491,8 +1492,19 @@ function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
         run('insertHTML', `<code>${escapeHtml(text)}</code>`);
       })}
       {btn('🔗', '連結', () => {
-        const url = window.prompt('連結網址', 'https://');
-        if (url && /^(https?:|mailto:|tel:)/.test(url)) run('createLink', url);
+        // The dialog takes the focus: keep the selection and put it back for the link.
+        const sel = window.getSelection();
+        const range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+        const host = (range?.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range?.commonAncestorContainer.parentElement)?.closest<HTMLElement>('.editable');
+        void appPrompt('連結網址', 'https://').then((url) => {
+          if (!url || !/^(https?:|mailto:|tel:)/.test(url) || !range || !host) return;
+          host.focus();
+          const s = window.getSelection();
+          s?.removeAllRanges();
+          s?.addRange(range);
+          run('createLink', url);
+          host.dispatchEvent(new Event('input', { bubbles: true }));
+        });
       })}
       {btn('A', '文字顏色與背景', () => setPaletteOpen((v) => !v), 'color')}
       {btn('✕', '清除格式', () => run('removeFormat'))}

@@ -9,7 +9,8 @@ import {
   updateObject,
 } from '../../db/repo';
 import { objectViewStore, type ViewStore } from './viewStore';
-import { applyView, getValue, groupObjects, sourceObjects } from '../../lib/query';
+import { Select } from '../Select';
+import { setRelationKeys, applyView, getValue, groupObjects, sourceObjects } from '../../lib/query';
 import { newId } from '../../lib/id';
 import { htmlToText } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
@@ -77,6 +78,7 @@ export function SetView({
   const sourcePop = usePopover();
 
   const source = useMemo(() => sourceObjects(obj, ctx.all), [obj, ctx.all]);
+  const relevant = useMemo(() => setRelationKeys(views, obj, source, ctx), [views, obj, source, ctx]);
   const rows = useMemo(() => {
     if (!view) return [];
     const out = applyView(source, view, ctx, isCollection);
@@ -247,7 +249,7 @@ export function SetView({
       )}
       {settings.anchor && (
         <Popover anchor={settings.anchor} onClose={settings.close} width={360}>
-          <ViewSettings store={store} view={view} tab={settingsTab} setTab={setSettingsTab} onClose={settings.close} />
+          <ViewSettings store={store} view={view} relevant={relevant} tab={settingsTab} setTab={setSettingsTab} onClose={settings.close} />
         </Popover>
       )}
     </div>
@@ -259,20 +261,28 @@ export function SetView({
 function ViewSettings({
   store,
   view,
+  relevant,
   tab,
   setTab,
   onClose,
 }: {
   store: ViewStore;
   view: View;
+  /** The relations this set uses; pickers list these unless "show all" is on. */
+  relevant: Set<string>;
   tab: 'filter' | 'sort' | 'fields' | 'view';
   setTab: (t: 'filter' | 'sort' | 'fields' | 'view') => void;
   onClose: () => void;
 }) {
   const ctx = useSpace();
   const patch = (p: Partial<View>) => store.update(view.id, p);
-  const usable = ctx.relationList.filter((r) => !r.key.startsWith('__') && r.key !== 'backlinks' && r.key !== 'links');
-  const groupable = ctx.relationList.filter((r) => ['select', 'tag', 'checkbox'].includes(r.format));
+  const [showAll, setShowAll] = useState(false);
+  const all = ctx.relationList.filter((r) => !r.key.startsWith('__') && r.key !== 'backlinks' && r.key !== 'links');
+  const own = all.filter((r) => relevant.has(r.key));
+  const usable = showAll ? all : own;
+  const more = all.length > own.length ? { label: showAll ? '只顯示此集合的關聯' : `顯示所有關聯（${all.length}）`, onClick: () => setShowAll(!showAll) } : undefined;
+  const groupable = usable.filter((r) => ['select', 'tag', 'checkbox'].includes(r.format));
+  const relOption = (r: Relation) => ({ value: r.key, label: r.name, icon: <span className="rel-icon">{FORMAT_ICON[r.format]}</span> });
 
   return (
     <div className="view-settings">
@@ -310,13 +320,7 @@ function ViewSettings({
           {view.type === 'kanban' && (
             <label className="field">
               <span>分組依據</span>
-              <select className="input" value={view.groupBy ?? ''} onChange={(e) => patch({ groupBy: e.target.value })}>
-                {groupable.map((r) => (
-                  <option key={r.key} value={r.key}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+              <Select ariaLabel="分組依據" value={view.groupBy} options={groupable.map(relOption)} onChange={(k) => patch({ groupBy: k })} footer={more} />
             </label>
           )}
           {view.type === 'gallery' && (
@@ -341,7 +345,7 @@ function ViewSettings({
       {tab === 'fields' && (
         <div className="vs-body menu">
           {usable
-            .filter((r) => r.key !== 'name')
+            .filter((r) => r.key !== 'name' || view.columns.includes(r.key))
             .map((r) => {
               const on = view.columns.includes(r.key);
               const i = view.columns.indexOf(r.key);
@@ -371,6 +375,11 @@ function ViewSettings({
                 </div>
               );
             })}
+          {more && (
+            <button className="menu-item muted" onClick={more.onClick}>
+              {more.label}
+            </button>
+          )}
         </div>
       )}
 
@@ -382,6 +391,8 @@ function ViewSettings({
               key={f.id}
               f={f}
               usable={usable}
+              all={all}
+              more={more}
               onChange={(nf) => patch({ filters: view.filters.map((x) => (x.id === f.id ? nf : x)) })}
               onRemove={() => patch({ filters: view.filters.filter((x) => x.id !== f.id) })}
             />
@@ -403,25 +414,22 @@ function ViewSettings({
           {view.sorts.length === 0 && <div className="menu-empty">尚無排序（收藏集依手動順序）</div>}
           {view.sorts.map((s, i) => (
             <div key={i} className="filter-row">
-              <select
-                className="input"
+              <Select
+                ariaLabel="排序依據"
                 value={s.key}
-                onChange={(e) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })}
-              >
-                {usable.map((r) => (
-                  <option key={r.key} value={r.key}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="input"
+                options={withCurrent(usable, all, s.key).map(relOption)}
+                footer={more}
+                onChange={(k) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, key: k } : x)) })}
+              />
+              <Select
+                ariaLabel="排序方向"
                 value={s.dir}
-                onChange={(e) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, dir: e.target.value as 'asc' | 'desc' } : x)) })}
-              >
-                <option value="asc">遞增</option>
-                <option value="desc">遞減</option>
-              </select>
+                options={[
+                  { value: 'asc', label: '遞增' },
+                  { value: 'desc', label: '遞減' },
+                ]}
+                onChange={(d) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, dir: d } : x)) })}
+              />
               <button className="icon-btn tiny" aria-label="移除排序" onClick={() => patch({ sorts: view.sorts.filter((_, j) => j !== i) })}>
                 <Icon name="close" size={12} />
               </button>
@@ -436,43 +444,53 @@ function ViewSettings({
   );
 }
 
-function FilterRow({ f, usable, onChange, onRemove }: { f: Filter; usable: Relation[]; onChange: (f: Filter) => void; onRemove: () => void }) {
-  const rel = usable.find((r) => r.key === f.key) ?? usable[0];
+/** The picker's relations, plus the one already chosen (even when it is not among them). */
+function withCurrent(usable: Relation[], all: Relation[], key: string): Relation[] {
+  if (usable.some((r) => r.key === key)) return usable;
+  const cur = all.find((r) => r.key === key);
+  return cur ? [cur, ...usable] : usable;
+}
+
+function FilterRow({
+  f,
+  usable,
+  all,
+  more,
+  onChange,
+  onRemove,
+}: {
+  f: Filter;
+  usable: Relation[];
+  all: Relation[];
+  more?: { label: string; onClick: () => void };
+  onChange: (f: Filter) => void;
+  onRemove: () => void;
+}) {
+  const choices = withCurrent(usable, all, f.key);
+  const rel = choices.find((r) => r.key === f.key) ?? choices[0];
   const ops = opsFor(rel);
   const needsValue = !['empty', 'notEmpty', 'checked', 'unchecked'].includes(f.op);
   return (
     <div className="filter-row">
-      <select
-        className="input"
+      <Select
+        ariaLabel="篩選關聯"
         value={f.key}
-        onChange={(e) => {
-          const r = usable.find((x) => x.key === e.target.value)!;
+        footer={more}
+        options={choices.map((r) => ({ value: r.key, label: r.name, icon: <span className="rel-icon">{FORMAT_ICON[r.format]}</span> }))}
+        onChange={(k) => {
+          const r = choices.find((x) => x.key === k)!;
           onChange({ ...f, key: r.key, op: opsFor(r)[0], value: undefined });
         }}
-      >
-        {usable.map((r) => (
-          <option key={r.key} value={r.key}>
-            {r.name}
-          </option>
-        ))}
-      </select>
-      <select className="input" value={f.op} onChange={(e) => onChange({ ...f, op: e.target.value as FilterOp })}>
-        {ops.map((o) => (
-          <option key={o} value={o}>
-            {OPS[o]}
-          </option>
-        ))}
-      </select>
+      />
+      <Select ariaLabel="條件" value={f.op} options={ops.map((o) => ({ value: o, label: OPS[o] }))} onChange={(op) => onChange({ ...f, op })} />
       {needsValue &&
         (rel.format === 'select' || rel.format === 'tag' ? (
-          <select className="input" value={String(f.value ?? '')} onChange={(e) => onChange({ ...f, value: e.target.value || undefined })}>
-            <option value="">—</option>
-            {rel.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <Select
+            ariaLabel="值"
+            value={Array.isArray(f.value) ? String(f.value[0] ?? '') : String(f.value ?? '')}
+            options={[{ value: '', label: '—' }, ...rel.options.map((o) => ({ value: o.id, label: o.label, icon: <span className={`tag-dot c-${o.color}`} /> }))]}
+            onChange={(v) => onChange({ ...f, value: v || undefined })}
+          />
         ) : rel.format === 'date' ? (
           <input
             className="input"

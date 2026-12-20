@@ -108,8 +108,10 @@ test('set views: kanban, table, new object inherits the group', async ({ page })
   await page.getByRole('button', { name: '篩選' }).click();
   await page.getByRole('button', { name: '新增篩選' }).click();
   const row = page.locator('.filter-row').first();
-  await row.locator('select').first().selectOption({ label: '完成' });
-  await row.locator('select').nth(1).selectOption({ label: '已勾選' });
+  await row.getByRole('button', { name: '篩選關聯' }).click();
+  await page.getByRole('listbox', { name: '篩選關聯' }).getByRole('option', { name: '完成' }).click();
+  await row.getByRole('button', { name: '條件' }).click();
+  await page.getByRole('listbox', { name: '條件' }).getByRole('option', { name: '已勾選' }).click();
   await page.keyboard.press('Escape');
   await expect(page.locator('table.grid tbody tr')).toHaveCount(1);
 

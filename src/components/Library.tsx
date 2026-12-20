@@ -3,11 +3,13 @@ import type { Layout, Relation, RelationFormat } from '../db/schema';
 import { createObject, createRelation, createType, deleteRelation, deleteType, setAsDefaultTemplate, updateRelation, updateType } from '../db/repo';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
+import { Select } from './Select';
 import { EmojiPicker, Icon, ObjIcon, Popover, relativeTime, usePopover } from './common';
 import { FORMAT_ICON, FORMAT_LABEL, ValueEditor } from './RelationValue';
 import { RelationPicker } from './RelationsPanel';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
+import { appConfirm } from './dialogs';
 
 const LAYOUT_LABEL: Record<Layout, string> = {
   basic: '基本（標題 + 內容）',
@@ -81,13 +83,12 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                     value={newRel.name}
                     onChange={(e) => setNewRel({ ...newRel, name: e.target.value })}
                   />
-                  <select className="input" value={newRel.format} onChange={(e) => setNewRel({ ...newRel, format: e.target.value as RelationFormat })}>
-                    {(Object.keys(FORMAT_LABEL) as RelationFormat[]).map((f) => (
-                      <option key={f} value={f}>
-                        {FORMAT_LABEL[f]}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    ariaLabel="關聯格式"
+                    value={newRel.format}
+                    options={(Object.keys(FORMAT_LABEL) as RelationFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f], icon: <span className="rel-icon">{FORMAT_ICON[f]}</span> }))}
+                    onChange={(f) => setNewRel({ ...newRel, format: f })}
+                  />
                   <button
                     className="btn primary small"
                     disabled={!newRel.name.trim()}
@@ -135,7 +136,9 @@ function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
         <button
           className="icon-btn tiny"
           aria-label="刪除關聯"
-          onClick={() => confirm(`刪除關聯「${rel.name}」？已填入的值會保留在物件中但不再顯示。`) && void deleteRelation(rel.id)}
+          onClick={() => void appConfirm(`刪除關聯「${rel.name}」？已填入的值會保留在物件中但不再顯示。`, { ok: '刪除', danger: true }).then((yes) => {
+            if (yes) void deleteRelation(rel.id);
+          })}
         >
           <Icon name="bin" size={14} />
         </button>
@@ -201,23 +204,23 @@ export function TypePage({ id }: { id: string }) {
                 </label>
                 <label className="field inline">
                   <span>版面</span>
-                  <select className="input" value={type.layout} disabled={fixedLayout} onChange={(e) => void updateType(type.id, { layout: e.target.value as Layout })}>
-                    {(Object.keys(LAYOUT_LABEL) as Layout[])
+                  <Select
+                    ariaLabel="版面"
+                    value={type.layout}
+                    disabled={fixedLayout}
+                    options={(Object.keys(LAYOUT_LABEL) as Layout[])
                       .filter((l) => fixedLayout || (l !== 'set' && l !== 'collection'))
-                      .map((l) => (
-                        <option key={l} value={l}>
-                          {LAYOUT_LABEL[l]}
-                        </option>
-                      ))}
-                  </select>
+                      .map((l) => ({ value: l, label: LAYOUT_LABEL[l] }))}
+                    onChange={(l) => void updateType(type.id, { layout: l })}
+                  />
                 </label>
               </div>
             </div>
             {!type.system && (
               <button
                 className="btn danger small"
-                onClick={() => {
-                  if (!confirm(`刪除類型「${type.name}」？現有物件會保留，但需要變更類型。`)) return;
+                onClick={async () => {
+                  if (!(await appConfirm(`刪除類型「${type.name}」？現有物件會保留，但需要變更類型。`, { ok: '刪除', danger: true }))) return;
                   void deleteType(type.id);
                   navigate({ name: 'library', tab: 'types' }, true);
                 }}

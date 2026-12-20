@@ -17,6 +17,7 @@ import { useFile } from '../useFile';
 export { useFile };
 import { insertHtmlAtCaret, placeCaret } from './caret';
 import { Editable } from './Editable';
+import { appAlert } from '../dialogs';
 
 export type Patch = (patch: Partial<Block> | ((b: Block) => Partial<Block>)) => void;
 
@@ -91,7 +92,7 @@ export function FileBlock({ block: b, patch, onRemove }: BlockProps) {
       const fileId = await addFile(space.space.id, f.name, f.mime, f.data);
       patch({ fileId, url: undefined });
     } catch (e) {
-      alert(`無法讀取檔案：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(`無法讀取檔案：${e instanceof Error ? e.message : String(e)}`);
     }
   };
   const download = async () => {
@@ -99,7 +100,7 @@ export function FileBlock({ block: b, patch, onRemove }: BlockProps) {
     try {
       if (await saveBinaryFile(file.name, file.data, file.mime)) showToast('已另存檔案');
     } catch (e) {
-      alert(`另存失敗：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(`另存失敗：${e instanceof Error ? e.message : String(e)}`);
     }
   };
 

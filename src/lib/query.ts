@@ -247,3 +247,26 @@ export function searchObjects(objects: EyesObject[], query: string, limit = 50):
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, limit);
 }
+
+/**
+ * The relations a set or collection uses (like an Anytype set's own relations):
+ * those in its views, those of its source types, and those its objects have
+ * values for. Relation pickers list these first.
+ */
+export function setRelationKeys(views: View[], container: EyesObject, source: EyesObject[], ctx: QueryContext): Set<string> {
+  const keys = new Set<string>(['name', 'type', 'createdAt', 'updatedAt']);
+  for (const v of views) {
+    v.columns.forEach((k) => keys.add(k));
+    v.filters.forEach((f) => keys.add(f.key));
+    v.sorts.forEach((s) => keys.add(s.key));
+    if (v.groupBy) keys.add(v.groupBy);
+  }
+  const types = new Set(container.setOf ?? []);
+  for (const o of source.slice(0, 1000)) {
+    types.add(o.typeId);
+    for (const [k, v] of Object.entries(o.relations)) if (!isEmpty(v)) keys.add(k);
+    o.extraRelationKeys.forEach((k) => keys.add(k));
+  }
+  for (const t of types) ctx.types.get(t)?.relationKeys.forEach((k) => keys.add(k));
+  return keys;
+}

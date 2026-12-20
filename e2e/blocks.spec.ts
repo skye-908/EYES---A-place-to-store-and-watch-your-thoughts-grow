@@ -233,13 +233,12 @@ test('a font file can be chosen for English text, kept on the device', async ({ 
   await expect(page.getByRole('button', { name: '選擇字型檔…' })).toBeVisible();
 
   // A file that is not a font is refused.
-  const alerted = page.waitForEvent('dialog');
   const chooser2 = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '選擇字型檔…' }).click();
   await (await chooser2).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
-  const dialog = await alerted;
-  expect(dialog.message()).toContain('字型檔');
-  await dialog.accept();
+  const alert = page.getByRole('alertdialog');
+  await expect(alert).toContainText('字型檔');
+  await alert.getByRole('button', { name: '好' }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-custom-font', '1');
 });
 
@@ -324,8 +323,9 @@ test('an Anytype space can be deleted and imported again', async ({ page }) => {
   await importIt();
   // Delete the imported space from its settings.
   await page.goto('/#/settings');
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: '刪除此空間' }).click();
+  // An in-app confirmation (not the system's).
+  await page.getByRole('alertdialog').getByRole('button', { name: '刪除空間' }).click();
   await expect(page.locator('.home')).toBeVisible();
   await expect(page.locator('.home')).not.toContainText('我的 Anytype');
   // Importing again opens the space with its pages, instead of waiting forever.
@@ -367,4 +367,44 @@ test('an H1 and everything under it form a card; H2 headings get a bar; both can
   await expect(page.locator('.editor > .block-row').nth(4)).toBeVisible();
   expect(await page.locator('.editor > .block-row').nth(4).evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
   expect(await edge('.editor .b-h2')).toBe('0px');
+});
+
+test("dialogs and menus are the app's own, and filters offer the set's own relations", async ({ page }) => {
+  // No system dialog anywhere in this flow.
+  let systemDialog = false;
+  page.on('dialog', (d) => {
+    systemDialog = true;
+    void d.dismiss();
+  });
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  // A new space is named in an in-app prompt.
+  if (isMobile(page)) await page.locator('.topbar button').first().click();
+  await page.locator('.space-btn').click();
+  await page.getByRole('button', { name: '建立空間' }).click();
+  const prompt = page.getByRole('alertdialog');
+  await expect(prompt.getByRole('textbox')).toHaveValue('新空間');
+  await prompt.getByRole('textbox').fill('第二空間');
+  await prompt.getByRole('button', { name: '建立' }).click();
+  await expect(page.locator('.home')).toContainText('第二空間');
+
+  // Back in the first space: the sample task set's filter picker lists the set's relations.
+  // On a phone the drawer closed after creating the space.
+  if (isMobile(page)) {
+    await expect(page.locator('.sidebar')).toBeHidden();
+    await page.locator('.topbar button').first().click();
+  }
+  await page.locator('.space-btn').click();
+  await page.locator('.popover .menu-item').filter({ hasText: '我的空間' }).click();
+  await page.locator('.home-card, .home-row').filter({ hasText: '我的任務' }).first().click();
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
+  await page.getByRole('button', { name: '新增篩選' }).click();
+  await page.getByRole('button', { name: '篩選關聯' }).click();
+  const list = page.getByRole('listbox', { name: '篩選關聯' });
+  await expect(list.getByRole('option', { name: /狀態/ })).toBeVisible();
+  await expect(list.getByRole('option', { name: /電子郵件/ })).toHaveCount(0);
+  // "Show all" brings in the rest.
+  await list.getByRole('button', { name: /顯示所有關聯/ }).click();
+  await expect(page.getByRole('listbox', { name: '篩選關聯' }).getByRole('option', { name: /電子郵件/ })).toBeVisible();
+  expect(systemDialog).toBe(false);
 });
