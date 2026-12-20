@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import type { EyesObject } from '../db/schema';
 import { createObject, deleteForever, deleteSpace, setArchived, updateSpace } from '../db/repo';
 import { exportBackup, importBackup, parseBackup } from '../db/backup';
-import { requestPersistence } from '../db/db';
-import { openTextFile, saveTextFile, isTauri } from '../lib/platform';
+import { getMeta, requestPersistence } from '../db/db';
+import { openBinaryFiles, openTextFile, saveTextFile, isTauri } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
 import { AnytypeImportCard } from './AnytypeImport';
+import { clearCustomFont, setCustomFont } from '../lib/customFont';
 import { EmojiPicker, Icon, ObjIcon, Popover, Cover, formatDate, relativeTime, usePopover } from './common';
 import { openProps } from './ObjectOpen';
 import { TopBar } from './TopBar';
@@ -160,6 +161,66 @@ export function Bin() {
 
 // ---------------------------------------------------------------- settings
 
+/** 英文字體: a font file for English text, kept on this device. */
+function CustomFontRow() {
+  const showToast = useUI((s) => s.showToast);
+  const [name, setName] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void getMeta<{ name: string } | null>('customFont', null).then((f) => setName(f?.name ?? null));
+  }, []);
+  const pick = async () => {
+    setBusy(true);
+    try {
+      const [file] = await openBinaryFiles('any');
+      if (!file) return;
+      await setCustomFont(file.name, file.data);
+      setName(file.name);
+      showToast('已套用英文字體');
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <h3 className="settings-sub">英文字體</h3>
+      <div className="row gap wrap">
+        {name ? (
+          <>
+            <span className="chip on" title={name}>
+              {name}
+            </span>
+            <button className="btn small" disabled={busy} onClick={() => void pick()}>
+              更換…
+            </button>
+            <button
+              className="btn small"
+              disabled={busy}
+              onClick={() =>
+                void clearCustomFont().then(() => {
+                  setName(null);
+                  showToast('已改回預設英文字體');
+                })
+              }
+            >
+              移除
+            </button>
+          </>
+        ) : (
+          <button className="btn small" disabled={busy} onClick={() => void pick()}>
+            選擇字型檔…
+          </button>
+        )}
+      </div>
+      <p className="muted small">
+        英文使用你選的字型檔（.ttf／.otf／.woff2），中文仍依上面的字體設定。Android 的 App 內頁無法讀取手機佈景主題換的系統字體，可以改在這裡選擇同一個字型檔。字型只存在這台裝置。
+      </p>
+    </>
+  );
+}
+
 export function Settings() {
   const space = useSpace();
   const { theme, setTheme, font, setFont, smartFill, setSmartFill, showToast, setSpace } = useUI();
@@ -267,6 +328,7 @@ export function Settings() {
                 </button>
               ))}
             </div>
+            <CustomFontRow />
           </section>
 
           <section className="settings-card">

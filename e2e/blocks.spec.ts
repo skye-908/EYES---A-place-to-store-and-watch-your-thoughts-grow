@@ -212,3 +212,30 @@ test('on Android the top bar and bottom bar stay clear of the system bars', asyn
   const firstButton = await top.locator('button').first().boundingBox();
   expect(firstButton!.y).toBeGreaterThanOrEqual(32);
 });
+
+test('a font file can be chosen for English text, kept on the device', async ({ page }) => {
+  await page.goto('/#/settings');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '選擇字型檔…' }).click();
+  await (await chooser).setFiles('node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf');
+  await expect(page.locator('html')).toHaveAttribute('data-custom-font', '1');
+  await expect(page.getByText('KaTeX_Main-Regular.ttf')).toBeVisible();
+  const family = () => page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(await family()).toMatch(/^"?EyesCustomFont"?, "?LXGW WenKai/);
+  // Chinese still follows the 字體 choice.
+  await page.getByRole('group', { name: '字體' }).getByRole('button', { name: '跟隨系統' }).click();
+  expect(await family()).toMatch(/^"?EyesCustomFont"?, system-ui/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-custom-font', '1');
+  expect(await page.evaluate(() => document.fonts.check('16px EyesCustomFont'))).toBe(true);
+  await page.getByRole('button', { name: '移除' }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-custom-font', '1');
+  await expect(page.getByRole('button', { name: '選擇字型檔…' })).toBeVisible();
+
+  // A file that is not a font is refused.
+  page.once('dialog', (d) => void d.accept());
+  const chooser2 = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '選擇字型檔…' }).click();
+  await (await chooser2).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+  await expect(page.locator('html')).not.toHaveAttribute('data-custom-font', '1');
+});

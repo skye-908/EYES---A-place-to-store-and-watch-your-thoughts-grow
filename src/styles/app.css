@@ -32,7 +32,8 @@
   --color-teal: #0fc8ba;
   --color-lime: #5dd400;
 
-  --font: 'LXGW WenKai Mono TC', monospace;
+  --font-base: 'LXGW WenKai Mono TC', monospace;
+  --font: var(--font-base);
   --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Noto Sans Mono', monospace;
   --bg: var(--color-bg-primary);
   --side: var(--color-shape-tertiary);
@@ -70,7 +71,12 @@
 
 /* Settings → 外觀 → 字體：跟隨系統 */
 [data-font='system'] {
-  --font: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei UI', 'Noto Sans TC', 'PingFang TC', sans-serif;
+  --font-base: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei UI', 'Noto Sans TC', 'PingFang TC', sans-serif;
+}
+
+/* Settings → 外觀 → 英文字體: a font file used for Latin text. */
+[data-custom-font] {
+  --font: 'EyesCustomFont', var(--font-base);
 }
 
 [data-theme='dark'] {

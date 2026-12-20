@@ -96,6 +96,12 @@ jobs:
         run: npx tauri android init --ci
       - name: Keep the page clear of the status and navigation bars
         run: node scripts/android-insets.mjs
+      # `tauri android init` writes Tauri's default launcher icon; use the app's own.
+      - name: Use the EYES launcher icon
+        run: |
+          res=src-tauri/gen/android/app/src/main/res
+          test -d "$res"
+          cp -rv src-tauri/icons/android/. "$res/"
 
       # Release: signed, optimised, 64-bit ARM only (practically every phone from 2017 on).
       - name: Configure release signing
