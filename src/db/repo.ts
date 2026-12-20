@@ -1,6 +1,7 @@
 import { newId, now } from '../lib/id';
 import { computeLinks } from '../lib/query';
 import { stable, stampChanges } from '../lib/merge';
+import { dayKey, textLength } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
 import type {
   Block,
@@ -132,13 +133,24 @@ async function defaultTemplate(typeIdValue: Id): Promise<EyesObject | undefined>
 }
 
 export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<void> {
-  const cur = await db.objects.get(id);
-  if (!cur) return;
-  const t = now();
-  const next: EyesObject = { ...cur, ...patch, updatedAt: t, device: await getDeviceId() };
-  next.clock = stampChanges(cur, next, t);
-  if (patch.blocks || patch.relations || patch.items) next.links = computeLinks(next, await relationMap(cur.spaceId));
-  await db.objects.put(next);
+  const dev = await getDeviceId();
+  // Read and write in one transaction: two updates of one object at once (an edit and
+  // the 編輯紀錄 count on the home page) must not overwrite each other.
+  const done = await db.transaction('rw', [db.objects, db.relations], async () => {
+    const cur = await db.objects.get(id);
+    if (!cur) return null;
+    const t = now();
+    const next: EyesObject = { ...cur, ...patch, updatedAt: t, device: dev };
+    next.clock = stampChanges(cur, next, t);
+    if (patch.blocks || patch.relations || patch.items) next.links = computeLinks(next, await relationMap(cur.spaceId));
+    await db.objects.put(next);
+    return { cur, next };
+  });
+  if (!done) return;
+  const { cur, next } = done;
+  if (!cur.isHome && (patch.blocks || (patch.name !== undefined && patch.name !== cur.name))) {
+    noteActivity(cur, patch.blocks ? Math.max(0, textLength(patch.blocks) - textLength(cur.blocks)) : 0);
+  }
   if (cur.isTemplate && next.isTemplate && next.syncTemplate !== false && (patch.blocks || patch.relations || patch.extraRelationKeys || patch.featuredKeys || 'icon' in patch || 'cover' in patch)) {
     await syncFromTemplate(cur, next);
   }
@@ -593,6 +605,7 @@ export async function ensureHome(spaceId: Id): Promise<EyesObject> {
       blocks: [
         { id: `${id}:fav`, type: 'favorites', text: '', limit: 8 },
         { id: `${id}:recent`, type: 'recent', text: '', limit: 8 },
+        { id: `${id}:activity`, type: 'activity', text: '' },
       ],
       device: dev,
     };
@@ -612,4 +625,47 @@ export async function pinToHome(spaceId: Id, block: Block): Promise<void> {
     ...(b.columns ? { columns: b.columns.map((c) => c.map(fresh)) } : {}),
   });
   await updateObject(home.id, { blocks: [...home.blocks, fresh(copy)] });
+}
+
+// ---------------------------------------------------------------- 編輯紀錄
+
+/** Today's edits on this device, waiting to be written to the home page (every 20 s). */
+const pending = new Map<string, { spaceId: Id; day: string; objects: Set<Id>; chars: number }>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function noteActivity(obj: EyesObject, chars: number): void {
+  const day = dayKey(Date.now());
+  const key = `${obj.spaceId}|${day}`;
+  const p = pending.get(key) ?? { spaceId: obj.spaceId, day, objects: new Set<Id>(), chars: 0 };
+  p.objects.add(obj.id);
+  p.chars += chars;
+  pending.set(key, p);
+  if (!flushTimer) flushTimer = setTimeout(() => void flushActivity(), 20_000);
+}
+
+/** Write the waiting counts (also when the app goes to the background). */
+export async function flushActivity(): Promise<void> {
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = null;
+  const batch = [...pending.values()];
+  pending.clear();
+  const dev = await getDeviceId();
+  for (const p of batch) {
+    // Which items were already counted today on this device (kept on the device).
+    const seenKey = `act.seen.${p.spaceId}.${p.day}`;
+    const seen = new Set(await getMeta<string[]>(seenKey, []));
+    const fresh = [...p.objects].filter((id) => !seen.has(id));
+    fresh.forEach((id) => seen.add(id));
+    await setMeta(seenKey, [...seen]);
+    const home = await ensureHome(p.spaceId);
+    const k = `__act:${p.day}:${dev}`;
+    const [items, chars] = String(home.relations[k] ?? '0,0').split(',').map((x) => Number(x) || 0);
+    await updateObject(home.id, { relations: { ...home.relations, [k]: `${items + fresh.length},${chars + p.chars}` } });
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && pending.size) void flushActivity();
+  });
 }

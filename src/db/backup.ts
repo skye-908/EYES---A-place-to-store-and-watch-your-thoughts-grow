@@ -317,6 +317,7 @@ export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string
       case 'toc':
       case 'recent':
       case 'favorites':
+      case 'activity':
         break;
       case 'progress':
         lines.push(`${t ? `${t}：` : ''}${b.value ?? b.min ?? 0} / ${b.max ?? 100}`);

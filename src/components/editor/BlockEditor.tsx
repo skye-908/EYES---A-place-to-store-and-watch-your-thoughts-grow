@@ -36,13 +36,20 @@ import { SetView } from '../sets/SetView';
 import { Editable, type EditableProps } from './Editable';
 import { CODE_EMBEDS } from '../../lib/embeds';
 import { suggestLines, type Suggestion } from '../../lib/suggest';
-import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
+import { ActivityBlock, BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
 import { allBlocks, editTodoName } from '../../lib/blocks';
 import { FOCUS_BLOCK_KEY } from '../EditTodos';
+import { ensureNotifyPermission, localInput } from '../Reminders';
 
 // ---------------------------------------------------------------- editor
+
+interface DropAt {
+  id: string;
+  after: boolean;
+  side?: 'left' | 'right';
+}
 
 interface SlashState {
   blockId: string;
@@ -139,8 +146,8 @@ function BlockList({
   const slashRef = useRef(slash);
   slashRef.current = slash;
   const [dragId, setDragId] = useState<string | null>(null);
-  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
-  const touchDragEndedAt = useRef(0);
+  /** Where a dragged block goes: above / below a row, or beside it (side by side, in columns). */
+  const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const blockMenu = usePopover();
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
   const iconPop = usePopover();
@@ -763,7 +770,7 @@ function BlockList({
     shownIds.current = new Set(visibleIds);
   });
   const menuBlock = blocks.find((b) => b.id === menuBlockId);
-  // Opened from 編輯代辦事項: show that block.
+  // Opened from 編輯待辦事項: show that block.
   useEffect(() => {
     if (nested) return;
     const id = sessionStorage.getItem(FOCUS_BLOCK_KEY);
@@ -780,55 +787,113 @@ function BlockList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Where a block dragged over `row` at (x, y) goes. Near a side edge: beside it, in columns. */
+  const dropTarget = (row: HTMLElement, target: Block, x: number, y: number): DropAt | null => {
+    const r = row.getBoundingClientRect();
+    const dragged = dragRef.current ? blocksRef.current.find((b) => b.id === dragRef.current) : undefined;
+    if (dragged && dragged.id === target.id) return null;
+    const sideOk = !nested && dragged && dragged.type !== 'columns' && (target.type !== 'columns' || (target.columns?.length ?? 2) < 5);
+    if (sideOk && x < r.left + r.width * 0.18) return { id: target.id, after: false, side: 'left' };
+    if (sideOk && x > r.right - r.width * 0.18) return { id: target.id, after: false, side: 'right' };
+    return { id: target.id, after: y > r.top + r.height / 2 };
+  };
+
+  /** Put a dragged block where it was dropped: above / below, or beside the target (columns). */
+  const placeBlock = (id: string, at: DropAt) => {
+    if (!at.side) {
+      moveBlock(id, at.id, at.after);
+      return;
+    }
+    const list = blocksRef.current;
+    const moving = list.find((b) => b.id === id);
+    const target = list.find((b) => b.id === at.id);
+    if (!moving || !target || moving.id === target.id) return;
+    const rest = list.filter((b) => b.id !== id);
+    const plain: Block = { ...moving, indent: 0 };
+    const cols: Block[][] =
+      target.type === 'columns'
+        ? at.side === 'left'
+          ? [[plain], ...(target.columns ?? [])]
+          : [...(target.columns ?? []), [plain]]
+        : at.side === 'left'
+          ? [[plain], [{ ...target, indent: 0 }]]
+          : [[{ ...target, indent: 0 }], [plain]];
+    const columns: Block = target.type === 'columns' ? { ...target, columns: cols, widths: undefined } : mkBlock('columns', '', { columns: cols });
+    commit(rest.map((b) => (b.id === target.id ? columns : b)));
+  };
+
+  const dragRef = useRef<string | null>(null);
+  dragRef.current = dragId;
+
   /**
-   * Moving a block with a finger (HTML drag and drop is mouse-only): hold the grip and
-   * drag; the row under the finger shows where it goes. A tap still opens the menu.
+   * Phones: long-press a block that is not being edited, then drag it (up or down, or
+   * to a side edge of another block to put them side by side). In the block being edited
+   * a long-press selects text as usual.
    */
-  const touchDragStart = (id: string, e: React.PointerEvent<HTMLElement>) => {
-    if (e.pointerType === 'mouse') return;
-    const handle = e.currentTarget;
-    const startY = e.clientY;
-    let moved = false;
-    let target: { id: string; after: boolean } | null = null;
+  const rowTouchStart = (id: string, e: React.TouchEvent<HTMLDivElement>) => {
+    if (nested || e.touches.length !== 1 || !window.matchMedia('(pointer: coarse)').matches) return;
+    const row = e.currentTarget;
+    if (row.contains(document.activeElement) && document.activeElement !== document.body) return;
+    const t0 = e.touches[0];
+    if ((t0.target as HTMLElement).closest('button, input, textarea, select, a, .link-card, .set, .card, .kanban-card')) return;
+    const start = { x: t0.clientX, y: t0.clientY };
+    let dragging = false;
+    let target: DropAt | null = null;
     const scroller = rootRef.current?.closest<HTMLElement>('.page-scroll');
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.abs(ev.clientY - startY) < 8) return;
-      if (!moved) {
-        moved = true;
-        setDragId(id);
-        navigator.vibrate?.(10);
+    const noSelect = (ev: Event) => ev.preventDefault();
+    const timer = window.setTimeout(() => {
+      dragging = true;
+      dragRef.current = id;
+      setDragId(id);
+      navigator.vibrate?.(12);
+      window.getSelection()?.removeAllRanges();
+      document.documentElement.classList.add('touch-dragging');
+    }, 420);
+    const move = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      if (!t) return;
+      if (!dragging) {
+        if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) cleanup();
+        return;
       }
       ev.preventDefault();
       if (scroller) {
         const r = scroller.getBoundingClientRect();
-        if (ev.clientY < r.top + 60) scroller.scrollBy(0, -14);
-        else if (ev.clientY > r.bottom - 60) scroller.scrollBy(0, 14);
+        if (t.clientY < r.top + 60) scroller.scrollBy(0, -14);
+        else if (t.clientY > r.bottom - 60) scroller.scrollBy(0, 14);
       }
-      const row = document.elementFromPoint(window.innerWidth / 2, ev.clientY)?.closest<HTMLElement>('[data-row-id]');
-      if (!row || !rootRef.current?.contains(row) || row.closest('.columns')) return;
-      const r = row.getBoundingClientRect();
-      target = { id: row.dataset.rowId!, after: ev.clientY > r.top + r.height / 2 };
-      setDropAt(target.id === id ? null : target);
+      const over = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('[data-row-id]');
+      if (!over || !rootRef.current?.contains(over) || over.closest('.columns')) return;
+      const b = blocksRef.current.find((x) => x.id === over.dataset.rowId);
+      target = b ? dropTarget(over, b, t.clientX, t.clientY) : null;
+      setDropAt(target);
     };
-    const end = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', end);
-      handle.removeEventListener('pointercancel', end);
-      if (moved) {
-        touchDragEndedAt.current = Date.now();
-        if (target && target.id !== id) moveBlock(id, target.id, target.after);
+    const finish = (ev: TouchEvent) => {
+      if (dragging) {
+        ev.preventDefault();
+        if (target) placeBlock(id, target);
       }
-      setDragId(null);
-      setDropAt(null);
+      cleanup();
     };
-    try {
-      handle.setPointerCapture(e.pointerId);
-    } catch {
-      /* not capturable */
-    }
-    handle.addEventListener('pointermove', move, { passive: false });
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
+    const cleanup = () => {
+      clearTimeout(timer);
+      document.removeEventListener('touchmove', move);
+      document.removeEventListener('touchend', finish);
+      document.removeEventListener('touchcancel', finish);
+      document.removeEventListener('selectstart', noSelect);
+      document.removeEventListener('contextmenu', noSelect);
+      document.documentElement.classList.remove('touch-dragging');
+      if (dragging) {
+        dragRef.current = null;
+        setDragId(null);
+        setDropAt(null);
+      }
+    };
+    document.addEventListener('touchmove', move, { passive: false });
+    document.addEventListener('touchend', finish, { passive: false });
+    document.addEventListener('touchcancel', finish);
+    document.addEventListener('selectstart', noSelect);
+    document.addEventListener('contextmenu', noSelect);
   };
 
   /** 設為待編輯: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
@@ -838,13 +903,18 @@ function BlockList({
     // The whole page's blocks: this list, or, inside a column, the page's (just saved).
     const pageBlocks = !nested ? blocksRef.current : (editorObj?.blocks ?? blocksRef.current);
     const cur = b.editTodo;
-    const r = await appPair(cur ? '修改編輯代辦事項' : '設為待編輯', cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
-      labels: ['代辦事項名稱', '內容'],
+    const r = await appPair(cur ? '修改編輯待辦事項' : '設為待編輯', cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
+      labels: ['待辦事項名稱', '內容'],
       ok: cur ? '儲存' : '加入',
+      when: { label: '提醒時間（選填）', value: cur?.remindAt ? localInput(cur.remindAt) : '' },
     });
     if (!r) return;
-    patchBlock(b.id, { editTodo: { name: r.value.trim() || editTodoName(page, pageBlocks, b.id), note: r.value2.trim(), at: cur?.at ?? Date.now() } });
-    if (!cur) showToast('已加入編輯代辦事項');
+    const remindAt = r.when ? new Date(r.when).getTime() : undefined;
+    patchBlock(b.id, {
+      editTodo: { name: r.value.trim() || editTodoName(page, pageBlocks, b.id), note: r.value2.trim(), at: cur?.at ?? Date.now(), ...(remindAt ? { remindAt } : {}) },
+    });
+    if (remindAt) void ensureNotifyPermission();
+    if (!cur) showToast('已加入編輯待辦事項');
   };
 
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
@@ -866,7 +936,7 @@ function BlockList({
       },
       ...(editorObj && !editorObj.isHome && !editorObj.isTemplate
         ? [
-            { label: b.editTodo ? '修改編輯代辦事項…' : '設為待編輯…', icon: '📝', onClick: () => void editTodoDialog(b) },
+            { label: b.editTodo ? '修改編輯待辦事項…' : '設為待編輯…', icon: '📝', onClick: () => void editTodoDialog(b) },
             ...(b.editTodo ? [{ label: '移除待編輯', icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
           ]
         : []),
@@ -913,8 +983,9 @@ function BlockList({
           <div
             key={b.id}
             data-row-id={b.id}
-            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
+            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.side ? `drop-${dropAt.side}` : dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
             style={{ '--indent': indent } as React.CSSProperties}
+            onTouchStart={(e) => rowTouchStart(b.id, e)}
             onDragOver={(e) => {
               if (!dragId && e.dataTransfer.types.includes('Files')) {
                 e.preventDefault();
@@ -925,8 +996,7 @@ function BlockList({
               }
               if (!dragId) return;
               e.preventDefault();
-              const r = e.currentTarget.getBoundingClientRect();
-              setDropAt({ id: b.id, after: e.clientY > r.top + r.height / 2 });
+              setDropAt(dropTarget(e.currentTarget, b, e.clientX, e.clientY));
             }}
             onDrop={(e) => {
               e.preventDefault();
@@ -939,7 +1009,7 @@ function BlockList({
                 void addFiles(target, files, top);
                 return;
               }
-              if (dragId && dropAt) moveBlock(dragId, dropAt.id, dropAt.after);
+              if (dragId && dropAt) placeBlock(dragId, dropAt);
               setDragId(null);
               setDropAt(null);
             }}
@@ -971,9 +1041,7 @@ function BlockList({
                   setDragId(null);
                   setDropAt(null);
                 }}
-                onPointerDown={(e) => touchDragStart(b.id, e)}
                 onClick={(e) => {
-                  if (Date.now() < touchDragEndedAt.current + 400) return; // the end of a touch drag, not a tap
                   setMenuBlockId(b.id);
                   blockMenu.open(e);
                 }}
@@ -999,7 +1067,7 @@ function BlockList({
               onRemove={() => removeBlock(b.id)}
             />
             {b.editTodo && (
-              <button className="edit-todo-mark" contentEditable={false} title={`待編輯：${b.editTodo.name}${b.editTodo.note ? `\n${b.editTodo.note}` : ''}`} aria-label="編輯代辦事項" onClick={() => void editTodoDialog(b)}>
+              <button className="edit-todo-mark" contentEditable={false} title={`待編輯：${b.editTodo.name}${b.editTodo.note ? `\n${b.editTodo.note}` : ''}`} aria-label="編輯待辦事項" onClick={() => void editTodoDialog(b)}>
                 📝
               </button>
             )}
@@ -1213,6 +1281,8 @@ function BlockBody({
     case 'recent':
     case 'favorites':
       return <ObjectListBlock block={b} patch={patch} onRemove={onRemove} />;
+    case 'activity':
+      return <ActivityBlock />;
     case 'relation':
       return <RelationBlock relKey={b.relationKey} />;
     case 'columns':

@@ -11,7 +11,8 @@ import { Home, Bin, Settings } from './components/Pages';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
 import { Icon } from './components/common';
-import { TabsPanel } from './components/TabsPanel';
+import { TabsPanel, TabStrip } from './components/TabsPanel';
+import { ReminderScheduler } from './components/Reminders';
 import { ObjectContextMenu } from './components/ObjectOpen';
 import { useTabs } from './state/tabs';
 import { useBackClose } from './state/backClose';
@@ -229,12 +230,16 @@ function Shell() {
     <div className={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
       {sidebarOpen && <div className="scrim" onClick={() => setSidebar(false)} />}
       {sidebarOpen && <Sidebar />}
-      {page}
+      <div className="page-area">
+        <TabStrip />
+        {page}
+      </div>
       <MobileNav />
       <TabsPanel />
       <ObjectContextMenu />
       {searchOpen && <SearchPalette />}
       <DialogHost />
+      <ReminderScheduler />
       {toast && (
         <div className="toast" role="status" key={toast.id}>
           {toast.text}

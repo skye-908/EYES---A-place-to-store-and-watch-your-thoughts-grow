@@ -78,7 +78,7 @@ test('the home page is edited like a page, with recent edits, and blocks pinned 
   await expect(page.getByText('已釘選到首頁')).toBeVisible();
   await page.goto('/');
   const home = page.locator('.home-body');
-  await expect(home.locator('.objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯']);
+  await expect(home.locator('.objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯', '🗓️ 編輯紀錄']);
   await expect(home.locator('.objlist-block').nth(1).locator('.home-row').first()).toContainText('釘選來源');
   await expect(home.locator('.editable', { hasText: '要放在首頁的話' })).toBeVisible();
   // And it is edited in place.
@@ -165,7 +165,7 @@ test('previous / next step through the objects of the view a page was opened fro
   await expect(page.locator('.title-input')).toHaveText(names[0].trim());
 });
 
-test('編輯代辦事項: mark a block, named after its headings; listed on home by page; ticked off to remove', async ({ page }) => {
+test('編輯待辦事項: mark a block, named after its headings; listed on home by page; ticked off to remove', async ({ page }) => {
   await newPageTitled(page, '報告A');
   await page.keyboard.type('# 背景');
   await page.keyboard.press('Enter');
@@ -180,14 +180,14 @@ test('編輯代辦事項: mark a block, named after its headings; listed on home
   }
   await page.getByRole('menuitem', { name: '設為待編輯…' }).click();
   const dialog = page.getByRole('alertdialog');
-  await expect(dialog.getByLabel('代辦事項名稱')).toHaveValue('報告A › 背景 › 家庭');
+  await expect(dialog.getByLabel('待辦事項名稱')).toHaveValue('報告A › 背景 › 家庭');
   await dialog.getByLabel('內容').fill('補上時間線');
   await dialog.getByRole('button', { name: '加入' }).click();
   await expect(page.locator('.block-row.has-edit-todo')).toHaveCount(1);
   await page.waitForTimeout(600);
 
   await page.goto('/');
-  const section = page.getByRole('region', { name: '編輯代辦事項' });
+  const section = page.getByRole('region', { name: '編輯待辦事項' });
   await expect(section.locator('.edit-todo-page-name')).toContainText('報告A');
   await expect(section.locator('.edit-todo-name')).toHaveText('報告A › 背景 › 家庭');
   await expect(section.locator('.edit-todo-note')).toHaveText('補上時間線');
@@ -202,11 +202,11 @@ test('編輯代辦事項: mark a block, named after its headings; listed on home
   if (isMobile(page)) await page.keyboard.press('Escape');
   await page.goto('/');
   // Opening it goes to the block; ticking it off removes it.
-  await page.getByRole('region', { name: '編輯代辦事項' }).locator('.edit-todo-text').click();
+  await page.getByRole('region', { name: '編輯待辦事項' }).locator('.edit-todo-text').click();
   await expect(page.locator('.title-input')).toHaveText('報告A');
   await page.goto('/');
-  await page.getByRole('region', { name: '編輯代辦事項' }).getByRole('checkbox', { name: /完成/ }).click();
-  await expect(page.getByRole('region', { name: '編輯代辦事項' }).locator('.edit-todo-item')).toHaveCount(0);
+  await page.getByRole('region', { name: '編輯待辦事項' }).getByRole('checkbox', { name: /完成/ }).click();
+  await expect(page.getByRole('region', { name: '編輯待辦事項' }).locator('.edit-todo-item')).toHaveCount(0);
 });
 
 test('the loading screen shows the eye, a bar and the words, then goes', async ({ page }) => {
@@ -270,23 +270,23 @@ test('數字條 properties: the range is set on the property and shared; pages s
 
 test('編輯首頁: widgets are removed, reordered and added back', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯']);
+  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯', '🗓️ 編輯紀錄']);
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await page.getByRole('button', { name: '移除 我的最愛' }).click();
-  await page.getByRole('button', { name: '移除 編輯代辦事項' }).click();
+  await page.getByRole('button', { name: '移除 編輯待辦事項' }).click();
   await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
   await page.getByRole('menuitem', { name: '我的最愛' }).click();
   await page.getByRole('button', { name: '上移 我的最愛' }).click();
   await page.getByRole('button', { name: '完成' }).click();
-  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯']);
-  await expect(page.getByRole('region', { name: '編輯代辦事項' })).toHaveCount(0);
+  await expect(page.locator('.home-body .objlist-title')).toHaveText(['🕘 最近編輯', '⭐ 我的最愛', '🗓️ 編輯紀錄']);
+  await expect(page.getByRole('region', { name: '編輯待辦事項' })).toHaveCount(0);
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await page.getByRole('button', { name: '移除 最近編輯' }).click();
   await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
-  await page.getByRole('menuitem', { name: '編輯代辦事項' }).click();
+  await page.getByRole('menuitem', { name: '編輯待辦事項' }).click();
   await page.getByRole('button', { name: '完成' }).click();
-  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛']);
-  await expect(page.getByRole('region', { name: '編輯代辦事項' })).toBeVisible();
+  await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🗓️ 編輯紀錄']);
+  await expect(page.getByRole('region', { name: '編輯待辦事項' })).toBeVisible();
 });
 
 test('properties: a type gets one from the page panel; its format and options are edited', async ({ page }) => {
@@ -415,7 +415,32 @@ test('the on-screen keyboard does not cover the field being edited (Android, edg
   await expect(page.locator('.mobile-nav')).toBeVisible();
 });
 
-test('a block is moved with a finger on its grip (phones)', async ({ page }) => {
+/** Long-press a row (not being edited), drag to (x, y), let go. Phones. */
+async function longPressDrag(page: Page, fromText: string, to: (r: DOMRect) => [number, number], toText: string) {
+  await page.evaluate(
+    async ([fromText, toText, fn]) => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      const rows = [...document.querySelectorAll<HTMLElement>('.editor .block-row')];
+      const from = rows.find((r) => r.textContent?.includes(fromText))!.querySelector<HTMLElement>('.editable')!;
+      const target = rows.find((r) => r.textContent?.includes(toText))!;
+      const f = from.getBoundingClientRect();
+      const [x, y] = new Function('r', `return (${fn})(r)`)(target.getBoundingClientRect()) as [number, number];
+      const touch = (cx: number, cy: number) => new Touch({ identifier: 3, target: from, clientX: cx, clientY: cy });
+      const fire = (type: string, cx: number, cy: number) => {
+        const t = touch(cx, cy);
+        from.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], targetTouches: type === 'touchend' ? [] : [t], changedTouches: [t] }));
+      };
+      fire('touchstart', f.left + 10, f.top + 5);
+      await new Promise((r) => setTimeout(r, 550));
+      fire('touchmove', x, (f.top + y) / 2);
+      fire('touchmove', x, y);
+      fire('touchend', x, y);
+    },
+    [fromText, toText, to.toString()] as const,
+  );
+}
+
+test('phones: a block not being edited is moved by long-pressing it', async ({ page }) => {
   test.skip(!isMobile(page), 'phones only');
   await newPageTitled(page, '拖曳測試');
   for (const t of ['第一行', '第二行', '第三行']) {
@@ -423,21 +448,32 @@ test('a block is moved with a finger on its grip (phones)', async ({ page }) => 
     await page.keyboard.press('Enter');
   }
   await page.waitForTimeout(500);
+  // No grips beside the blocks.
+  await expect(page.locator('.editor .block-handles').first()).toBeHidden();
   const texts = () => page.locator('.editor .editable').allTextContents();
-  // Drag 第三行 by its grip above 第一行.
-  await page.evaluate(() => {
-    const rows = [...document.querySelectorAll<HTMLElement>('.editor .block-row')];
-    const from = rows.find((r) => r.textContent?.includes('第三行'))!;
-    const to = rows.find((r) => r.textContent?.includes('第一行'))!;
-    const grip = from.querySelector<HTMLElement>('[aria-label="區塊選單"]')!;
-    const g = grip.getBoundingClientRect();
-    const t = to.getBoundingClientRect();
-    const opts = (y: number) => ({ bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', clientX: g.left + 5, clientY: y, isPrimary: true });
-    grip.dispatchEvent(new PointerEvent('pointerdown', opts(g.top + 5)));
-    for (const y of [g.top - 20, t.top + 20, t.top + 2]) grip.dispatchEvent(new PointerEvent('pointermove', opts(y)));
-    grip.dispatchEvent(new PointerEvent('pointerup', opts(t.top + 2)));
-  });
+  await longPressDrag(page, '第三行', (r) => [r.left + r.width / 2, r.top + 2], '第一行');
   await expect.poll(async () => (await texts()).filter(Boolean).slice(0, 3)).toEqual(['第三行', '第一行', '第二行']);
+});
+
+test('a block dropped at the side of another goes beside it (columns)', async ({ page }) => {
+  await newPageTitled(page, '並排測試');
+  for (const t of ['左邊的段落', '右邊的段落']) {
+    await page.keyboard.type(t);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  if (isMobile(page)) {
+    await longPressDrag(page, '右邊的段落', (r) => [r.right - 6, r.top + r.height / 2], '左邊的段落');
+  } else {
+    const src = page.locator('.block-row', { has: page.locator('.editable', { hasText: '右邊的段落' }) });
+    const dst = page.locator('.block-row', { has: page.locator('.editable', { hasText: '左邊的段落' }) });
+    await src.hover();
+    const box = (await dst.boundingBox())!;
+    await src.getByRole('button', { name: '區塊選單' }).dragTo(dst, { targetPosition: { x: box.width - 8, y: box.height / 2 } });
+  }
+  await expect(page.locator('.columns-block .column')).toHaveCount(2);
+  await expect(page.locator('.columns-block .column').first()).toContainText('左邊的段落');
+  await expect(page.locator('.columns-block .column').nth(1)).toContainText('右邊的段落');
 });
 
 test('Backspace on an empty line under a 數字條 removes the line, not the 數字條', async ({ page }) => {

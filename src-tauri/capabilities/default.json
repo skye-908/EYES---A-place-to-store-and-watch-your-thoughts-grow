@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Window permissions: native save/open dialogs and reading/writing the files the user picks in them (backups, exports, attachments). Opening the browser for Google sign-in (Drive sync).",
+  "description": "Window permissions: native save/open dialogs and reading/writing the files the user picks in them (backups, exports, attachments). Opening the browser for Google sign-in (Drive sync). Notifications for 編輯待辦 reminders.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
+    "notification:default",
     "opener:allow-open-url",
     "opener:allow-default-urls",
     "dialog:allow-save",

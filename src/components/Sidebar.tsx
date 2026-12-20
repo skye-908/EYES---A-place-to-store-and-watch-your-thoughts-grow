@@ -150,7 +150,7 @@ export function Sidebar() {
             items={[
               { label: '我的最愛', icon: '⭐', onClick: () => void addWidget(space.space.id, 'favorites') },
               { label: '最近編輯', icon: '🕘', onClick: () => void addWidget(space.space.id, 'recent') },
-              { label: '編輯代辦事項', icon: '📝', onClick: () => void addWidget(space.space.id, 'editTodos') },
+              { label: '編輯待辦事項', icon: '📝', onClick: () => void addWidget(space.space.id, 'editTodos') },
               { label: '集合查詢', icon: '🔎', onClick: () => void addWidget(space.space.id, 'sets') },
               { label: '收藏集', icon: '🗂️', onClick: () => void addWidget(space.space.id, 'collections') },
               'sep',
@@ -172,7 +172,7 @@ function widgetTitle(w: Widget, ctx: ReturnType<typeof useSpace>): { title: stri
     case 'recent':
       return { title: '最近編輯', icon: '🕘' };
     case 'editTodos':
-      return { title: '編輯代辦事項', icon: '📝' };
+      return { title: '編輯待辦事項', icon: '📝' };
     case 'sets':
       return { title: '集合查詢', icon: '🔎' };
     case 'collections':

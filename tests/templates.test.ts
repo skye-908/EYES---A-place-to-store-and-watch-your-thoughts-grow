@@ -87,7 +87,7 @@ describe('relative date filters', () => {
   });
 });
 
-describe('編輯代辦事項 names', () => {
+describe('編輯待辦事項 names', () => {
   it('the page and the headings above, or the line when there is no heading', async () => {
     const { editTodoName, withoutEditTodo, editTodos } = await import('../src/lib/blocks');
     const blocks: Block[] = [

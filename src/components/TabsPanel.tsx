@@ -13,9 +13,9 @@ const PAGE_LABEL: Record<string, [string, string]> = {
   settings: ['⚙️', '設定'],
 };
 
-function TabRow({ tab, active }: { tab: Tab; active: boolean }) {
+/** A tab's icon, title and subtitle. */
+function useTabLabel(tab: Tab): { icon: ReactNode; title: string; sub: string } {
   const space = useSpace();
-  const { switchTo, close, setPanel } = useTabs();
   const route = parseHash(tab.hash);
   let icon: ReactNode = '📄';
   let title = '';
@@ -43,7 +43,12 @@ function TabRow({ tab, active }: { tab: Tab; active: boolean }) {
   } else {
     [icon, title] = PAGE_LABEL[route.name] ?? ['📄', ''];
   }
+  return { icon, title, sub };
+}
 
+function TabRow({ tab, active }: { tab: Tab; active: boolean }) {
+  const { switchTo, close, setPanel } = useTabs();
+  const { icon, title, sub } = useTabLabel(tab);
   return (
     <div className={`tab-row ${active ? 'active' : ''}`} role="listitem">
       <button
@@ -122,5 +127,43 @@ export function TabsButton() {
     <button className="icon-btn tabs-btn" aria-label={`分頁（${tabs.length}）`} title="分頁" onClick={() => setPanel(true)}>
       <span className="tabs-count">{tabs.length}</span>
     </button>
+  );
+}
+
+/** Computer: the tabs along the top of the window, like a browser (phones use the drawer). */
+export function TabStrip() {
+  const { tabs, activeId, switchTo, close, openInNewTab } = useTabs();
+  return (
+    <div className="tab-strip" role="tablist" aria-label="分頁">
+      {tabs.map((t) => (
+        <StripTab key={t.id} tab={t} active={t.id === activeId} onOpen={() => switchTo(t.id)} onClose={() => close(t.id)} only={tabs.length === 1} />
+      ))}
+      <button className="icon-btn small tab-strip-new" aria-label="新分頁" title="新分頁" onClick={() => openInNewTab('#/')}>
+        <Icon name="plus" size={15} />
+      </button>
+    </div>
+  );
+}
+
+function StripTab({ tab, active, onOpen, onClose, only }: { tab: Tab; active: boolean; onOpen: () => void; onClose: () => void; only: boolean }) {
+  const { icon, title } = useTabLabel(tab);
+  return (
+    <div
+      className={`strip-tab ${active ? 'active' : ''}`}
+      role="tab"
+      aria-selected={active}
+      title={title}
+      onAuxClick={(e) => e.button === 1 && !only && onClose()}
+    >
+      <button className="strip-tab-main" onClick={onOpen}>
+        <span className="strip-tab-icon">{icon}</span>
+        <span className="ellipsis">{title || '首頁'}</span>
+      </button>
+      {!only && (
+        <button className="strip-tab-close" aria-label={`關閉分頁 ${title}`} onClick={onClose}>
+          <Icon name="close" size={12} />
+        </button>
+      )}
+    </div>
   );
 }

@@ -47,7 +47,7 @@ test('tables: type in cells, Tab adds a row, header row; it survives a reload', 
   await expect(t2.locator('.cell').nth(9)).toHaveText('新列');
 });
 
-test('columns hold their own blocks, side by side on a computer and stacked on a phone', async ({ page }) => {
+test('columns hold their own blocks, side by side (two stay side by side on a phone too)', async ({ page }) => {
   await newPageTitled(page, '多欄測試');
   await slash(page, '兩欄');
   const cols = page.locator('.columns-block .column');
@@ -59,8 +59,7 @@ test('columns hold their own blocks, side by side on a computer and stacked on a
   await cols.nth(1).locator('.editable').first().click();
   await page.keyboard.type('右欄');
   const [a, b] = [await cols.nth(0).boundingBox(), await cols.nth(1).boundingBox()];
-  if (isMobile(page)) expect(b!.y).toBeGreaterThan(a!.y + 10);
-  else expect(Math.abs(b!.y - a!.y)).toBeLessThan(4);
+  expect(Math.abs(b!.y - a!.y)).toBeLessThan(4);
   await page.waitForTimeout(800);
   await page.reload();
   const c2 = page.locator('.columns-block .column');

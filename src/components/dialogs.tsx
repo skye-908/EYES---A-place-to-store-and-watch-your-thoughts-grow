@@ -11,6 +11,8 @@ interface Dialog {
   /** `pair`: the second field (several lines), and the two fields' labels. */
   value2?: string;
   labels?: [string, string];
+  /** `pair`: an optional date-time field (as `YYYY-MM-DDTHH:mm`). */
+  when?: { label: string; value: string };
   /** `choose`: the choices, one per row. */
   choices?: Choice[];
   title: string;
@@ -57,9 +59,9 @@ export const appPair = (
   title: string,
   value: string,
   value2: string,
-  opts: { labels: [string, string]; ok?: string },
-): Promise<{ value: string; value2: string } | null> =>
-  open<{ value: string; value2: string } | null>({ kind: 'pair', title, message: '', value, value2, labels: opts.labels, ok: opts.ok ?? '確定' });
+  opts: { labels: [string, string]; ok?: string; when?: { label: string; value: string } },
+): Promise<{ value: string; value2: string; when: string } | null> =>
+  open<{ value: string; value2: string; when: string } | null>({ kind: 'pair', title, message: '', value, value2, labels: opts.labels, ok: opts.ok ?? '確定', when: opts.when });
 
 /** Shows the open dialogs; rendered once in the app. */
 export function DialogHost() {
@@ -72,6 +74,7 @@ export function DialogHost() {
 function DialogView({ d }: { d: Dialog }) {
   const [value, setValue] = useState(d.value ?? '');
   const [value2, setValue2] = useState(d.value2 ?? '');
+  const [when, setWhen] = useState(d.when?.value ?? '');
   const input = useRef<HTMLInputElement>(null);
   const okRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -79,7 +82,7 @@ function DialogView({ d }: { d: Dialog }) {
     else if (d.kind !== 'choose') okRef.current?.focus();
   }, [d.kind]);
   const cancel = () => close(d, d.kind === 'confirm' ? false : d.kind === 'prompt' || d.kind === 'choose' || d.kind === 'pair' ? null : undefined);
-  const ok = () => close(d, d.kind === 'confirm' ? true : d.kind === 'prompt' ? value : d.kind === 'pair' ? { value, value2 } : undefined);
+  const ok = () => close(d, d.kind === 'confirm' ? true : d.kind === 'prompt' ? value : d.kind === 'pair' ? { value, value2, when } : undefined);
   return (
     <Modal title={d.title} onClose={cancel}>
       <div className="dialog" role="alertdialog" aria-label={d.title}>
@@ -104,6 +107,19 @@ function DialogView({ d }: { d: Dialog }) {
               <span>{d.labels?.[1]}</span>
               <textarea className="input dialog-textarea" rows={4} value={value2} aria-label={d.labels?.[1]} onChange={(e) => setValue2(e.target.value)} />
             </label>
+            {d.when && (
+              <label className="field">
+                <span>{d.when.label}</span>
+                <span className="row gap">
+                  <input className="input grow" type="datetime-local" value={when} aria-label={d.when.label} onChange={(e) => setWhen(e.target.value)} />
+                  {when && (
+                    <button className="btn small ghost" type="button" onClick={() => setWhen('')}>
+                      清除
+                    </button>
+                  )}
+                </span>
+              </label>
+            )}
           </>
         )}
         {d.kind === 'choose' && (

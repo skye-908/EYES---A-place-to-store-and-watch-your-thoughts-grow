@@ -144,6 +144,7 @@ const ICONS = {
   check: <path d="m5 12 5 5 9-10" />,
   open: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
   pin: <path d="M12 16v6M8 3h8l-1 6 3 4H6l3-4z" />,
+  bell: <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20a2 2 0 0 0 4 0" />,
   tabs: <path d="M4 7a2 2 0 0 1 2-2h4l2 3h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 8h8" />,
   offline: (
     <>

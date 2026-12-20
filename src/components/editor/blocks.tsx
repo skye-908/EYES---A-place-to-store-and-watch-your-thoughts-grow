@@ -14,6 +14,7 @@ import { useSpace } from '../../state/space';
 import { useUI } from '../../state/ui';
 import { Icon, ObjIcon, relativeTime } from '../common';
 import { openProps } from '../ObjectOpen';
+import { dayKey, readActivity } from '../../lib/activity';
 import { useFile } from '../useFile';
 export { useFile };
 import { insertHtmlAtCaret, placeCaret } from './caret';
@@ -739,6 +740,99 @@ export function ObjectListBlock({ block: b, patch }: BlockProps) {
           );
         })}
         {shown.length === 0 && <div className="menu-empty">{b.type === 'favorites' ? '還沒有最愛的物件' : '還沒有物件'}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 編輯紀錄
+
+/** A month as a small calendar without day numbers: darker = more edited that day. */
+export function ActivityBlock() {
+  const space = useSpace();
+  const data = readActivity(space.home);
+  const [month, setMonth] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const [by, setBy] = useState<'items' | 'chars'>('items');
+  const y = month.getFullYear();
+  const m = month.getMonth();
+  const days = new Date(y, m + 1, 0).getDate();
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7; // weeks start on Monday
+  const today = dayKey(Date.now());
+  const cells = Array.from({ length: days }, (_, i) => {
+    const key = dayKey(new Date(y, m, i + 1).getTime());
+    return { key, ...(data.get(key) ?? { items: 0, chars: 0 }) };
+  });
+  const max = Math.max(1, ...cells.map((c) => c[by]));
+  const level = (v: number) => (v <= 0 ? 0 : Math.min(4, Math.ceil((v / max) * 4)));
+  const total = cells.reduce((a, c) => ({ items: a.items + c.items, chars: a.chars + c.chars }), { items: 0, chars: 0 });
+  const todayAct = data.get(today) ?? { items: 0, chars: 0 };
+  const isThisMonth = y === new Date().getFullYear() && m === new Date().getMonth();
+  return (
+    <div className="activity-block" contentEditable={false}>
+      <div className="objlist-head">
+        <span className="objlist-title">🗓️ 編輯紀錄</span>
+        <div className="seg small" role="group" aria-label="以條目或字數計">
+          <button className={by === 'items' ? 'on' : ''} aria-pressed={by === 'items'} onClick={() => setBy('items')}>
+            條目
+          </button>
+          <button className={by === 'chars' ? 'on' : ''} aria-pressed={by === 'chars'} onClick={() => setBy('chars')}>
+            字數
+          </button>
+        </div>
+      </div>
+      <div className="activity-body">
+        <div className="activity-cal">
+          <div className="activity-month">
+            <button className="icon-btn tiny" aria-label="上個月" onClick={() => setMonth(new Date(y, m - 1, 1))}>
+              ‹
+            </button>
+            <span>
+              {y} 年 {m + 1} 月
+            </span>
+            <button className="icon-btn tiny" aria-label="下個月" disabled={isThisMonth} onClick={() => setMonth(new Date(y, m + 1, 1))}>
+              ›
+            </button>
+          </div>
+          <div className="activity-grid" role="grid" aria-label={`${y} 年 ${m + 1} 月的編輯紀錄`}>
+            {['一', '二', '三', '四', '五', '六', '日'].map((d) => (
+              <span key={d} className="activity-dow">
+                {d}
+              </span>
+            ))}
+            {Array.from({ length: lead }, (_, i) => (
+              <span key={`e${i}`} />
+            ))}
+            {cells.map((c) => (
+              <span
+                key={c.key}
+                className={`activity-day l${level(c[by])} ${c.key === today ? 'today' : ''}`}
+                title={`${c.key}：${c.items} 個條目、${c.chars} 字`}
+                aria-label={`${c.key}：${c.items} 個條目、${c.chars} 字`}
+                role="gridcell"
+              />
+            ))}
+          </div>
+        </div>
+        <div className="activity-stats">
+          <div>
+            <b>{todayAct.items}</b> 個條目 · <b>{todayAct.chars}</b> 字
+            <span className="muted small">今天</span>
+          </div>
+          <div>
+            <b>{total.items}</b> 個條目 · <b>{total.chars}</b> 字
+            <span className="muted small">{m + 1} 月</span>
+          </div>
+          <div className="activity-legend muted small">
+            少
+            {[0, 1, 2, 3, 4].map((l) => (
+              <span key={l} className={`activity-day l${l}`} />
+            ))}
+            多
+          </div>
+        </div>
       </div>
     </div>
   );

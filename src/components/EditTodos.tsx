@@ -1,4 +1,4 @@
-// 編輯代辦事項: blocks marked "to edit", gathered from every page and grouped by
+// 編輯待辦事項: blocks marked "to edit", gathered from every page and grouped by
 // page. Ticking one off removes the mark. Shown on the home page (always) and,
 // when pinned, in the sidebar.
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import { editTodos, withoutEditTodo } from '../lib/blocks';
 import { openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { Icon, ObjIcon } from './common';
+import { openReminderSettings } from './Reminders';
 
 const COLLAPSED_KEY = 'eyes-edit-todos-collapsed';
 
@@ -79,18 +80,44 @@ export function EditTodoList({ compact, onNavigate }: { compact?: boolean; onNav
 export function EditTodosSection() {
   const ctx = useSpace();
   const groups = useEditTodoGroups();
-  const count = groups.reduce((n, g) => n + g.todos.length, 0);
+  const all = groups.flatMap((g) => g.todos.map((b) => ({ obj: g.obj, b })));
+  const count = all.length;
   const pinned = ctx.widgets.some((w) => w.kind === 'editTodos');
+  // 隨機編輯提示: one of the to-dos, picked at random (another one on 換一個).
+  const [seed, setSeed] = useState(() => Math.random());
+  const pick = all.length ? all[Math.floor(seed * all.length) % all.length] : null;
   return (
-    <section className="edit-todos-section" aria-label="編輯代辦事項">
-      <div className="objlist-head">
-        <span className="objlist-title">📝 編輯代辦事項{count ? `（${count}）` : ''}</span>
+    <section className="edit-todos-section" aria-label="編輯待辦事項">
+      <div className="edit-todos-head">
+        <span className="edit-todos-title">📝 編輯待辦事項</span>
+        <span className="edit-todos-count">{count}</span>
+        <span className="grow" />
+        <button className="icon-btn small" aria-label="提醒設定" title="提醒設定" onClick={() => openReminderSettings()}>
+          <Icon name="bell" size={16} />
+        </button>
         {!pinned && (
-          <button className="btn small ghost" onClick={() => void addWidget(ctx.space.id, 'editTodos')}>
-            <Icon name="pin" size={14} /> 釘選到側邊欄
+          <button className="icon-btn small" aria-label="釘選到側邊欄" title="釘選到側邊欄" onClick={() => void addWidget(ctx.space.id, 'editTodos')}>
+            <Icon name="pin" size={16} />
           </button>
         )}
       </div>
+      {pick && (
+        <div className="edit-todo-prompt" role="note">
+          <span className="edit-todo-prompt-text">
+            猜你現在想先編輯<b>【{pick.b.editTodo!.name}】</b>？
+          </span>
+          <span className="row gap">
+            <button className="btn small primary" onClick={() => openEditTodo(pick.obj.id, pick.b.id)}>
+              去編輯
+            </button>
+            {all.length > 1 && (
+              <button className="btn small ghost" onClick={() => setSeed((x) => (x + 1 / all.length + Math.random() * 0.5) % 1)}>
+                換一個
+              </button>
+            )}
+          </span>
+        </div>
+      )}
       <EditTodoList />
     </section>
   );

@@ -245,7 +245,7 @@ test('an inline collection is created and fully usable inside a page', async ({ 
   await expect(page.locator('.inline-set .name-cell')).toHaveCount(1);
 });
 
-test('open pages in tabs and switch between them from the right-hand panel', async ({ page }) => {
+test('open pages in tabs and switch between them (a drawer on phones, a tab bar on computers)', async ({ page }) => {
   await boot(page);
   await page.locator('.home-card, .home-row').filter({ hasText: '歡迎' }).first().click();
   await expect(page.locator('.title-input')).toContainText('歡迎');
@@ -256,8 +256,26 @@ test('open pages in tabs and switch between them from the right-hand panel', asy
   await longPress(page, '.home-card:has-text("我的任務"), .home-row:has-text("我的任務")');
   await page.getByRole('menuitem', { name: '在新分頁開啟' }).click();
   await expect(page.locator('.title-input')).toHaveText('我的任務');
-  await expect(page.getByRole('button', { name: /^分頁（\d+）$/ })).toHaveText('2');
 
+  if (!isMobile(page)) {
+    // Computer: the tabs are along the top of the window.
+    const strip = page.getByRole('tablist', { name: '分頁' });
+    await expect(strip.getByRole('tab')).toHaveCount(2);
+    await expect(strip.locator('.strip-tab.active')).toContainText('我的任務');
+    await expect(page.getByRole('button', { name: /^分頁（\d+）$/ })).toBeHidden();
+    await strip.getByRole('tab').first().locator('.strip-tab-main').click();
+    await expect(page.locator('.home')).toBeVisible();
+    await page.reload();
+    await expect(strip.getByRole('tab')).toHaveCount(2);
+    await strip.getByRole('tab').filter({ hasText: '我的任務' }).locator('.strip-tab-main').click();
+    await expect(page.locator('.title-input')).toHaveText('我的任務');
+    await strip.getByRole('button', { name: '關閉分頁 我的任務' }).click();
+    await expect(strip.getByRole('tab')).toHaveCount(1);
+    await expect(page.locator('.home')).toBeVisible();
+    return;
+  }
+
+  await expect(page.getByRole('button', { name: /^分頁（\d+）$/ })).toHaveText('2');
   await page.getByRole('button', { name: /^分頁（\d+）$/ }).click();
   const panel = page.getByRole('complementary', { name: '分頁' });
   await expect(panel).toBeVisible();
@@ -288,13 +306,15 @@ test('the back button closes open panels and menus before leaving the page', asy
   await page.locator('.home-card, .home-row').filter({ hasText: '我的任務' }).first().click();
   await expect(page.locator('.title-input')).toHaveText('我的任務');
 
-  // Tabs drawer.
-  await page.getByRole('button', { name: /^分頁（\d+）$/ }).click();
-  const panel = page.getByRole('complementary', { name: '分頁' });
-  await expect(panel).toBeVisible();
-  await page.goBack();
-  await expect(panel).toBeHidden();
-  await expect(page.locator('.title-input')).toHaveText('我的任務');
+  // Tabs drawer (phones; computers have a tab bar instead).
+  if (isMobile(page)) {
+    await page.getByRole('button', { name: /^分頁（\d+）$/ }).click();
+    const panel = page.getByRole('complementary', { name: '分頁' });
+    await expect(panel).toBeVisible();
+    await page.goBack();
+    await expect(panel).toBeHidden();
+    await expect(page.locator('.title-input')).toHaveText('我的任務');
+  }
 
   // A menu.
   await page.locator('.set').getByRole('button', { name: '篩選' }).click();

@@ -185,12 +185,12 @@ function AvatarUpload({ onPick }: { onPick: (icon: string) => void }) {
   );
 }
 
-/** Parts of the home page that are hidden (快速建立, 編輯代辦事項). */
+/** Parts of the home page that are hidden (快速建立, 編輯待辦事項). */
 const homeHidden = (home?: EyesObject): string[] => (Array.isArray(home?.relations.__homeHidden) ? (home!.relations.__homeHidden as string[]) : []);
 
 const HOME_FIXED: Record<string, { label: string; icon: string }> = {
   quick: { label: '快速建立', icon: '⚡' },
-  editTodos: { label: '編輯代辦事項', icon: '📝' },
+  editTodos: { label: '編輯待辦事項', icon: '📝' },
 };
 
 /** 編輯首頁: the home page's widgets as a list to reorder, remove and add to. */
@@ -213,6 +213,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
   const label = (b: Block): { icon: string; text: string } => {
     if (b.type === 'favorites') return { icon: '⭐', text: '我的最愛' };
     if (b.type === 'recent') return { icon: '🕘', text: '最近編輯' };
+    if (b.type === 'activity') return { icon: '🗓️', text: '編輯紀錄' };
     if (b.type === 'set' || b.type === 'link') {
       const o = b.targetId ? space.objects.get(b.targetId) : undefined;
       return { icon: b.type === 'set' ? '▦' : '↗', text: o ? o.name || '未命名' : '已刪除的物件' };
@@ -269,6 +270,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
                 .map(([k, f]) => ({ label: f.label, icon: f.icon, onClick: () => setHidden(hidden.filter((x) => x !== k)) })),
               { label: '我的最愛', icon: '⭐', onClick: () => add({ id: newId('b'), type: 'favorites', text: '', limit: 8 }) },
               { label: '最近編輯', icon: '🕘', onClick: () => add({ id: newId('b'), type: 'recent', text: '', limit: 8 }) },
+              { label: '編輯紀錄', icon: '🗓️', onClick: () => add({ id: newId('b'), type: 'activity', text: '' }) },
               {
                 label: '內嵌集合…',
                 icon: '▦',

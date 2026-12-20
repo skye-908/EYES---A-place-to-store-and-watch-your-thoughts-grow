@@ -1,0 +1,175 @@
+// 編輯待辦 reminders: a notification at an item's own time, and an evening summary
+// ("還有 3 個條目還沒編輯", its words editable). On Android they are scheduled with the
+// system, so they come even when the app is closed; on the computer they come while
+// EYES is open. Settings are kept on this device.
+
+import { useEffect, useState } from 'react';
+import { create } from 'zustand';
+import { getMeta, setMeta } from '../db/db';
+import { isTauri } from '../lib/platform';
+import { Modal } from './common';
+import { useEditTodoGroups } from './EditTodos';
+
+export interface ReminderSettings {
+  summaryOn: boolean;
+  /** "HH:mm" */
+  time: string;
+  /** {n}: how many items are left. */
+  message: string;
+}
+
+const DEFAULTS: ReminderSettings = { summaryOn: true, time: '21:00', message: '還有【{n}】個條目還沒編輯，今天要不要動筆？' };
+const KEY = 'reminders';
+const SUMMARY_ID = 900001;
+
+export const loadReminderSettings = async (): Promise<ReminderSettings> => ({ ...DEFAULTS, ...(await getMeta<Partial<ReminderSettings>>(KEY, {})) });
+
+/** "YYYY-MM-DDTHH:mm" for a datetime-local input. */
+export function localInput(t: number): string {
+  const d = new Date(t);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export const summaryText = (s: ReminderSettings, n: number) => s.message.replace(/\{n\}/g, String(n));
+
+const isAndroid = () => /android/i.test(navigator.userAgent);
+
+/** Ask for permission to show notifications (once; Android 13+ asks the user). */
+export async function ensureNotifyPermission(): Promise<boolean> {
+  if (!isTauri()) {
+    if (!('Notification' in window)) return false;
+    if (Notification.permission === 'granted') return true;
+    return (await Notification.requestPermission()) === 'granted';
+  }
+  const n = await import('@tauri-apps/plugin-notification');
+  if (await n.isPermissionGranted()) return true;
+  return (await n.requestPermission()) === 'granted';
+}
+
+async function notifyNow(title: string, body: string): Promise<void> {
+  if (isTauri()) {
+    const n = await import('@tauri-apps/plugin-notification');
+    if (await n.isPermissionGranted()) n.sendNotification({ title, body });
+  } else if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
+}
+
+interface Item {
+  id: number;
+  at: number;
+  name: string;
+  note: string;
+}
+
+const idOf = (s: string) => {
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h % 800000) + 1000;
+};
+
+let timers: number[] = [];
+
+/** Schedule this space's reminders (replacing the previous ones). */
+async function schedule(items: Item[], left: number): Promise<void> {
+  timers.forEach((t) => clearTimeout(t));
+  timers = [];
+  const s = await loadReminderSettings();
+  const now = Date.now();
+  const future = items.filter((i) => i.at > now);
+  if (isTauri() && isAndroid()) {
+    const n = await import('@tauri-apps/plugin-notification');
+    if (!(await n.isPermissionGranted())) return;
+    const before = await getMeta<number[]>('reminders.ids', []);
+    if (before.length) await n.cancel(before);
+    const ids: number[] = [];
+    for (const i of future) {
+      n.sendNotification({ id: i.id, title: `該編輯「${i.name}」了`, body: i.note || '編輯待辦事項的提醒', schedule: n.Schedule.at(new Date(i.at), false, true) });
+      ids.push(i.id);
+    }
+    if (s.summaryOn && left > 0) {
+      const [h, m] = s.time.split(':').map(Number);
+      n.sendNotification({ id: SUMMARY_ID, title: 'EYES 編輯待辦', body: summaryText(s, left), schedule: n.Schedule.interval({ hour: h, minute: m }, true) });
+      ids.push(SUMMARY_ID);
+    }
+    await setMeta('reminders.ids', ids);
+    return;
+  }
+  // The computer (and the browser): timers while the app is open.
+  for (const i of future) {
+    if (i.at - now > 2 ** 31 - 1) continue;
+    timers.push(window.setTimeout(() => void notifyNow(`該編輯「${i.name}」了`, i.note || '編輯待辦事項的提醒'), i.at - now));
+  }
+  if (s.summaryOn && left > 0) {
+    const [h, m] = s.time.split(':').map(Number);
+    const next = new Date();
+    next.setHours(h, m, 0, 0);
+    if (next.getTime() <= now) next.setDate(next.getDate() + 1);
+    timers.push(window.setTimeout(() => void notifyNow('EYES 編輯待辦', summaryText(s, left)), next.getTime() - now));
+  }
+}
+
+const useReminderUI = create<{ open: boolean; version: number }>(() => ({ open: false, version: 0 }));
+export const openReminderSettings = () => useReminderUI.setState({ open: true });
+
+/** Keeps the reminders in step with the 編輯待辦事項 (rendered once in the app). */
+export function ReminderScheduler() {
+  const groups = useEditTodoGroups();
+  const version = useReminderUI((s) => s.version);
+  const items: Item[] = groups.flatMap((g) =>
+    g.todos.filter((b) => b.editTodo?.remindAt).map((b) => ({ id: idOf(`${g.obj.id}:${b.id}`), at: b.editTodo!.remindAt!, name: b.editTodo!.name, note: b.editTodo!.note })),
+  );
+  const left = groups.reduce((n, g) => n + g.todos.length, 0);
+  const key = JSON.stringify([items, left, version]);
+  useEffect(() => {
+    const t = setTimeout(() => void schedule(items, left).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const open = useReminderUI((s) => s.open);
+  return open ? <ReminderSettingsDialog left={left} /> : null;
+}
+
+function ReminderSettingsDialog({ left }: { left: number }) {
+  const [s, setS] = useState<ReminderSettings | null>(null);
+  useEffect(() => {
+    void loadReminderSettings().then(setS);
+  }, []);
+  const close = () => useReminderUI.setState({ open: false });
+  if (!s) return null;
+  const save = async () => {
+    await setMeta(KEY, s);
+    if (s.summaryOn) await ensureNotifyPermission();
+    useReminderUI.setState((x) => ({ open: false, version: x.version + 1 }));
+  };
+  return (
+    <Modal title="編輯待辦的提醒" onClose={close}>
+      <div className="dialog reminder-settings" role="alertdialog" aria-label="編輯待辦的提醒">
+        <label className="check-line">
+          <input type="checkbox" checked={s.summaryOn} onChange={(e) => setS({ ...s, summaryOn: e.target.checked })} />
+          每天提醒還有多少條目沒編輯
+        </label>
+        <label className="field">
+          <span>提醒時間</span>
+          <input className="input" type="time" value={s.time} aria-label="提醒時間" disabled={!s.summaryOn} onChange={(e) => setS({ ...s, time: e.target.value || '21:00' })} />
+        </label>
+        <label className="field">
+          <span>提醒內容（{'{n}'} 會換成條目數）</span>
+          <textarea className="input dialog-textarea" rows={2} value={s.message} aria-label="提醒內容" disabled={!s.summaryOn} onChange={(e) => setS({ ...s, message: e.target.value })} />
+        </label>
+        <p className="muted small">預覽：{summaryText(s, left)}</p>
+        <p className="muted small">個別條目的提醒時間，在條目的「修改編輯待辦事項…」裡設定。{isTauri() && !isAndroid() ? '電腦版在 EYES 開著時提醒。' : ''}</p>
+        <div className="row gap end dialog-actions">
+          <button className="btn ghost" onClick={() => void ensureNotifyPermission().then((ok) => (ok ? notifyNow('EYES 編輯待辦', summaryText(s, left)) : undefined))}>
+            測試通知
+          </button>
+          <button className="btn" onClick={close}>
+            取消
+          </button>
+          <button className="btn primary" onClick={() => void save()}>
+            儲存
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

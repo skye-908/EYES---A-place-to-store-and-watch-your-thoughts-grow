@@ -113,7 +113,8 @@ export type BlockType =
   | 'relation'
   | 'progress'
   | 'recent'
-  | 'favorites';
+  | 'favorites'
+  | 'activity';
 
 export type BlockAlign = 'left' | 'center' | 'right';
 
@@ -169,7 +170,7 @@ export interface Block {
   max?: number;
   /** `recent` / `favorites`: how many objects to show. */
   limit?: number;
-  /** 編輯代辦事項: this block is marked to be edited (listed on the home page). */
+  /** 編輯待辦事項: this block is marked to be edited (listed on the home page). */
   editTodo?: EditTodo;
 }
 
@@ -177,6 +178,8 @@ export interface EditTodo {
   name: string;
   note: string;
   at: number;
+  /** A notification at this time (ms), if set. */
+  remindAt?: number;
 }
 
 /** A file stored in the local database (images, attachments…). */

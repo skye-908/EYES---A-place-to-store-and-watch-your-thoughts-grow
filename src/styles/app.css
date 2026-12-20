@@ -3309,12 +3309,16 @@ figure:hover .file-caption.empty {
 }
 
 @media (max-width: 720px) {
-  .columns {
+  /* Two columns stay side by side on a phone; three or more stack. */
+  .columns:has(> .column ~ .column ~ .column) {
     grid-template-columns: 1fr !important;
     gap: 6px;
   }
-  .column,
-  .column:first-child {
+  .columns:not(:has(> .column ~ .column ~ .column)) {
+    gap: 0;
+  }
+  .columns:has(> .column ~ .column ~ .column) > .column,
+  .columns:has(> .column ~ .column ~ .column) > .column:first-child {
     padding: 0;
   }
   .column .block-handles {
@@ -4037,7 +4041,7 @@ figure:hover .file-caption.empty {
   }
 }
 
-/* ---- 編輯代辦事項 */
+/* ---- 編輯待辦事項 */
 .block-row.has-edit-todo > :not(.block-handles):not(.edit-todo-mark) {
   box-shadow: inset 3px 0 0 var(--c-orange, #ffb522);
   border-radius: 4px;
@@ -4408,33 +4412,261 @@ figure:hover .file-caption.empty {
   flex: none;
 }
 
-/* ---- moving blocks on phones: a grip at the left of every block (drag it; tap for the menu) */
+/* ---- moving blocks: long-press on phones (no grips), and side-by-side drops */
+.touch-dragging,
+.touch-dragging * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch-dragging .block-row.dragging {
+  opacity: 0.4;
+  transform: scale(0.98);
+}
+.block-row.drop-left::before,
+.block-row.drop-right::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.block-row.drop-left::before {
+  left: -4px;
+}
+.block-row.drop-right::after {
+  right: -4px;
+}
+.block-row.drop-left,
+.block-row.drop-right {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 6px;
+}
+
+/* ---- computer: tabs along the top of the window (phones keep the drawer) */
+.page-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.page-area > .main {
+  flex: 1;
+  min-height: 0;
+}
+.tab-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 8px 0;
+  background: var(--side);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+.strip-tab {
+  display: flex;
+  align-items: center;
+  min-width: 90px;
+  max-width: 210px;
+  flex: 0 1 190px;
+  height: 34px;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  position: relative;
+}
+.strip-tab:hover {
+  background: var(--hover);
+}
+.strip-tab.active {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 -1px 0 var(--line) inset, 1px 0 0 var(--line), -1px 0 0 var(--line);
+  margin-bottom: -1px;
+  height: 35px;
+}
+.strip-tab-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  color: inherit;
+  text-align: left;
+}
+.strip-tab-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+}
+.strip-tab-close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 5px;
+  color: var(--text-3);
+  opacity: 0;
+}
+.strip-tab:hover .strip-tab-close,
+.strip-tab.active .strip-tab-close {
+  opacity: 1;
+}
+.strip-tab-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tab-strip-new {
+  margin: 0 0 4px 4px;
+  flex: none;
+}
+@media (min-width: 721px) {
+  .tabs-btn {
+    display: none;
+  }
+}
 @media (max-width: 720px) {
-  .page-inner {
-    padding-left: 30px;
-  }
-  .home {
-    padding-left: 30px;
-  }
-  .block-handles {
-    display: flex;
-    opacity: 0.45;
-    left: calc(var(--indent, 0) * 26px - 26px);
-  }
-  .block-handles > .handle-btn:first-child {
+  .tab-strip {
     display: none;
   }
-  .block-handles > .handle-btn {
-    width: 22px;
-    touch-action: none;
-  }
-  .block-row:focus-within > .block-handles {
-    opacity: 0.8;
-  }
-  .column .block-handles {
-    display: none;
-  }
-  .block-row.dragging {
-    opacity: 0.4;
-  }
+}
+
+/* ---- 編輯紀錄 */
+.activity-block {
+  padding: 6px 0;
+}
+.activity-body {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.activity-cal {
+  flex: none;
+}
+.activity-month {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 4px;
+}
+.activity-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 18px);
+  gap: 4px;
+}
+.activity-dow {
+  font-size: 10px;
+  color: var(--text-3);
+  text-align: center;
+  line-height: 14px;
+}
+.activity-day {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--hover);
+  display: inline-block;
+}
+.activity-day.l1 {
+  background: color-mix(in srgb, var(--accent) 30%, var(--hover));
+}
+.activity-day.l2 {
+  background: color-mix(in srgb, var(--accent) 55%, var(--hover));
+}
+.activity-day.l3 {
+  background: color-mix(in srgb, var(--accent) 78%, var(--hover));
+}
+.activity-day.l4 {
+  background: var(--accent);
+}
+.activity-day.today {
+  outline: 2px solid var(--text-2);
+  outline-offset: 1px;
+}
+.activity-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  padding-top: 22px;
+}
+.activity-stats b {
+  color: var(--accent);
+  font-size: 18px;
+}
+.activity-stats .muted {
+  margin-left: 6px;
+}
+.activity-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.activity-legend .activity-day {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+/* ---- 編輯待辦事項 on the home page: a card of its own */
+.edit-todos-section {
+  margin-top: 20px;
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.edit-todos-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.edit-todos-title {
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--accent);
+}
+.edit-todos-count {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+.edit-todo-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.edit-todo-prompt-text b {
+  color: var(--accent);
+}
+.reminder-settings .field {
+  margin-bottom: 8px;
 }
