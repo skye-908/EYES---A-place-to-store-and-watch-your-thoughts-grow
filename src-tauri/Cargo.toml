@@ -1,6 +1,6 @@
 [package]
 name = "eyes"
-version = "0.3.18"
+version = "0.3.19"
 description = "EYES — a place to store and watch your thoughts grow"
 edition = "2021"
 
@@ -16,6 +16,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+tauri-plugin-opener = "2"
+# Google sign-in: the token request (see src/oauth.rs).
+ureq = { version = "2", default-features = false, features = ["tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

@@ -4342,3 +4342,18 @@ figure:hover .file-caption.empty {
 .avatar-upload {
   padding: 8px 8px 0;
 }
+
+/* ---- Google Drive sync */
+.status-pill.sync-syncing .dot {
+  background: var(--accent);
+  animation: boot-pulse 1.2s ease-in-out infinite;
+}
+.status-pill.sync-error .dot {
+  background: var(--danger);
+}
+.danger-text {
+  color: var(--danger);
+}
+.sync-card .field {
+  margin-bottom: 8px;
+}

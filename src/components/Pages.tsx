@@ -13,6 +13,7 @@ import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
 import { AnytypeImportCard } from './AnytypeImport';
+import { SyncCard } from './SyncCard';
 import { clearCustomFont, setCustomFont } from '../lib/customFont';
 import { Cover, EmojiPicker, Icon, MenuList, ObjIcon, Popover, formatDate, relativeTime, usePopover } from './common';
 import { TopBar } from './TopBar';
@@ -572,6 +573,8 @@ export function Settings() {
               匯入會<b>合併</b>而不是覆蓋：每個物件保留最後修改的版本，刪除記錄也會同步。可以用這個方式在電腦與手機之間交換資料（例如透過隨身碟或雲端硬碟資料夾）。
             </p>
           </section>
+
+          <SyncCard />
 
           <AnytypeImportCard />
 

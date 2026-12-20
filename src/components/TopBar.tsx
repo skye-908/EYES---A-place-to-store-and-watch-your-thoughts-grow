@@ -8,6 +8,7 @@ import { Icon, ObjIcon, relativeTime } from './common';
 import { ObjectMenuButton } from './ObjectPage';
 import { displayName } from './sets/SetView';
 import { TabsButton } from './TabsPanel';
+import { useSync } from '../sync/controller';
 
 function useOnline() {
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -28,6 +29,7 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
   const space = useSpace();
   const { sidebarOpen, setSidebar, toggleRelations, relationsPanel } = useUI();
   const online = useOnline();
+  const sync = useSync();
   const type = obj ? space.typeOf(obj) : undefined;
 
   return (
@@ -63,9 +65,22 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
         </nav>
       </div>
       <div className="topbar-right">
-        <span className={`status-pill ${online ? '' : 'offline'}`} title={online ? '所有資料儲存在本機，不需網路' : '離線中：照常使用，資料存在本機'}>
+        <span
+          className={`status-pill ${online ? '' : 'offline'} ${sync.account ? `sync-${sync.state}` : ''}`}
+          title={
+            !online
+              ? '離線中：照常使用，資料存在本機'
+              : sync.account
+                ? sync.state === 'syncing'
+                  ? '正在與 Google 雲端硬碟同步…'
+                  : sync.state === 'error'
+                    ? `同步失敗：${sync.message}`
+                    : `已與 Google 雲端硬碟同步${sync.lastSync ? `（${relativeTime(sync.lastSync)}）` : ''}`
+                : '所有資料儲存在本機，不需網路'
+          }
+        >
           <span className="dot" />
-          <span className="status-text">{online ? '本機儲存' : '離線'}</span>
+          <span className="status-text">{!online ? '離線' : sync.account ? (sync.state === 'syncing' ? '同步中' : sync.state === 'error' ? '同步失敗' : '已同步') : '本機儲存'}</span>
         </span>
         {obj && <span className="muted small hide-mobile">已編輯 {relativeTime(obj.updatedAt)}</span>}
         {children}

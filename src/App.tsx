@@ -15,6 +15,7 @@ import { TabsPanel } from './components/TabsPanel';
 import { ObjectContextMenu } from './components/ObjectOpen';
 import { useTabs } from './state/tabs';
 import { useBackClose } from './state/backClose';
+import { startAutoSync } from './sync/controller';
 import { DialogHost } from './components/dialogs';
 import { createWithTemplate } from './components/newObject';
 
@@ -49,6 +50,7 @@ export default function App() {
       const current = spaceId ? await db.spaces.get(spaceId) : undefined;
       if (!current || current.deletedAt) setSpace(first.id);
       void requestPersistence();
+      startAutoSync();
       setReady(true);
     })().catch((e) => setError(e instanceof Error ? e.message : String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
