@@ -321,3 +321,46 @@ test('the home page has a cover and an avatar, set while editing it', async ({ p
   await expect(page.locator('.home-cover')).toBeVisible();
   await expect(page.getByRole('button', { name: '首頁頭像' })).toBeVisible();
 });
+
+test('template sync: a 數字條 property put in the template appears in the pages made from it', async ({ page }) => {
+  // A template for 人物, and a page made from it.
+  await page.goto('/#/library/types');
+  await page.locator('.type-card', { hasText: '人物' }).click();
+  await page.getByRole('button', { name: '新範本' }).click();
+  await expect(page.locator('.banner')).toContainText('範本');
+  const tplUrl = page.url();
+  await page.locator('.title-input').click();
+  await page.keyboard.type('人物範本');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('## 簡介');
+  await page.waitForTimeout(600);
+  await page.goto('/');
+  await page.locator('.quick-btn', { hasText: '人物' }).click();
+  await page.getByRole('alertdialog').getByRole('option', { name: /人物範本/ }).click();
+  await page.locator('.title-input').click();
+  await page.keyboard.type('麥可爾');
+  await page.waitForTimeout(600);
+  const objUrl = page.url();
+
+  // Put a 數字條 in the template's body.
+  await page.goto(tplUrl);
+  await page.locator('.editor .editable', { hasText: '簡介' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/');
+  await page.keyboard.type('數字條', { delay: 20 });
+  await page.keyboard.press('Enter');
+  const dlg = page.getByRole('alertdialog');
+  if (await dlg.getByRole('option', { name: /新增數字條屬性/ }).count()) await dlg.getByRole('option', { name: /新增數字條屬性/ }).click();
+  await page.getByRole('alertdialog').getByRole('textbox').fill('好感度');
+  await page.getByRole('alertdialog').getByRole('button', { name: '建立' }).click();
+  await expect(page.locator('.progress-rel')).toBeVisible();
+  await page.waitForTimeout(800);
+
+  // The page made from it has it too, and as one of its properties.
+  await page.goto(objUrl);
+  await expect(page.locator('.title-input')).toHaveText('麥可爾');
+  await expect(page.locator('.progress-rel')).toContainText('好感度');
+  await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  await expect(page.getByRole('button', { name: '編輯屬性 好感度' })).toBeVisible();
+});
