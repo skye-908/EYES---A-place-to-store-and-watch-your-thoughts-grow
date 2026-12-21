@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { addFile, deleteForever, deleteSpace, ensureHome, setArchived, setGreeting, updateObject, updateSpace } from '../db/repo';
+import { addFile, deleteForever, deleteSpace, ensureHome, moveEditTodosIntoHome, setArchived, setGreeting, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
 import type { Block, EyesObject, Space } from '../db/schema';
 import { newId } from '../lib/id';
@@ -21,7 +21,6 @@ import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
 import { createWithTemplate } from './newObject';
-import { EditTodosSection } from './EditTodos';
 
 // ---------------------------------------------------------------- home
 
@@ -77,6 +76,7 @@ export function Home() {
   const avatarPop = usePopover();
   useEffect(() => {
     if (!home) void ensureHome(space.space.id);
+    else if (!home.relations.__editTodosBlock) void moveEditTodosIntoHome(home.id);
   }, [home, space.space.id]);
   const hidden = new Set(homeHidden(home));
 
@@ -156,7 +156,6 @@ export function Home() {
                   ))}
                 </div>
               )}
-              {!hidden.has('editTodos') && <EditTodosSection />}
               {/* The rest of the home page is edited like any page: blocks pinned from pages, recent edits, notes… */}
               <div className="home-body">{home && <BlockEditor key={home.id} obj={home} />}</div>
             </>
@@ -228,12 +227,11 @@ function AvatarUpload({ onPick }: { onPick: (icon: string) => void }) {
   );
 }
 
-/** Parts of the home page that are hidden (快速建立, 繼續編輯...). */
+/** Parts of the home page that are hidden (快速建立). */
 const homeHidden = (home?: EyesObject): string[] => (Array.isArray(home?.relations.__homeHidden) ? (home!.relations.__homeHidden as string[]) : []);
 
 const HOME_FIXED: Record<string, { label: string; icon: string }> = {
   quick: { label: '快速建立', icon: '⚡' },
-  editTodos: { label: '繼續編輯...', icon: '📝' },
 };
 
 /** 編輯首頁: the home page's widgets as a list to reorder, remove and add to. */
@@ -245,18 +243,44 @@ function HomeEditor({ home }: { home: EyesObject }) {
   const setHidden = (list: string[]) => void updateObject(home.id, { relations: { ...home.relations, __homeHidden: list } });
   const blocks = home.blocks;
   const setBlocks = (list: Block[]) => void updateObject(home.id, { blocks: list });
-  const move = (i: number, d: -1 | 1) => {
-    const j = i + d;
-    if (j < 0 || j >= blocks.length) return;
-    const list = [...blocks];
-    [list[i], list[j]] = [list[j], list[i]];
-    setBlocks(list);
+  // Drag ⠿ (finger or mouse) to reorder: the card under the pointer is where it goes.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
+  const startDrag = (id: string, e: React.PointerEvent<HTMLElement>) => {
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    // Where it goes among the other cards: how many of them are above the pointer.
+    const indexAt = (y: number) =>
+      [...(listRef.current?.querySelectorAll<HTMLElement>('.home-widget-card.movable:not(.dragging)') ?? [])].filter((r) => {
+        const rect = r.getBoundingClientRect();
+        return y > rect.top + rect.height / 2;
+      }).length;
+    const from = blocks.findIndex((b) => b.id === id);
+    setDrag({ id, over: from });
+    const onMove = (ev: PointerEvent) => setDrag({ id, over: indexAt(ev.clientY) });
+    const onUp = (ev: PointerEvent) => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      const to = indexAt(ev.clientY);
+      if (to !== from && from >= 0) {
+        const list = blocks.filter((b) => b.id !== id);
+        list.splice(to, 0, blocks[from]);
+        setBlocks(list);
+      }
+      setDrag(null);
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
   };
   const add = (b: Block) => setBlocks([...blocks, b]);
   const label = (b: Block): { icon: string; text: string } => {
     if (b.type === 'favorites') return { icon: '⭐', text: '我的最愛' };
     if (b.type === 'recent') return { icon: '🕘', text: '最近編輯' };
     if (b.type === 'activity') return { icon: '🗓️', text: '編輯紀錄' };
+    if (b.type === 'editTodos') return { icon: '📝', text: '繼續編輯...' };
     if (b.type === 'set' || b.type === 'link') {
       const o = b.targetId ? space.objects.get(b.targetId) : undefined;
       return { icon: b.type === 'set' ? '▦' : '↗', text: o ? o.name || '未命名' : '已刪除的物件' };
@@ -268,7 +292,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
 
   return (
     <div className="home-editor">
-      <p className="muted small">調整首頁顯示的小工具：用 ↑↓ 排序，✕ 移除。按「完成」回到首頁。</p>
+      <p className="muted small">調整首頁顯示的小工具：拖曳 ⠿ 排序，✕ 移除。按「完成」回到首頁。</p>
       {Object.entries(HOME_FIXED)
         .filter(([k]) => !hidden.includes(k))
         .map(([k, f]) => (
@@ -281,24 +305,27 @@ function HomeEditor({ home }: { home: EyesObject }) {
             </button>
           </div>
         ))}
-      {blocks.map((b, i) => {
+      <div ref={listRef} role="list" aria-label="首頁小工具">
+      {blocks.map((b) => {
         const l = label(b);
+        // The line shows where it would go (among the other cards).
+        const others = drag ? blocks.filter((x) => x.id !== drag.id) : [];
+        const oi = others.findIndex((x) => x.id === b.id);
+        const dropCls = !drag || oi < 0 ? '' : drag.over === oi ? ' drop-before' : drag.over === others.length && oi === others.length - 1 ? ' drop-after' : '';
         return (
-          <div key={b.id} className="home-widget-card">
+          <div key={b.id} role="listitem" className={`home-widget-card movable${drag?.id === b.id ? ' dragging' : ''}${dropCls}`}>
+            <span className="tool-grip" aria-label={`拖曳 ${l.text}`} title="拖曳排序" onPointerDown={(e) => startDrag(b.id, e)}>
+              ⠿
+            </span>
             <span className="home-widget-icon">{l.icon}</span>
             <span className="grow ellipsis">{l.text}</span>
-            <button className="icon-btn tiny" aria-label={`上移 ${l.text}`} disabled={i === 0} onClick={() => move(i, -1)}>
-              ↑
-            </button>
-            <button className="icon-btn tiny" aria-label={`下移 ${l.text}`} disabled={i === blocks.length - 1} onClick={() => move(i, 1)}>
-              ↓
-            </button>
             <button className="icon-btn tiny" aria-label={`移除 ${l.text}`} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}>
               <Icon name="close" size={13} />
             </button>
           </div>
         );
       })}
+      </div>
       {blocks.length === 0 && hidden.length === Object.keys(HOME_FIXED).length && <div className="menu-empty">首頁是空的</div>}
       <button className="btn ghost full home-widget-add" onClick={addPop.open}>
         <Icon name="plus" /> 新增小工具
@@ -311,6 +338,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
               ...Object.entries(HOME_FIXED)
                 .filter(([k]) => hidden.includes(k))
                 .map(([k, f]) => ({ label: f.label, icon: f.icon, onClick: () => setHidden(hidden.filter((x) => x !== k)) })),
+              ...(blocks.some((b) => b.type === 'editTodos') ? [] : [{ label: '繼續編輯...', icon: '📝', onClick: () => add({ id: newId('b'), type: 'editTodos', text: '' }) }]),
               { label: '我的最愛', icon: '⭐', onClick: () => add({ id: newId('b'), type: 'favorites', text: '', limit: 8 }) },
               { label: '最近編輯', icon: '🕘', onClick: () => add({ id: newId('b'), type: 'recent', text: '', limit: 8 }) },
               { label: '編輯紀錄', icon: '🗓️', onClick: () => add({ id: newId('b'), type: 'activity', text: '' }) },

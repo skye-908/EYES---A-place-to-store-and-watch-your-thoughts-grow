@@ -41,7 +41,7 @@ import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
 import { allBlocks, editTodoName, editTodos } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
-import { FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
+import { EditTodosSection, FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 import { cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
 
@@ -1486,6 +1486,12 @@ function BlockBody({
       return <ObjectListBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'activity':
       return <ActivityBlock />;
+    case 'editTodos':
+      return (
+        <div contentEditable={false}>
+          <EditTodosSection />
+        </div>
+      );
     case 'relation':
       return <RelationBlock relKey={b.relationKey} />;
     case 'columns':

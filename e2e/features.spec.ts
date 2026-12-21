@@ -376,6 +376,18 @@ test('數字條 properties: the range is set on the property and shared; pages s
   await expect(page.locator('.rel-table-sub', { hasText: '「好感度」' }).getByLabel('上限')).toHaveValue('60');
 });
 
+/** Drag a card by its ⠿ grip onto another card (pointer events, as a finger or the mouse sends them). */
+async function dragCard(page: Page, grip: string, onto: string, where: 'above' | 'below') {
+  const from = (await page.getByLabel(grip).boundingBox())!;
+  const to = (await page.getByLabel(onto).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  const y = where === 'above' ? to.y + 2 : to.y + to.height + 4;
+  await page.mouse.move(from.x + from.width / 2, (from.y + y) / 2, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, y, { steps: 6 });
+  await page.mouse.up();
+}
+
 test('編輯首頁: widgets are removed, reordered and added back', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.home-body .objlist-title')).toHaveText(['⭐ 我的最愛', '🕘 最近編輯', '🗓️ 編輯紀錄']);
@@ -384,7 +396,8 @@ test('編輯首頁: widgets are removed, reordered and added back', async ({ pag
   await page.getByRole('button', { name: '移除 繼續編輯...' }).click();
   await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
   await page.getByRole('menuitem', { name: '我的最愛' }).click();
-  await page.getByRole('button', { name: '上移 我的最愛' }).click();
+  // Dragged (⠿) above 編輯紀錄.
+  await dragCard(page, '拖曳 我的最愛', '拖曳 編輯紀錄', 'above');
   await page.getByRole('button', { name: '完成' }).click();
   await expect(page.locator('.home-body .objlist-title')).toHaveText(['🕘 最近編輯', '⭐ 我的最愛', '🗓️ 編輯紀錄']);
   await expect(page.getByRole('region', { name: '繼續編輯...' })).toHaveCount(0);
@@ -849,4 +862,52 @@ test('selection mode: several blocks are copied, pasted, cut and deleted togethe
     document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
   await expect(page.locator('.editor .editable')).toHaveText(['丙段', '丁段']);
+});
+
+test('繼續編輯... is a home block: first on a new home, moved like the others', async ({ page }) => {
+  await page.goto('/');
+  const order = () =>
+    page.locator('.home-body .block-row').evaluateAll((rows) =>
+      rows.map((r) => (r.querySelector('.edit-todos-section') ? '繼續編輯' : (r.querySelector('.objlist-title, .activity-block')?.textContent ?? '').replace(/[^\p{Script=Han}]/gu, '').slice(0, 4))),
+    );
+  await expect.poll(order).toEqual(['繼續編輯', '我的最愛', '最近編輯', '編輯紀錄']);
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  await dragCard(page, '拖曳 繼續編輯...', '拖曳 最近編輯', 'below');
+  await page.getByRole('button', { name: '完成' }).click();
+  await expect.poll(order).toEqual(['我的最愛', '最近編輯', '繼續編輯', '編輯紀錄']);
+});
+
+test('a home page from before: 繼續編輯... becomes its first block, once', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: '繼續編輯...' })).toBeVisible();
+  // As an older version left it: no 繼續編輯 block, no mark.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res) => {
+      const r = indexedDB.open('eyes');
+      r.onsuccess = () => res(r.result);
+    });
+    const all = await new Promise<{ id: string; isHome?: boolean; blocks: { type: string }[]; relations: Record<string, unknown> }[]>((res) => {
+      const q = db.transaction('objects').objectStore('objects').getAll();
+      q.onsuccess = () => res(q.result);
+    });
+    const home = all.find((o) => o.isHome)!;
+    home.blocks = home.blocks.filter((b) => b.type !== 'editTodos');
+    delete home.relations.__editTodosBlock;
+    await new Promise((res) => {
+      const tx = db.transaction('objects', 'readwrite');
+      tx.objectStore('objects').put(home);
+      tx.oncomplete = res;
+    });
+  });
+  await page.reload();
+  await expect(page.locator('.home-body .block-row').first().locator('.edit-todos-section')).toBeVisible();
+  await expect(page.locator('.edit-todos-section')).toHaveCount(1);
+  // Taken off: it stays off.
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  await page.getByRole('button', { name: '移除 繼續編輯...' }).click();
+  await page.getByRole('button', { name: '完成' }).click();
+  await page.reload();
+  await expect(page.locator('.home-body')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.edit-todos-section')).toHaveCount(0);
 });

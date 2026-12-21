@@ -609,11 +609,13 @@ export async function ensureHome(spaceId: Id): Promise<EyesObject> {
       id,
       name: '首頁',
       isHome: true,
+      relations: { __editTodosBlock: true },
       // Fixed dates: two devices that each make the home page make the same one.
       createdAt: 0,
       updatedAt: 0,
       lastOpenedAt: 0,
       blocks: [
+        { id: `${id}:editTodos`, type: 'editTodos', text: '' },
         { id: `${id}:fav`, type: 'favorites', text: '', limit: 8 },
         { id: `${id}:recent`, type: 'recent', text: '', limit: 8 },
         { id: `${id}:activity`, type: 'activity', text: '' },
@@ -623,6 +625,20 @@ export async function ensureHome(spaceId: Id): Promise<EyesObject> {
     await db.objects.put(home);
     return home;
   });
+}
+
+/**
+ * 繼續編輯... used to be fixed at the top of the home page; it is now one of its
+ * blocks, so it can be moved. Puts it first once (not when it had been taken
+ * off), with the same id on every device.
+ */
+export async function moveEditTodosIntoHome(homeId: Id): Promise<void> {
+  const home = await db.objects.get(homeId);
+  if (!home || home.relations.__editTodosBlock) return;
+  const hidden = Array.isArray(home.relations.__homeHidden) ? (home.relations.__homeHidden as string[]) : [];
+  const has = home.blocks.some((b) => b.type === 'editTodos');
+  const blocks = has || hidden.includes('editTodos') ? home.blocks : [{ id: `${homeId}:editTodos`, type: 'editTodos' as const, text: '' }, ...home.blocks];
+  await updateObject(homeId, { blocks, relations: { ...home.relations, __editTodosBlock: true, __homeHidden: hidden.filter((x) => x !== 'editTodos') } });
 }
 
 /** Copy a block to the end of the home page (an inline set keeps showing the same set). */

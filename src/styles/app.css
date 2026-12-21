@@ -5074,3 +5074,23 @@ figure:hover .file-caption.empty {
 .editor.selecting {
   padding-bottom: 120px;
 }
+
+/* ---- 編輯首頁: cards dragged into order */
+.home-editor [role='list'] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-widget-card.movable .tool-grip {
+  font-size: 18px;
+  padding: 6px 6px;
+}
+.home-widget-card.dragging {
+  opacity: 0.5;
+}
+.home-widget-card.drop-before {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+.home-widget-card.drop-after {
+  box-shadow: 0 3px 0 var(--accent);
+}

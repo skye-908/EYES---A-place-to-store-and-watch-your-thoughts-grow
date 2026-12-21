@@ -118,7 +118,9 @@ export type BlockType =
   | 'progress'
   | 'recent'
   | 'favorites'
-  | 'activity';
+  | 'activity'
+  /** 繼續編輯...: the 稍後回來 items (on the home page, where it can be moved like any block). */
+  | 'editTodos';
 
 export type BlockAlign = 'left' | 'center' | 'right';
 

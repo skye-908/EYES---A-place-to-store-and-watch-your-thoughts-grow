@@ -20,11 +20,12 @@ export function ToolbarSettings() {
     e.preventDefault();
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
-    const indexAt = (y: number) => {
-      const rows = [...(list.current?.querySelectorAll<HTMLElement>('.tool-row') ?? [])];
-      const i = rows.findIndex((r) => y < r.getBoundingClientRect().top + r.offsetHeight / 2);
-      return i < 0 ? rows.length - 1 : i;
-    };
+    // Where it goes: how many of the other rows are above the pointer.
+    const indexAt = (y: number) =>
+      [...(list.current?.querySelectorAll<HTMLElement>('.tool-row:not(.dragging)') ?? [])].filter((r) => {
+        const rect = r.getBoundingClientRect();
+        return y > rect.top + rect.height / 2;
+      }).length;
     setDrag({ id, over: tools.indexOf(id) });
     const onMove = (ev: PointerEvent) => setDrag({ id, over: indexAt(ev.clientY) });
     const onUp = (ev: PointerEvent) => {
@@ -33,7 +34,7 @@ export function ToolbarSettings() {
       el.removeEventListener('pointercancel', onUp);
       const to = indexAt(ev.clientY);
       const from = tools.indexOf(id);
-      if (to !== from) move(from, to);
+      if (to !== from) move(from, to); // move() takes it out first, so `to` counts the others
       setDrag(null);
     };
     el.addEventListener('pointermove', onMove);
@@ -53,7 +54,7 @@ export function ToolbarSettings() {
       </div>
       <div className="tool-list" ref={list} role="list" aria-label="工具列按鈕">
         {tools.map((t, i) => (
-          <div key={t} role="listitem" className={`tool-row ${drag?.id === t ? 'dragging' : ''} ${drag && drag.over === i && drag.id !== t ? 'drop' : ''}`}>
+          <div key={t} role="listitem" className={`tool-row ${drag?.id === t ? 'dragging' : ''} ${drag && drag.id !== t && drag.over === tools.filter((x) => x !== drag.id).indexOf(t) ? 'drop' : ''}`}>
             <span className="tool-grip" aria-label={`拖曳 ${TOOLS[t].name}`} onPointerDown={(e) => startDrag(t, e)}>
               ⠿
             </span>
