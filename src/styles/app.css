@@ -4040,7 +4040,7 @@ figure:hover .file-caption.empty {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: calc(var(--kbdbar-bottom, 0px) + var(--kbd-h, 0px) + 46px);
+    bottom: var(--kbdbar-top, calc(var(--kbd-h, 0px) + 46px + var(--safe-bottom, 0px)));
     margin: 0;
     z-index: 24;
     padding: 2px 10px;

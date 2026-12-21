@@ -26,8 +26,16 @@ async function apply(font: StoredFont | null): Promise<void> {
     delete document.documentElement.dataset.customFont;
     return;
   }
-  const face = new FontFace(FAMILY, font.data);
-  await face.load();
+  let face = new FontFace(FAMILY, font.data);
+  try {
+    await face.load();
+  } catch {
+    // Some WebViews only load a font from a URL: hand it over as a blob.
+    const fmt = fontFormat(font.data);
+    const url = URL.createObjectURL(new Blob([font.data], { type: fmt ? `font/${fmt === 'ttc' ? 'collection' : fmt}` : 'application/octet-stream' }));
+    face = new FontFace(FAMILY, `url(${url})`);
+    await face.load();
+  }
   document.fonts.add(face);
   current = face;
   document.documentElement.dataset.customFont = '1';
@@ -45,15 +53,32 @@ export async function loadCustomFont(): Promise<string | null> {
   }
 }
 
-/** Check, store and apply a picked font file. */
-export async function setCustomFont(name: string, data: ArrayBuffer): Promise<void> {
-  if (!/\.(ttf|otf|woff2?)$/i.test(name)) throw new Error('請選擇 .ttf、.otf、.woff 或 .woff2 字型檔。');
+/** The font format from the file's first bytes (Android's picker can give a name without its extension). */
+export function fontFormat(data: ArrayBuffer): 'ttf' | 'otf' | 'woff' | 'woff2' | 'ttc' | null {
+  if (data.byteLength < 4) return null;
+  const b = new Uint8Array(data, 0, 4);
+  const tag = String.fromCharCode(...b);
+  if ((b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0) || tag === 'true') return 'ttf';
+  if (tag === 'OTTO') return 'otf';
+  if (tag === 'wOFF') return 'woff';
+  if (tag === 'wOF2') return 'woff2';
+  if (tag === 'ttcf') return 'ttc';
+  return null;
+}
+
+/** Check, store and apply a picked font file; returns the name it is kept under. */
+export async function setCustomFont(name: string, data: ArrayBuffer): Promise<string> {
+  const format = fontFormat(data);
+  if (!format) throw new Error('這不是字型檔：請選擇 .ttf、.otf、.woff 或 .woff2 字型檔。');
+  // A name without the extension (a content:// document id on Android): give it one.
+  if (!/\.(ttf|otf|ttc|woff2?)$/i.test(name)) name = `${name.replace(/^.*[:/]/, '') || '字型'}.${format}`;
   try {
     await apply({ name, data });
   } catch {
     throw new Error('無法讀取這個字型檔。');
   }
   await setMeta(KEY, { name, data } satisfies StoredFont);
+  return name;
 }
 
 export async function clearCustomFont(): Promise<void> {

@@ -410,8 +410,7 @@ function CustomFontRow() {
     try {
       const [file] = await openBinaryFiles('any');
       if (!file) return;
-      await setCustomFont(file.name, file.data);
-      setName(file.name);
+      setName(await setCustomFont(file.name, file.data));
       showToast('已套用英文字體');
     } catch (e) {
       void appAlert(e instanceof Error ? e.message : String(e));

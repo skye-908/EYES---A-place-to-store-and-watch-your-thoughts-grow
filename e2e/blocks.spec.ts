@@ -239,6 +239,14 @@ test('a font file can be chosen for English text, kept on the device', async ({ 
   await expect(alert).toContainText('字型檔');
   await alert.getByRole('button', { name: '好' }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-custom-font', '1');
+
+  // Android's picker can give a font without its extension (a document id): still a font.
+  const fs = await import('node:fs');
+  const chooser3 = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '選擇字型檔…' }).click();
+  await (await chooser3).setFiles({ name: 'msf:1000082245', mimeType: 'application/octet-stream', buffer: fs.readFileSync('node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf') });
+  await expect(page.locator('html')).toHaveAttribute('data-custom-font', '1');
+  await expect(page.getByText('1000082245.ttf')).toBeVisible();
 });
 
 test('importing from Anytype shows its progress, in the app and in the notification bar', async ({ page }) => {

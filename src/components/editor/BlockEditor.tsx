@@ -439,18 +439,24 @@ function BlockList({
       const list = blocksRef.current;
       const b = list.find((x) => x.id === id);
       if (!b) return;
-      // "/" opens the command menu and "@" a mention, from any keyboard (see Editable).
-      if (typed && b.type !== 'code' && !slashRef.current) {
+      // "/" opens the command menu and "@" a mention, from any keyboard. Phone
+      // keyboards (Chinese ones above all) often send no key and no typed text,
+      // so it goes by the text: a "/" or "@" just before the caret that is new.
+      if (b.type !== 'code' && !slashRef.current) {
         const el = elOf(id);
-        const last = typed.slice(-1);
-        if (el && (last === '/' || last === '@' || last === '＠' || last === '／')) {
-          const off = caretOffset(el);
-          const text = el.textContent ?? '';
-          if (text.charAt(off - 1) === last) {
+        const off = el ? caretOffset(el) : 0;
+        const text = el?.textContent ?? '';
+        const last = text.charAt(off - 1);
+        if (el && off > 0 && '/@＠／'.includes(last)) {
+          const before = htmlToText(b.text).replace(/\u00a0/g, ' ');
+          const count = (t: string) => t.split(last).length - 1;
+          const isNew = typed?.slice(-1) === last || (text.length > before.length && count(text) > count(before));
+          if (isNew) {
             if (last === '/' || last === '／') {
+              // Not inside a link or a date (a/b, 12/6, https://…); fine right after Chinese text.
               const prevChar = text.charAt(off - 2);
-              if (off === 1 || /\s/.test(prevChar)) setTimeout(() => openSlash(id, off, 1), 0);
-            } else setTimeout(() => startMention(id, off, true), 0);
+              if (off === 1 || !/[A-Za-z0-9/:._-]/.test(prevChar)) setTimeout(() => openSlash(id, off, 1), 0);
+            } else if (off === 1 || !/[A-Za-z0-9._-]/.test(text.charAt(off - 2))) setTimeout(() => startMention(id, off, true), 0);
           }
         }
       }
@@ -947,6 +953,14 @@ function BlockList({
     if (!cur) showToast('已加入繼續編輯');
   };
 
+  /** The block being edited: the one focus says, or else the editable that has the focus (they can drift apart). */
+  const liveFocus = (): string | null => {
+    const list = blocksRef.current;
+    if (focusedId && list.some((x) => x.id === focusedId)) return focusedId;
+    const id = (document.activeElement as HTMLElement | null)?.dataset?.blockId;
+    return id && list.some((x) => x.id === id) ? id : null;
+  };
+
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
     const i = indexOf(b.id);
     const items: (MenuItem | 'sep')[] = [];
@@ -1147,43 +1161,48 @@ function BlockList({
       )}
       <FormatBar root={rootRef} />
       <MobileBar
-        focusedId={focusedId && blocks.some((x) => x.id === focusedId) ? focusedId : null}
         root={rootRef}
         onSlash={() => {
-          if (!focusedId) return;
-          const el = elOf(focusedId);
+          const fid = liveFocus();
+          if (!fid) return;
+          const el = elOf(fid);
           if (!el) return;
           const off = caretOffset(el);
-          openSlash(focusedId, off, 0);
+          openSlash(fid, off, 0);
         }}
         onIndent={(d) => {
-          if (!focusedId) return;
-          const b = blocksRef.current.find((x) => x.id === focusedId);
-          const el = elOf(focusedId);
+          const fid = liveFocus();
+          if (!fid) return;
+          const b = blocksRef.current.find((x) => x.id === fid);
+          const el = elOf(fid);
           if (!b || !el) return;
-          patchBlock(focusedId, { indent: Math.max(0, Math.min(4, (b.indent ?? 0) + d)) }, { id: focusedId, at: caretOffset(el) });
+          patchBlock(fid, { indent: Math.max(0, Math.min(4, (b.indent ?? 0) + d)) }, { id: fid, at: caretOffset(el) });
         }}
         onMenu={() => {
-          if (!focusedId) return;
-          const el = elOf(focusedId);
+          const fid = liveFocus();
+          if (!fid) return;
+          const el = elOf(fid);
           if (!el) return;
-          setMenuBlockId(focusedId);
+          setMenuBlockId(fid);
           blockMenu.openAt(anchorOf(el));
         }}
         onTodo={() => {
-          if (!focusedId) return;
-          const b = blocksRef.current.find((x) => x.id === focusedId);
-          if (b) turnInto(focusedId, b.type === 'todo' ? 'text' : 'todo');
+          const fid = liveFocus();
+          if (!fid) return;
+          const b = blocksRef.current.find((x) => x.id === fid);
+          if (b) turnInto(fid, b.type === 'todo' ? 'text' : 'todo');
         }}
         onMention={() => {
-          if (!focusedId) return;
-          const el = elOf(focusedId);
-          if (el) startMention(focusedId, caretOffset(el), false);
+          const fid = liveFocus();
+          if (!fid) return;
+          const el = elOf(fid);
+          if (el) startMention(fid, caretOffset(el), false);
         }}
         onBlockColor={(k, c) => {
-          if (!focusedId) return;
-          const el = elOf(focusedId);
-          patchBlock(focusedId, { [k]: c ?? undefined }, el ? { id: focusedId, at: caretOffset(el) } : undefined);
+          const fid = liveFocus();
+          if (!fid) return;
+          const el = elOf(fid);
+          patchBlock(fid, { [k]: c ?? undefined }, el ? { id: fid, at: caretOffset(el) } : undefined);
         }}
       />
     </div>
@@ -1817,8 +1836,10 @@ function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
 
 // ---------------------------------------------------------------- mobile toolbar
 
+/** How many editing toolbars are showing (see MobileBar). */
+let editingBars = 0;
+
 function MobileBar({
-  focusedId,
   root,
   onSlash,
   onIndent,
@@ -1829,7 +1850,6 @@ function MobileBar({
 }: {
   /** Colour the whole block (when no text is selected). */
   onBlockColor: (k: 'color' | 'bg', c: OptionColor | null) => void;
-  focusedId: string | null;
   root: React.RefObject<HTMLDivElement | null>;
   /** The block's menu (move, copy, pin to home, delete…): phones have no handles to open it. */
   onMenu: () => void;
@@ -1842,10 +1862,30 @@ function MobileBar({
   const [bottom, setBottom] = useState(0);
   const tools = useToolbar((s) => s.tools);
   const [palette, setPalette] = useState<'data-color' | 'data-bg' | null>(null);
-  // The bars above it (previous / next) sit on it.
+  // The bars above it (previous / next) sit on its top edge, measured: its
+  // height depends on the font size and the space for the system's navigation.
+  const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    document.documentElement.style.setProperty('--kbdbar-bottom', `${bottom}px`);
-  }, [bottom]);
+    const root = document.documentElement;
+    if (!active) return;
+    const measure = () => {
+      const tops = [barRef.current, document.querySelector('.mobile-palette')].filter((x): x is HTMLElement => !!x).map((x) => x.getBoundingClientRect().top);
+      if (tops.length) root.style.setProperty('--kbdbar-top', `${Math.max(0, Math.round(window.innerHeight - Math.min(...tops)))}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (barRef.current) ro.observe(barRef.current);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', measure);
+    window.addEventListener('resize', measure);
+    const t = setInterval(measure, 500); // the keyboard's height can change without a resize (insets)
+    return () => {
+      ro.disconnect();
+      vv?.removeEventListener('resize', measure);
+      window.removeEventListener('resize', measure);
+      clearInterval(t);
+    };
+  }, [active, bottom, palette]);
   useEffect(() => {
     if (!active) setPalette(null);
   }, [active]);
@@ -1868,11 +1908,19 @@ function MobileBar({
       vv?.removeEventListener('scroll', onVV);
     };
   }, [root]);
+  // Several editors (columns, the home page) each have a bar: count the active ones.
   useEffect(() => {
-    document.body.classList.toggle('editing', active);
-    return () => document.body.classList.remove('editing');
+    if (!active) return;
+    editingBars++;
+    document.body.classList.add('editing');
+    return () => {
+      editingBars = Math.max(0, editingBars - 1);
+      if (editingBars) return;
+      document.body.classList.remove('editing');
+      document.documentElement.style.removeProperty('--kbdbar-top');
+    };
   }, [active]);
-  if (!active || !focusedId) return null;
+  if (!active) return null;
   const btn = (id: ToolId, fn: () => void, on = false) => (
     <button
       key={id}
@@ -1935,7 +1983,7 @@ function MobileBar({
           {[null, ...OPTION_COLORS].map(swatch)}
         </div>
       )}
-      <div className="mobile-kbd-bar" style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
+      <div className="mobile-kbd-bar" ref={barRef} style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
         {tools.map((id) => btn(id, act[id], (id === 'color' && palette === 'data-color') || (id === 'bg' && palette === 'data-bg')))}
       </div>
     </>

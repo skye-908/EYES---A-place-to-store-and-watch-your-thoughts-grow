@@ -34,6 +34,43 @@ async function longPress(page: Page, selector: string) {
   });
 }
 
+/** What a Chinese phone keyboard does: the text changes, and the input event carries no typed text. */
+async function composeText(page: Page, text: string) {
+  await page.evaluate((t) => {
+    const sel = getSelection()!;
+    const r = sel.getRangeAt(0);
+    r.insertNode(document.createTextNode(t));
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    (document.activeElement as HTMLElement).dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', data: null, bubbles: true }));
+  }, text);
+}
+
+test('Chinese keyboards: / and @ right after Chinese text open their menus, with no typed text in the event', async ({ page }) => {
+  await newPageTitled(page, '中文鍵盤');
+  await page.keyboard.insertText('這裡要');
+  await page.waitForTimeout(200);
+  await composeText(page, '／');
+  await expect(page.locator('.slash')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.slash')).toBeHidden();
+  await composeText(page, '提到');
+  await page.waitForTimeout(200);
+  await composeText(page, '@');
+  await expect(page.getByRole('dialog', { name: '提及物件' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Not in a date or a link.
+  await page.locator('.editor .editable').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('12');
+  await page.waitForTimeout(200);
+  await composeText(page, '/');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.slash')).toBeHidden();
+});
+
 test('phone keyboards: / and @ open their menus without key events; " and > start a quote and a toggle', async ({ page }) => {
   await newPageTitled(page, '鍵盤測試');
   // insertText sends only the input event, as Android keyboards do (their keydown says "Unidentified").
@@ -649,6 +686,21 @@ test('phones: the previous / next bar stays above the editing toolbar, and a swi
   await expect(bar).toBeVisible();
   const [b, k] = [await bar.boundingBox(), await page.locator('.mobile-kbd-bar').boundingBox()];
   expect(b!.y + b!.height).toBeLessThanOrEqual(k!.y + 1);
+  // A taller toolbar (space for the system's navigation, a bigger font): the bar still sits on top of it.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--safe-bottom', '40px');
+    document.querySelector<HTMLElement>('.mobile-kbd-bar')!.style.height = '64px';
+  });
+  await expect
+    .poll(async () => {
+      const [b2, k2] = [await bar.boundingBox(), await page.locator('.mobile-kbd-bar').boundingBox()];
+      return Math.round(b2!.y + b2!.height - k2!.y);
+    })
+    .toBeLessThanOrEqual(1);
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty('--safe-bottom');
+    document.querySelector<HTMLElement>('.mobile-kbd-bar')!.style.height = '';
+  });
   await page.locator('.mobile-kbd-bar').getByRole('button', { name: '收起鍵盤' }).click();
   // A swipe to the left: the next object.
   await page.locator('.page-scroll').evaluate(async (el) => {
