@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useBrowse } from '../../state/browse';
 import type { EyesObject, Filter, FilterOp, Relation, RelationValue, RelDate, View } from '../../db/schema';
 import {
@@ -10,6 +10,7 @@ import {
   updateObject,
 } from '../../db/repo';
 import { objectViewStore, type ViewStore } from './viewStore';
+import { useTabDrag } from './useTabDrag';
 import { Select } from '../Select';
 import { createWithTemplate } from '../newObject';
 import { appPrompt } from '../dialogs';
@@ -164,18 +165,27 @@ export function SetView({
   };
 
   const setOfNames = (obj.setOf ?? []).map((id) => ctx.types.get(id)?.name).filter(Boolean);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const tabDrag = useTabDrag(
+    tabsRef,
+    views.map((v) => v.id),
+    (ids) => store.reorder(ids),
+  );
 
   return (
     <div className={`set ${embedded ? 'embedded' : ''}`}>
       <div className="set-toolbar">
-        <div className="view-tabs" role="tablist">
+        <div className="view-tabs" role="tablist" ref={tabsRef} onClickCapture={tabDrag.onClickCapture}>
           {views.map((v) => (
             <button
               key={v.id}
               role="tab"
+              data-tab-id={v.id}
               aria-selected={v.id === view.id}
-              className={`view-tab ${v.id === view.id ? 'active' : ''}`}
+              className={`view-tab ${v.id === view.id ? 'active' : ''}${tabDrag.tabClass(v.id)}`}
+              onPointerDown={tabDrag.onPointerDown(v.id)}
               onClick={() => store.setActive(v.id)}
+              title={views.length > 1 ? '拖曳可調整順序' : undefined}
             >
               <Icon name={VIEW_ICON[v.type]} size={14} /> {v.name}
             </button>

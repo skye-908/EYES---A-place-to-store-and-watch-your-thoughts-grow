@@ -2,7 +2,7 @@
 // block that has its own views (so the same set can be shown with different
 // filters on different pages).
 import type { Block, EyesObject, View } from '../../db/schema';
-import { addView, removeView, updateObject, updateView } from '../../db/repo';
+import { addView, orderViews, removeView, reorderViews, updateObject, updateView } from '../../db/repo';
 import { defaultView } from '../../db/seed';
 import { newId } from '../../lib/id';
 
@@ -13,6 +13,8 @@ export interface ViewStore {
   update: (id: string, patch: Partial<View>) => void;
   add: (type: View['type']) => void;
   remove: (id: string) => void;
+  /** Put the views in this order (dragging the tabs). */
+  reorder: (ids: string[]) => void;
 }
 
 export function objectViewStore(obj: EyesObject): ViewStore {
@@ -23,6 +25,7 @@ export function objectViewStore(obj: EyesObject): ViewStore {
     update: (id, patch) => void updateView(obj.id, id, patch),
     add: (type) => void addView(obj.id, type),
     remove: (id) => void removeView(obj.id, id),
+    reorder: (ids) => void reorderViews(obj.id, ids),
   };
 }
 
@@ -51,6 +54,7 @@ export function blockViewStore(block: Block, patch: BlockPatch): ViewStore {
         const next = cur.filter((v) => v.id !== id);
         return { views: next, activeViewId: b.activeViewId === id ? next[0].id : b.activeViewId };
       }),
+    reorder: (ids) => patch((b) => ({ views: orderViews(b.views ?? [], ids) })),
   };
 }
 

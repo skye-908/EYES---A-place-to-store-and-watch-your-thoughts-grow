@@ -439,6 +439,19 @@ export async function addView(objId: Id, type: View['type']): Promise<void> {
   await updateObject(objId, { views: [...(o.views ?? []), v], activeViewId: v.id });
 }
 
+/** Put a set's views in this order (ids it does not know are ignored; views missing from it keep their place at the end). */
+export async function reorderViews(objId: Id, ids: Id[]): Promise<void> {
+  const o = await db.objects.get(objId);
+  if (!o?.views) return;
+  await updateObject(objId, { views: orderViews(o.views, ids) });
+}
+
+export function orderViews<V extends { id: Id }>(views: V[], ids: Id[]): V[] {
+  const byId = new Map(views.map((v) => [v.id, v]));
+  const first = ids.map((id) => byId.get(id)).filter((v): v is V => !!v);
+  return [...first, ...views.filter((v) => !ids.includes(v.id))];
+}
+
 export async function removeView(objId: Id, viewId: Id): Promise<void> {
   const o = await db.objects.get(objId);
   if (!o?.views || o.views.length <= 1) return;

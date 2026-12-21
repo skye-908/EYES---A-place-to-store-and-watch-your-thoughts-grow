@@ -5191,3 +5191,34 @@ figure:hover .file-caption.empty {
   font-size: 1em;
   margin: 0;
 }
+
+/* ---- view tabs dragged into order */
+.view-tab {
+  position: relative;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.view-tab.tab-dragged {
+  opacity: 0.45;
+}
+.view-tab.drop-before::before,
+.view-tab.drop-after::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.view-tab.drop-before::before {
+  left: -2px;
+}
+.view-tab.drop-after::after {
+  right: -2px;
+}
+.tab-dragging,
+.tab-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}

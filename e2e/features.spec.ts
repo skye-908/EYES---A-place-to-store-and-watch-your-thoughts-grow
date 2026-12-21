@@ -973,3 +973,49 @@ test('目錄: made from the page headings, folded until opened', async ({ page }
   await page.reload();
   await expect(page.getByRole('navigation', { name: '目錄' }).locator('.toc-item')).toHaveCount(0);
 });
+
+test('view tabs are dragged into a new order (mouse, or a finger after a hold)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  const tabs = page.locator('.set .view-tab');
+  await expect(tabs.first()).toBeVisible();
+  // Make sure there are three views.
+  for (let n = await tabs.count(); n < 3; n++) {
+    await page.getByRole('button', { name: '新增檢視' }).click();
+    await page.getByRole('menuitem').first().click();
+    await expect(tabs).toHaveCount(n + 1);
+  }
+  const before = (await tabs.allTextContents()).map((t) => t.trim());
+  const first = tabs.first();
+  const last = tabs.last();
+  if (isMobile(page)) {
+    // Hold, then move past the last tab, as a finger does.
+    await first.evaluate(async (el, toX) => {
+      const r = el.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      const fire = (type: string, x: number) =>
+        (type === 'pointerdown' ? el : document).dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      fire('pointerdown', r.left + 10);
+      await new Promise((res) => setTimeout(res, 450));
+      for (let i = 1; i <= 6; i++) {
+        fire('pointermove', r.left + 10 + ((toX - r.left - 10) * i) / 6);
+        await new Promise((res) => setTimeout(res, 16));
+      }
+      fire('pointerup', toX);
+    }, ((await last.boundingBox())!.x + (await last.boundingBox())!.width - 4));
+  } else {
+    const a = (await first.boundingBox())!;
+    const b = (await last.boundingBox())!;
+    await page.mouse.move(a.x + 10, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 30, a.y + a.height / 2, { steps: 3 });
+    await page.mouse.move(b.x + b.width - 4, b.y + b.height / 2, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect.poll(async () => (await tabs.allTextContents()).map((t) => t.trim())).toEqual([...before.slice(1), before[0]]);
+  // A plain tap still opens a tab.
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+});
