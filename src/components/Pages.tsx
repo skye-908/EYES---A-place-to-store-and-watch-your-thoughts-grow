@@ -23,6 +23,7 @@ import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
 import { createWithTemplate } from './newObject';
+import { dataUrlBytes } from '../lib/files';
 
 // ---------------------------------------------------------------- home
 
@@ -79,7 +80,7 @@ function GreetingSettings({ space }: { space: Space }) {
           onDone={async (dataUrl) => {
             const slot = coverFor;
             setCropFile(null);
-            const data = await (await fetch(dataUrl)).arrayBuffer();
+            const data = dataUrlBytes(dataUrl);
             const id = await addFile(space.id, `首頁封面-${GREETING_SLOTS[slot].label}.jpg`, 'image/jpeg', data);
             await setGreetingCover(space.id, slot, `file:${id}`);
           }}
@@ -313,7 +314,7 @@ function AvatarUpload({ onPick }: { onPick: (icon: string) => void }) {
           const f = e.target.files?.[0];
           if (!f) return;
           const url = await downscaleImage(f, 320);
-          const data = await (await fetch(url)).arrayBuffer();
+          const data = dataUrlBytes(url);
           const id = await addFile(space.space.id, f.name, 'image/jpeg', data);
           onPick(`file:${id}`);
         }}

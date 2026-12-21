@@ -46,3 +46,16 @@ export function fromBase64(b64: string): ArrayBuffer {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
 }
+
+/**
+ * The bytes of a data: URL (a cropped or shrunk picture). Not fetch(): the app's
+ * content security policy does not let it fetch data: URLs, so that failed in the
+ * Windows and Android apps (it works in a browser).
+ */
+export function dataUrlBytes(url: string): ArrayBuffer {
+  const comma = url.indexOf(',');
+  const head = url.slice(0, comma);
+  const body = url.slice(comma + 1);
+  if (head.endsWith(';base64')) return fromBase64(body);
+  return new TextEncoder().encode(decodeURIComponent(body)).buffer as ArrayBuffer;
+}
