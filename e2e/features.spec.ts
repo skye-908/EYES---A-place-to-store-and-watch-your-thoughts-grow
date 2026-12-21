@@ -1361,3 +1361,32 @@ test('computers: a box dragged beside the text selects blocks; Delete removes th
   await expect.poll(async () => (await page.locator('.editor .editable').allTextContents()).filter(Boolean)).toEqual(['第四段']);
   await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toHaveCount(0);
 });
+
+test('a new page offers its templates at the top, those of other types too', async ({ page }) => {
+  // A template for 人物.
+  await page.goto('/#/library/types');
+  await page.locator('.type-card', { hasText: '人物' }).click();
+  await page.getByRole('button', { name: '新範本' }).click();
+  await page.locator('.title-input').click();
+  await page.keyboard.type('人物範本');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('## 簡介');
+  await page.waitForTimeout(600);
+  // A plain page (its type, 頁面, has no template, so nothing is asked).
+  await page.goto('/');
+  if (isMobile(page)) await page.locator('.fab').click();
+  else await page.locator('.sidebar').getByRole('button', { name: '新增物件' }).click();
+  const bar = page.getByRole('group', { name: '選擇範本' });
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button', { name: '從範本開始…' }).click();
+  await page.getByRole('alertdialog').getByRole('option', { name: /人物範本/ }).click();
+  await expect(page.locator('.editor')).toContainText('簡介');
+  await expect(bar).toHaveCount(0);
+  await expect(page.locator('.page-head')).toContainText('人物');
+  // Closed, the bar stays away; a page with writing has none.
+  if (isMobile(page)) await page.locator('.fab').click();
+  else await page.locator('.sidebar').getByRole('button', { name: '新增物件' }).click();
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button', { name: '不用範本' }).click();
+  await expect(bar).toHaveCount(0);
+});

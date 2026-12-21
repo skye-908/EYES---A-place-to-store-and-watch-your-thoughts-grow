@@ -31,6 +31,7 @@ import { appAlert, appConfirm } from './dialogs';
 import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
+import { TemplateBar } from './TemplateBar';
 
 export function ObjectPage({ id }: { id: string }) {
   const space = useSpace();
@@ -119,6 +120,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
           <TemplateSync tpl={obj} />
         </div>
       )}
+      {!isSet && <TemplateBar obj={obj} />}
       {obj.cover && (
         <Cover className="cover" cover={obj.cover}>
           <div className="cover-actions">

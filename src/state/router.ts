@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import { hasOpenLayer } from './backClose';
+import { afterPendingBack, hasOpenLayer, onLayerEntry } from './backClose';
 
 export type Route =
   | { name: 'home' }
@@ -68,9 +68,16 @@ export function notePush(idx: number, kind: 'page' | 'layer'): void {
 
 /** Navigation uses the browser history, so the Android back button works. */
 export function navigate(r: Route, replace = false): void {
+  afterPendingBack(() => go(r, replace));
+}
+
+function go(r: Route, replace: boolean): void {
   const h = routeHash(r);
   if (location.hash === h) return;
-  if (replace) {
+  // Opened from a panel, menu or dialog (the sidebar drawer, a search result…):
+  // the page takes the panel's entry, so no entry of a closed panel is left
+  // under it for a later back to trip over.
+  if (replace || onLayerEntry()) {
     history.replaceState({ eyesIdx: historyIndex() }, '', h);
     notePush(historyIndex(), 'page');
   } else {

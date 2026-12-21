@@ -21,6 +21,24 @@ let installed = false;
 
 const stateOf = () => (history.state ?? {}) as Record<string, unknown>;
 
+/**
+ * A history.back() that removes a closed panel's entry is on its way (it lands
+ * a moment later): anything that navigates waits for it, or the back would land
+ * on, or undo, the new page.
+ */
+let pendingBack = 0;
+const waiting: (() => void)[] = [];
+export function afterPendingBack(fn: () => void): void {
+  if (pendingBack) waiting.push(fn);
+  else fn();
+}
+function settled() {
+  pendingBack = 0;
+  waiting.splice(0).forEach((f) => f());
+}
+/** The entry of a panel (open or closed) is the current one. */
+export const onLayerEntry = (): boolean => !!stateOf()[MARK];
+
 function install() {
   if (installed || typeof window === 'undefined') return;
   installed = true;
@@ -31,6 +49,7 @@ function install() {
       history.back();
       return;
     }
+    if (pendingBack) settled();
     // Back left the entry of the topmost open panel: close it.
     const top = stack[stack.length - 1];
     if (top && s[MARK] !== top.id) {
@@ -63,7 +82,11 @@ export function useBackClose(open: boolean, close: () => void): void {
       // Closed another way. If its entry is still the current one, drop it once
       // anything that closed it (such as following a link) has had its turn.
       setTimeout(() => {
-        if (stateOf()[MARK] === layer.id) history.back();
+        if (stateOf()[MARK] !== layer.id) return;
+        pendingBack++;
+        // In case no popstate comes (the history was changed under it).
+        setTimeout(() => pendingBack && settled(), 400);
+        history.back();
       }, 0);
     };
   }, [open]);

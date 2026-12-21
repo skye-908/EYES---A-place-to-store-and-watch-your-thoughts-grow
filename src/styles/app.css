@@ -5653,3 +5653,65 @@ html:not(.font-ready) .splash-text {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   border-radius: 4px;
 }
+
+/* The template bar at the top of a new, empty page. */
+.template-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+.template-bar-label {
+  flex: none;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.template-bar-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.template-bar-list::-webkit-scrollbar {
+  display: none;
+}
+.template-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.template-chip:hover {
+  border-color: var(--accent);
+}
+.template-chip.more {
+  color: var(--accent);
+}
+@media (max-width: 719px) {
+  /* Phones: every template in sight (no hidden sideways scroll). */
+  .template-bar {
+    align-items: flex-start;
+  }
+  .template-bar-label {
+    padding-top: 6px;
+  }
+  .template-bar-list {
+    flex-wrap: wrap;
+  }
+  .template-chip {
+    max-width: 100%;
+  }
+}

@@ -133,6 +133,27 @@ export async function createObject(
   return obj;
 }
 
+/**
+ * Start an empty object from a template after it was made (the template bar at
+ * the top of a new page): its blocks, properties, icon and cover, and its type
+ * (a template of another type changes the object's type). The object stays
+ * linked to the template, so template sync reaches it.
+ */
+export async function applyTemplate(objId: Id, templateIdValue: Id): Promise<void> {
+  const [o, tpl] = await Promise.all([db.objects.get(objId), db.objects.get(templateIdValue)]);
+  if (!o || !tpl?.isTemplate || tpl.deletedAt) return;
+  const { __defaultTemplate: _d, ...rels } = tpl.relations;
+  await updateObject(o.id, {
+    typeId: tpl.typeId,
+    blocks: tpl.blocks.map((b) => tagCopy(b)),
+    relations: { ...rels, ...o.relations },
+    icon: o.icon || tpl.icon,
+    cover: o.cover || tpl.cover,
+    featuredKeys: o.typeId === tpl.typeId ? o.featuredKeys : tpl.featuredKeys.length ? [...tpl.featuredKeys] : o.featuredKeys,
+    templateId: tpl.id,
+  });
+}
+
 /** A copy of a template block (with new ids) that remembers where it came from. */
 function tagCopy(b: Block): Block {
   return {
