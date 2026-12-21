@@ -78,6 +78,16 @@ export async function setGreeting(spaceId: Id, slot: number, text: string): Prom
   });
 }
 
+/** The home cover for one of the four times of day ('' for none: the home page's own cover). */
+export async function setGreetingCover(spaceId: Id, slot: number, cover: string): Promise<void> {
+  await db.transaction('rw', db.spaces, async () => {
+    const s = await db.spaces.get(spaceId);
+    if (!s) return;
+    const next = [0, 1, 2, 3].map((j) => (j === slot ? cover : (s.greetingCovers?.[j] ?? '')));
+    await db.spaces.update(spaceId, { greetingCovers: next.some(Boolean) ? next : undefined, updatedAt: now() });
+  });
+}
+
 export async function deleteSpace(id: Id): Promise<void> {
   const t = now();
   await db.transaction('rw', [db.spaces, db.objects], async () => {

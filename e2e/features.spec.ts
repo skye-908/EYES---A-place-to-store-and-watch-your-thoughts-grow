@@ -1064,7 +1064,7 @@ test('Enter right after "/…", before the menu shows, does not leave the menu o
   }
 });
 
-test('the home cover: an uploaded picture is cropped freely first', async ({ page }) => {
+test('the home cover: an uploaded picture is cropped to the shape of the cover first', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await page.getByRole('button', { name: /新增封面/ }).click();
@@ -1073,19 +1073,50 @@ test('the home cover: an uploaded picture is cropped freely first', async ({ pag
   await (await chooser).setFiles('public/icon.png');
   const crop = page.getByRole('group', { name: '裁切封面' });
   await expect(crop).toBeVisible();
-  // Drag the lower-right corner up and left: a wide strip.
-  const frame = (await crop.getByLabel('裁切範圍').boundingBox())!;
-  await page.mouse.move(frame.x + frame.width - 6, frame.y + frame.height - 6);
+  const frame = () => crop.getByLabel('裁切範圍').boundingBox();
+  // The frame has the cover's shape (3 : 1), and keeps it when resized from a corner.
+  await expect.poll(async () => Math.round(((await frame())!.width / (await frame())!.height) * 10) / 10).toBe(3);
+  const f = (await frame())!;
+  await page.mouse.move(f.x + f.width - 6, f.y + f.height - 6);
   await page.mouse.down();
-  await page.mouse.move(frame.x + frame.width * 0.8, frame.y + frame.height * 0.35, { steps: 6 });
+  await page.mouse.move(f.x + f.width * 0.6, f.y + f.height * 0.2, { steps: 6 });
   await page.mouse.up();
-  const after = (await crop.getByLabel('裁切範圍').boundingBox())!;
-  expect(after.height).toBeLessThan(frame.height * 0.5);
+  const g = (await frame())!;
+  expect(g.width).toBeLessThan(f.width * 0.8);
+  expect(Math.abs(g.width / g.height - 3)).toBeLessThan(0.15);
   await crop.getByRole('button', { name: '完成' }).click();
   await expect(crop).toHaveCount(0);
-  await expect(page.locator('.home-cover')).toBeVisible();
-  const bg = await page.locator('.home-cover').evaluate((el) => getComputedStyle(el).backgroundImage + (el.querySelector('img')?.getAttribute('src') ?? ''));
+  const cover = page.locator('.home-cover');
+  await expect(cover).toBeVisible();
+  const box = (await cover.boundingBox())!;
+  expect(Math.abs(box.width / box.height - 3)).toBeLessThan(0.05);
+  const bg = await cover.evaluate((el) => getComputedStyle(el).backgroundImage);
   expect(bg).toContain('data:image/jpeg');
+});
+
+test('設定: each time of day can have its own home cover', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-03-01T20:30:00')); // 晚上
+  await page.goto('/#/settings');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '晚上的封面', exact: true }).click();
+  await (await chooser).setFiles('public/icon.png');
+  const crop = page.getByRole('group', { name: '晚上的首頁封面' });
+  await expect(crop).toBeVisible();
+  await crop.getByRole('button', { name: '完成' }).click();
+  await expect(page.getByRole('button', { name: '更換晚上的封面' })).toBeVisible();
+  await go(page, '#/');
+  await expect(page.locator('.home-cover')).toHaveAttribute('style', /blob:/);
+  // Another time of day, without its own cover: none here.
+  await page.clock.setFixedTime(new Date('2026-03-02T09:00:00'));
+  await page.reload();
+  await expect(page.locator('.home')).toBeVisible();
+  await expect(page.locator('.home-cover')).toHaveCount(0);
+  // Taken off again.
+  await page.clock.setFixedTime(new Date('2026-03-02T21:00:00'));
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: '移除晚上的封面' }).click();
+  await expect(page.getByRole('button', { name: '晚上的封面', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '移除晚上的封面' })).toHaveCount(0);
 });
 
 test('the space avatar: none by default, a picture if chosen, and taken off again', async ({ page }) => {

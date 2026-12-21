@@ -5573,3 +5573,65 @@ img.space-icon {
   padding: 3px 8px;
   font-size: 12px;
 }
+
+/* ---- the home cover: one shape on every screen (HOME_COVER_ASPECT), so a cropped picture fits */
+.cover.home-cover {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: 3 / 1;
+}
+.cover-slot-note {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+.greeting-cover {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.greeting-cover-thumb {
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  line-height: 0;
+}
+.greeting-cover-img {
+  width: 66px;
+  height: 22px;
+  background-size: cover;
+  background-position: center;
+}
+@media (max-width: 720px) {
+  .greeting-row {
+    flex-wrap: wrap;
+  }
+  .greeting-row .input {
+    min-width: 0;
+  }
+}
+.greeting-row .input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.greeting-cover {
+  width: 96px;
+  justify-content: flex-end;
+}
+.greeting-cover .btn {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+@media (max-width: 720px) {
+  .greeting-row .greeting-label {
+    flex-basis: 100%;
+  }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { addFile, deleteForever, deleteSpace, ensureHome, moveEditTodosIntoHome, setArchived, setGreeting, updateObject, updateSpace } from '../db/repo';
+import { addFile, deleteForever, deleteSpace, ensureHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
 import { ImageCropper } from './ImageCropper';
 import type { Block, EyesObject, Space } from '../db/schema';
@@ -34,17 +34,57 @@ export const GREETING_SLOTS = [
   { label: '晚上', hours: '18–24 點', text: '晚安' },
 ];
 
+/** The home cover's shape (width : height), the same on every screen, so a cropped picture fits it exactly. */
+export const HOME_COVER_ASPECT = 3;
+
+/** Which of the four times of day an hour is in (深夜, 早上, 下午, 晚上). */
+export const greetingSlot = (hour: number) => (hour < 5 ? 0 : hour < 12 ? 1 : hour < 18 ? 2 : 3);
+
 export function greetingFor(space: Space, hour: number): string {
-  const i = hour < 5 ? 0 : hour < 12 ? 1 : hour < 18 ? 2 : 3;
+  const i = greetingSlot(hour);
   return space.greetings?.[i]?.trim() || GREETING_SLOTS[i].text;
 }
 
 /** 問候語: the greeting for each time of day, in 空間設定. */
 function GreetingSettings({ space }: { space: Space }) {
   const save = (i: number, v: string) => void setGreeting(space.id, i, v);
+  // A cover for one time of day: picked, cropped to the cover's shape, stored offline.
+  const fileRef_ = useRef<HTMLInputElement>(null);
+  const [coverFor, setCoverFor] = useState<number | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const pickCover = (i: number) => {
+    setCoverFor(i);
+    fileRef_.current?.click();
+  };
   return (
     <div className="greeting-settings">
-      <h3>首頁問候語</h3>
+      <h3>首頁問候語與封面</h3>
+      <input
+        ref={fileRef_}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) setCropFile(f);
+        }}
+      />
+      {cropFile && coverFor !== null && (
+        <ImageCropper
+          file={cropFile}
+          aspect={HOME_COVER_ASPECT}
+          title={`${GREETING_SLOTS[coverFor].label}的首頁封面`}
+          onClose={() => setCropFile(null)}
+          onDone={async (dataUrl) => {
+            const slot = coverFor;
+            setCropFile(null);
+            const data = await (await fetch(dataUrl)).arrayBuffer();
+            const id = await addFile(space.id, `首頁封面-${GREETING_SLOTS[slot].label}.jpg`, 'image/jpeg', data);
+            await setGreetingCover(space.id, slot, `file:${id}`);
+          }}
+        />
+      )}
       {GREETING_SLOTS.map((s, i) => (
         <label key={`${space.id}${i}`} className="greeting-row">
           <span className="greeting-label">
@@ -60,9 +100,33 @@ function GreetingSettings({ space }: { space: Space }) {
             onBlur={(e) => save(i, e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
+          <span className="greeting-cover">
+            {space.greetingCovers?.[i] ? (
+              <>
+                <button className="greeting-cover-thumb" aria-label={`更換${s.label}的封面`} title="更換封面" onClick={(e) => (e.preventDefault(), pickCover(i))}>
+                  <Cover className="greeting-cover-img" cover={space.greetingCovers[i]} />
+                </button>
+                <button
+                  className="icon-btn tiny"
+                  aria-label={`移除${s.label}的封面`}
+                  title="移除封面"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void setGreetingCover(space.id, i, '');
+                  }}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </>
+            ) : (
+              <button className="btn small ghost" aria-label={`${s.label}的封面`} onClick={(e) => (e.preventDefault(), pickCover(i))}>
+                ＋ 封面
+              </button>
+            )}
+          </span>
         </label>
       ))}
-      <p className="muted small">留空就用預設的問候語。</p>
+      <p className="muted small">留空就用預設的問候語。各時段可以有自己的首頁封面（沒有設定的時段用首頁本身的封面）。</p>
     </div>
   );
 }
@@ -71,8 +135,17 @@ export function Home() {
   const space = useSpace();
   const openSearch = useUI((s) => s.openSearch);
   const quick = space.typeList.filter((t) => t.layout !== 'collection' && t.layout !== 'set').slice(0, 6);
-  const greet = greetingFor(space.space, new Date().getHours());
+  // The time of day can change while the page is open (greeting and cover follow it).
+  const [hour, setHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const t = window.setInterval(() => setHour(new Date().getHours()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const greet = greetingFor(space.space, hour);
   const home = space.home;
+  // 設定 › 首頁問候語 can give each time of day its own cover; else the home page's own.
+  const slotCover = space.space.greetingCovers?.[greetingSlot(hour)] || '';
+  const cover = slotCover || home?.cover || '';
   const [editing, setEditing] = useState(false);
   const coverPop = usePopover();
   const avatarPop = usePopover();
@@ -88,21 +161,22 @@ export function Home() {
     <div className="main">
       <TopBar title="首頁" />
       <div className="page-scroll">
-        {home?.cover && (
-          <Cover className="cover home-cover" cover={home.cover}>
-            {editing && (
+        {cover && (
+          <Cover className="cover home-cover" cover={cover}>
+            {editing && slotCover && <span className="cover-slot-note">此時段的封面（在設定中更改）</span>}
+            {editing && !slotCover && (
               <div className="cover-actions home-cover-actions">
                 <button className="btn small glass" onClick={coverPop.open}>
                   更換封面
                 </button>
-                <button className="btn small glass" onClick={() => void updateObject(home.id, { cover: '' })}>
+                <button className="btn small glass" onClick={() => home && void updateObject(home.id, { cover: "" })}>
                   移除
                 </button>
               </div>
             )}
           </Cover>
         )}
-        <div className={`home ${editing ? 'home-editing' : ''} ${home?.cover ? 'has-cover' : ''}`}>
+        <div className={`home ${editing ? 'home-editing' : ''} ${cover ? 'has-cover' : ''}`}>
           {home?.icon && (
             <button className="home-avatar" aria-label="首頁頭像" onClick={(e) => editing && avatarPop.open(e)} disabled={!editing}>
               <ObjIcon obj={home} size={72} />
@@ -185,6 +259,7 @@ export function Home() {
       {cropFile && home && (
         <ImageCropper
           file={cropFile}
+          aspect={HOME_COVER_ASPECT}
           onClose={() => setCropFile(null)}
           onDone={(cover) => {
             void updateObject(home.id, { cover });

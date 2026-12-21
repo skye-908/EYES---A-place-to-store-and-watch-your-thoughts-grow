@@ -10,6 +10,8 @@ export interface Space {
   icon: string;
   /** The home page's greetings: 深夜 (0–5), 早上 (5–12), 下午 (12–18), 晚上 (18–24); unset ones use the defaults. */
   greetings?: string[];
+  /** The home page's cover for each of those times ("file:<id>"); unset ones use the home page's own cover. */
+  greetingCovers?: string[];
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
