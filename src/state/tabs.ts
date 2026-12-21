@@ -1,6 +1,7 @@
 // Open pages as tabs. Each tab remembers its page (a hash route) and where it
 // was scrolled to; the active tab follows the address bar. Saved on this device.
 
+import { notePush } from './router';
 import { create } from 'zustand';
 import { newId } from '../lib/id';
 
@@ -107,7 +108,9 @@ export const useTabs = create<TabsState>((set, get) => {
       update(tabs, tab.id);
       // A new tab is its own history entry, so back returns to the tab you came from.
       if (norm(location.hash) !== tab.hash) {
-        history.pushState({ eyesIdx: (Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0) + 1 }, '', tab.hash);
+        const idx = (Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0) + 1;
+        history.pushState({ eyesIdx: idx }, '', tab.hash);
+        notePush(idx, 'page');
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       }
     },

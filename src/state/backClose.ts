@@ -7,6 +7,7 @@
 // whenever back lands on them.
 
 import { useEffect, useRef } from 'react';
+import { notePush } from './router';
 
 interface Layer {
   id: number;
@@ -39,6 +40,9 @@ function install() {
   });
 }
 
+/** A panel, menu or dialog is open (Android's back closes it first). */
+export const hasOpenLayer = (): boolean => stack.length > 0;
+
 /** While `open`, the back button calls `close` instead of navigating. */
 export function useBackClose(open: boolean, close: () => void): void {
   const closeRef = useRef(close);
@@ -49,7 +53,9 @@ export function useBackClose(open: boolean, close: () => void): void {
     install();
     const layer: Layer = { id: ++seq, close: () => closeRef.current() };
     stack.push(layer);
-    history.pushState({ ...stateOf(), [MARK]: layer.id, eyesIdx: (Number(stateOf().eyesIdx) || 0) + 1 }, '', location.href);
+    const idx = (Number(stateOf().eyesIdx) || 0) + 1;
+    history.pushState({ ...stateOf(), [MARK]: layer.id, eyesIdx: idx }, '', location.href);
+    notePush(idx, 'layer');
     return () => {
       const i = stack.indexOf(layer);
       if (i < 0) return; // closed by back: its entry is already gone

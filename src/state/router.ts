@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import { hasOpenLayer } from './backClose';
 
 export type Route =
   | { name: 'home' }
@@ -54,12 +55,28 @@ export function routeHash(r: Route): string {
  */
 export const historyIndex = (): number => Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0;
 
+/**
+ * What each entry of the app's history is, by its depth: a page, or a panel /
+ * menu / dialog layer (state/backClose). Android's back jumps straight to the
+ * previous page over the layers' entries, in one step.
+ */
+const kinds: ('page' | 'layer')[] = [];
+export function notePush(idx: number, kind: 'page' | 'layer'): void {
+  kinds.length = Math.min(kinds.length, idx);
+  kinds[idx] = kind;
+}
+
 /** Navigation uses the browser history, so the Android back button works. */
 export function navigate(r: Route, replace = false): void {
   const h = routeHash(r);
   if (location.hash === h) return;
-  if (replace) history.replaceState({ eyesIdx: historyIndex() }, '', h);
-  else history.pushState({ eyesIdx: historyIndex() + 1 }, '', h);
+  if (replace) {
+    history.replaceState({ eyesIdx: historyIndex() }, '', h);
+    notePush(historyIndex(), 'page');
+  } else {
+    history.pushState({ eyesIdx: historyIndex() + 1 }, '', h);
+    notePush(historyIndex(), 'page');
+  }
   direction = 'forward';
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
@@ -166,8 +183,17 @@ export function navigateInstant(r: Route, replace = false): void {
  * one, else the home page, and on the home page with nothing before, 'exit'.
  */
 export function backButton(): 'back' | 'home' | 'exit' {
-  if (historyIndex() > 0) {
+  // An open panel, menu or dialog (or selection mode) closes first.
+  if (hasOpenLayer()) {
     history.back();
+    return 'back';
+  }
+  const cur = historyIndex();
+  if (cur > 0) {
+    // The previous page, over the entries of layers closed since.
+    let j = cur - 1;
+    while (j > 0 && kinds[j] === 'layer') j--;
+    history.go(j - cur);
     return 'back';
   }
   if (parseHash(location.hash).name !== 'home') {
