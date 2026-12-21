@@ -30,6 +30,7 @@ import { TopBar } from './TopBar';
 import { appAlert, appConfirm } from './dialogs';
 import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
+import { openVersionHistory } from './VersionHistory';
 
 export function ObjectPage({ id }: { id: string }) {
   const space = useSpace();
@@ -227,7 +228,8 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
   );
 }
 
-export function CoverPicker({ onPick }: { onPick: (c: string) => void }) {
+/** `onFile`: an uploaded picture goes there (to be cropped) instead of straight to `onPick`. */
+export function CoverPicker({ onPick, onFile }: { onPick: (c: string) => void; onFile?: (f: File) => void }) {
   const [url, setUrl] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   return (
@@ -254,7 +256,8 @@ export function CoverPicker({ onPick }: { onPick: (c: string) => void }) {
         onChange={async (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
-          onPick(await downscaleImage(f, 1600));
+          if (onFile) onFile(f);
+          else onPick(await downscaleImage(f, 1600));
         }}
       />
     </div>
@@ -431,6 +434,7 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
         ui.showToast('已加到側欄');
       },
     },
+    { label: '版本記錄…', icon: 'restore', onClick: () => openVersionHistory(obj.id) },
     {
       label: '匯出 Markdown',
       icon: 'export',

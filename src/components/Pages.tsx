@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addFile, deleteForever, deleteSpace, ensureHome, moveEditTodosIntoHome, setArchived, setGreeting, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
+import { ImageCropper } from './ImageCropper';
 import type { Block, EyesObject, Space } from '../db/schema';
 import { newId } from '../lib/id';
 import { htmlToText } from '../lib/sanitize';
@@ -16,7 +17,8 @@ import { AnytypeImportCard } from './AnytypeImport';
 import { SyncCard } from './SyncCard';
 import { ToolbarSettings } from './ToolbarSettings';
 import { clearCustomFont, setCustomFont } from '../lib/customFont';
-import { Cover, EmojiPicker, Icon, MenuList, ObjIcon, Popover, formatDate, relativeTime, usePopover } from './common';
+import { Cover, Emo, EmoText, EmojiPicker, Icon, MenuList, ObjIcon, Popover, SpaceAvatar, formatDate, relativeTime, usePopover } from './common';
+import { fileRef } from './useFile';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
@@ -74,6 +76,8 @@ export function Home() {
   const [editing, setEditing] = useState(false);
   const coverPop = usePopover();
   const avatarPop = usePopover();
+  /** A picture uploaded for the cover, being cropped. */
+  const [cropFile, setCropFile] = useState<File | null>(null);
   useEffect(() => {
     if (!home) void ensureHome(space.space.id);
     else if (!home.relations.__editTodosBlock) void moveEditTodosIntoHome(home.id);
@@ -118,7 +122,9 @@ export function Home() {
             <h1 className="home-greet">
               {greet}
               {/[，。！？!?,.~～…]$/.test(greet) ? ' ' : '，'}
-              <span className="muted">{space.space.icon} {space.space.name}</span>
+              <span className="muted home-space">
+                <SpaceAvatar icon={space.space.icon} size={30} /> {space.space.name}
+              </span>
             </h1>
             <button className={`btn small ${editing ? 'primary' : 'ghost'}`} aria-pressed={editing} onClick={() => setEditing(!editing)}>
               {editing ? (
@@ -150,7 +156,7 @@ export function Home() {
                         if (o) openObject(o.id);
                       }}
                     >
-                      <span className="quick-icon">{t.icon}</span>
+                      <span className="quick-icon"><Emo e={t.icon} /></span>
                       <span>{t.name}</span>
                     </button>
                   ))}
@@ -169,8 +175,22 @@ export function Home() {
               void updateObject(home.id, { cover });
               coverPop.close();
             }}
+            onFile={(f) => {
+              coverPop.close();
+              setCropFile(f);
+            }}
           />
         </Popover>
+      )}
+      {cropFile && home && (
+        <ImageCropper
+          file={cropFile}
+          onClose={() => setCropFile(null)}
+          onDone={(cover) => {
+            void updateObject(home.id, { cover });
+            setCropFile(null);
+          }}
+        />
       )}
       {avatarPop.anchor && home && (
         <Popover anchor={avatarPop.anchor} onClose={avatarPop.close} width={320}>
@@ -297,7 +317,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
         .filter(([k]) => !hidden.includes(k))
         .map(([k, f]) => (
           <div key={k} className="home-widget-card">
-            <span className="home-widget-icon">{f.icon}</span>
+            <span className="home-widget-icon"><Emo e={f.icon} /></span>
             <span className="grow">{f.label}</span>
             <span className="muted small">固定在上方</span>
             <button className="icon-btn tiny" aria-label={`移除 ${f.label}`} onClick={() => setHidden([...hidden, k])}>
@@ -317,7 +337,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
             <span className="tool-grip" aria-label={`拖曳 ${l.text}`} title="拖曳排序" onPointerDown={(e) => startDrag(b.id, e)}>
               ⠿
             </span>
-            <span className="home-widget-icon">{l.icon}</span>
+            <span className="home-widget-icon"><Emo e={l.icon} /></span>
             <span className="grow ellipsis">{l.text}</span>
             <button className="icon-btn tiny" aria-label={`移除 ${l.text}`} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}>
               <Icon name="close" size={13} />
@@ -486,7 +506,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, headingPanels, setHeadingPanels, headingMark, setHeadingMark, ruled, setRuled, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -534,8 +554,8 @@ export function Settings() {
           <section className="settings-card">
             <h2>空間</h2>
             <div className="row gap">
-              <button className="space-icon big" onClick={iconPop.open} aria-label="變更空間圖示">
-                {space.space.icon}
+              <button className="space-avatar-btn" onClick={iconPop.open} aria-label="空間頭像" title="空間頭像（選填）">
+                <SpaceAvatar icon={space.space.icon} size={48} placeholder={<Icon name="plus" size={18} />} />
               </button>
               <input
                 className="input grow"
@@ -593,6 +613,25 @@ export function Settings() {
               ))}
             </div>
             <CustomFontRow />
+            <h3 className="settings-sub">表情符號</h3>
+            <div className="row gap wrap emoji-style-row">
+              <div className="seg" role="group" aria-label="表情符號樣式">
+                {(
+                  [
+                    ['pixel', '像素'],
+                    ['standard', '標準'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} className={emojiStyle === k ? 'on' : ''} aria-pressed={emojiStyle === k} onClick={() => setEmojiStyle(k)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="emoji-style-preview" aria-hidden="true">
+                <EmoText text="😀🐱🍎⭐📌🎮" />
+              </span>
+            </div>
+            <p className="muted small">像素：圖示、選單與表情符號選擇器用像素風格的表情（像素包裡沒有的仍用標準樣式）。內文裡打的表情符號維持標準樣式。</p>
             <h3 className="settings-sub">頁面</h3>
             <label className="check-line">
               <input type="checkbox" checked={headingPanels} onChange={(e) => setHeadingPanels(e.target.checked)} /> 標題背景板
@@ -615,10 +654,7 @@ export function Settings() {
               </div>
             </div>
             <p className="muted small">標題 1 的文字後方加上一道顏色（跟著文字顏色），只在文字底下，換行也跟著。</p>
-            <label className="check-line">
-              <input type="checkbox" checked={ruled} onChange={(e) => setRuled(e.target.checked)} /> 筆記本橫線
-            </label>
-            <p className="muted small">內文每一行下方加上淡淡的橫線，像筆記本的紙（標題、圖片等不加）。</p>
+
             <h3 className="settings-sub">動畫</h3>
             <label className="check-line">
               <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> 介面動畫
@@ -706,12 +742,26 @@ export function Settings() {
       </div>
       {iconPop.anchor && (
         <Popover anchor={iconPop.anchor} onClose={iconPop.close} width={320}>
-          <EmojiPicker
-            onPick={(icon) => {
-              void updateSpace(space.space.id, { icon });
-              iconPop.close();
-            }}
-          />
+          <div className="menu space-avatar-menu">
+            <p className="muted small">空間頭像不一定要設定；可以用一張圖片。</p>
+            <AvatarUpload
+              onPick={(icon) => {
+                void updateSpace(space.space.id, { icon });
+                iconPop.close();
+              }}
+            />
+            {fileRef(space.space.icon) && (
+              <button
+                className="menu-item danger"
+                onClick={() => {
+                  void updateSpace(space.space.id, { icon: '' });
+                  iconPop.close();
+                }}
+              >
+                <Icon name="close" /> 移除頭像
+              </button>
+            )}
+          </div>
         </Popover>
       )}
     </div>

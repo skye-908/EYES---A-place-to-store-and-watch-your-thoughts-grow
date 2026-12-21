@@ -51,6 +51,8 @@ export interface SelectOption {
   id: Id;
   label: string;
   color: OptionColor;
+  /** An emoji shown before the label (or instead of it, where a view asks for icons only). */
+  icon?: string;
 }
 
 export type OptionColor =
@@ -190,6 +192,22 @@ export interface EditTodo {
   pinned?: boolean;
 }
 
+/** 版本記錄: a page as it was at a moment (kept on this device only). */
+export interface PageVersion {
+  id: Id;
+  objectId: Id;
+  spaceId: Id;
+  at: number;
+  /** Why it was kept: before an edit here, before changes from another device, before a restore. */
+  reason: 'edit' | 'sync' | 'restore';
+  name: string;
+  icon: string;
+  blocks: Block[];
+  relations: Record<string, RelationValue>;
+  /** The content's signature, so the same state is not kept twice in a row. */
+  sig: string;
+}
+
 /** A file stored in the local database (images, attachments…). */
 export interface EyesFile {
   id: Id;
@@ -262,6 +280,8 @@ export interface View {
   groupBy?: string;
   /** Gallery: show cover images. */
   showCover?: boolean;
+  /** Tag / select columns shown as their options' icons only (no text). */
+  iconOnly?: string[];
   /** Show this many objects, then a "show all" button. 0 = all. Unset = the default (10 in a page, all on the set's own page). */
   limit?: number;
   /** New objects made in this view: their type (else the set's single source type, or page) and template. */

@@ -2,6 +2,8 @@ import { create } from 'zustand';
 
 export type Theme = 'light' | 'dark' | 'system';
 export type FontChoice = 'wenkai' | 'system';
+/** 表情符號: the pixel pack (where it has the emoji), or the system's. */
+export type EmojiStyle = 'pixel' | 'standard';
 /** 標題底色: a band behind 標題 1's text (a marker stroke, or the whole line), or none. */
 export type HeadingMark = 'marker' | 'band' | 'off';
 
@@ -23,9 +25,8 @@ interface UIState {
   headingPanels: boolean;
   headingMark: HeadingMark;
   setHeadingMark: (m: HeadingMark) => void;
-  /** 筆記本橫線: a ruled line under every line of body text. */
-  ruled: boolean;
-  setRuled: (on: boolean) => void;
+  emojiStyle: EmojiStyle;
+  setEmojiStyle: (s: EmojiStyle) => void;
   toast: { text: string; id: number } | null;
   setSpace: (id: string) => void;
   setSidebar: (open: boolean) => void;
@@ -69,11 +70,10 @@ export const useUI = create<UIState>((set) => ({
   motion: stored('eyes.motion') !== 'off',
   headingPanels: stored('eyes.headingPanels') !== 'off',
   headingMark: (['marker', 'band', 'off'] as const).find((m) => m === stored('eyes.headingMark')) ?? 'marker',
-  ruled: stored('eyes.ruled') === 'on',
-  setRuled: (on) => {
-    save('eyes.ruled', on ? 'on' : 'off');
-    document.documentElement.dataset.ruled = on ? 'on' : 'off';
-    set({ ruled: on });
+  emojiStyle: stored('eyes.emojiStyle') === 'standard' ? 'standard' : 'pixel',
+  setEmojiStyle: (st) => {
+    save('eyes.emojiStyle', st);
+    set({ emojiStyle: st });
   },
   setHeadingMark: (m) => {
     save('eyes.headingMark', m);

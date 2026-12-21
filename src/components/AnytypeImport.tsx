@@ -105,7 +105,7 @@ export function AnytypeImportCard() {
             setPreview(null);
           }}>
           <p>
-            將匯入到空間「<b>{r.spaceName}</b>」{preview.space.icon}
+            將匯入到空間「<b>{r.spaceName}</b>」
           </p>
           <ul className="import-summary">
             <li>{r.objects} 個物件（其中 {r.sets} 個集合查詢、{r.collections} 個收藏集）</li>

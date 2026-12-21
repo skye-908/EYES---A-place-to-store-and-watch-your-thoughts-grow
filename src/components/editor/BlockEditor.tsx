@@ -5,7 +5,7 @@ import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
-import { EmojiPicker, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
+import { EmojiPicker, Emo, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
 import { openProps } from '../ObjectOpen';
 import { FORMAT_ICON, ProgressValue, ValueEditor } from '../RelationValue';
 import {
@@ -1478,7 +1478,7 @@ function BlockBody({
       return (
         <div className="callout">
           <button className="callout-icon" onClick={onIconClick}>
-            {b.icon || '💡'}
+            <Emo e={b.icon || '💡'} />
           </button>
           {editable()}
         </div>
@@ -2018,6 +2018,29 @@ function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
 
 // ---------------------------------------------------------------- mobile toolbar
 
+/**
+ * Buttons in the phone's editing bars: they act when the finger lifts (so the
+ * text keeps its selection), but only for a tap: a swipe to scroll the row
+ * does nothing, whatever button it ends on.
+ */
+function tapProps(fn: () => void) {
+  return {
+    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+    onTouchStart: (e: React.TouchEvent<HTMLElement>) => {
+      const t = e.touches[0];
+      if (t) e.currentTarget.dataset.tap = `${t.clientX},${t.clientY}`;
+    },
+    onTouchEnd: (e: React.TouchEvent<HTMLElement>) => {
+      const [x, y] = (e.currentTarget.dataset.tap ?? '').split(',').map(Number);
+      delete e.currentTarget.dataset.tap;
+      const t = e.changedTouches[0];
+      if (e.cancelable) e.preventDefault(); // no click after it
+      if (t && Number.isFinite(x) && Math.hypot(t.clientX - x, t.clientY - y) < 10) fn();
+    },
+    onClick: fn,
+  };
+}
+
 /** How many editing toolbars are showing (see MobileBar). */
 let editingBars = 0;
 
@@ -2108,12 +2131,7 @@ function MobileBar({
       key={id}
       aria-label={TOOLS[id].name}
       className={`kbd-tool-${id} ${on ? 'on' : ''}`}
-      onMouseDown={(e) => e.preventDefault()}
-      onTouchEnd={(e) => {
-        e.preventDefault();
-        fn();
-      }}
-      onClick={fn}
+      {...tapProps(fn)}
     >
       {TOOLS[id].label}
     </button>
@@ -2148,12 +2166,7 @@ function MobileBar({
       key={c ?? 'none'}
       className={`swatch ${palette === 'data-color' ? 'fg' : 'bg'} ${c ? `c-${c}` : 'none'}`}
       aria-label={`${palette === 'data-color' ? '文字' : '背景'}${c ? COLOR_NAME[c] : '預設'}`}
-      onMouseDown={(e) => e.preventDefault()}
-      onTouchEnd={(e) => {
-        e.preventDefault();
-        pick(c);
-      }}
-      onClick={() => pick(c)}
+      {...tapProps(() => pick(c))}
     >
       {palette === 'data-color' && c ? 'A' : ''}
     </button>

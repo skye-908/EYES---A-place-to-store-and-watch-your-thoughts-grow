@@ -3,7 +3,7 @@ import { useBackClose } from '../state/backClose';
 import { parseHash } from '../state/router';
 import { useSpace } from '../state/space';
 import { useTabs, type Tab } from '../state/tabs';
-import { Icon, ObjIcon } from './common';
+import { Emo, Icon, ObjIcon } from './common';
 import { displayName } from './sets/SetView';
 
 const PAGE_LABEL: Record<string, [string, string]> = {
@@ -60,7 +60,7 @@ function TabRow({ tab, active }: { tab: Tab; active: boolean }) {
           setPanel(false);
         }}
       >
-        <span className="tab-icon">{icon}</span>
+        <span className="tab-icon">{typeof icon === 'string' ? <Emo e={icon} /> : icon}</span>
         <span className="tab-text">
           <span className="tab-title ellipsis">{title}</span>
           {sub && <span className="tab-sub ellipsis">{sub}</span>}
@@ -157,7 +157,7 @@ function StripTab({ tab, active, onOpen, onClose, only }: { tab: Tab; active: bo
       onAuxClick={(e) => e.button === 1 && !only && onClose()}
     >
       <button className="strip-tab-main" onClick={onOpen}>
-        <span className="strip-tab-icon">{icon}</span>
+        <span className="strip-tab-icon">{typeof icon === 'string' ? <Emo e={icon} /> : icon}</span>
         <span className="ellipsis">{title || '首頁'}</span>
       </button>
       {!only && (

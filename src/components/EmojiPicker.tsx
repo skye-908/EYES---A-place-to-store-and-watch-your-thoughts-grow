@@ -1,6 +1,7 @@
 // The emoji picker: every Unicode emoji, searchable in Chinese and English,
 // with recent picks and skin tones. Emoji this device cannot draw are left out.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Emo } from './common';
 
 type Row = [emoji: string, zh: string, tags: string, en: string, group: number, version: number, skins?: string];
 interface EmojiData {
@@ -162,7 +163,7 @@ export function EmojiPicker({ onPick, onRemove }: { onPick: (e: string) => void;
         const e = withTone(r);
         return (
           <button key={r[0]} className="emoji" title={r[1]} aria-label={r[1]} onClick={() => pick(e)}>
-            {e}
+            <Emo e={e} />
           </button>
         );
       })}
@@ -218,7 +219,7 @@ export function EmojiPicker({ onPick, onRemove }: { onPick: (e: string) => void;
                 <div className="emoji-grid">
                   {recent.map((e) => (
                     <button key={e} className="emoji" onClick={() => pick(e)}>
-                      {e}
+                      <Emo e={e} />
                     </button>
                   ))}
                 </div>

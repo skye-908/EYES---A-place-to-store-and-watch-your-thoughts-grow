@@ -933,26 +933,6 @@ test('標題文字底色: a band behind the text of 標題 1, set in 外觀', as
   expect(await deco()).toMatch(/^none /);
 });
 
-test('筆記本橫線: body text is ruled when it is on in 外觀', async ({ page }) => {
-  await newPageTitled(page, '橫線');
-  await page.keyboard.type('一行字');
-  const text = page.locator('.editor .b-text').first();
-  await expect(text).toHaveText('一行字');
-  const bg = () => text.evaluate((el) => getComputedStyle(el).backgroundImage);
-  expect(await bg()).toBe('none');
-  await page.goto('/#/settings');
-  await page.getByRole('checkbox', { name: '筆記本橫線' }).check();
-  await page.goBack();
-  await expect(text).toHaveText('一行字');
-  expect(await bg()).toContain('linear-gradient');
-  // Headings are not ruled.
-  await page.locator('.editor .editable').last().click();
-  await page.keyboard.press('End');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('# 標題');
-  expect(await page.locator('.editor .b-h1').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
-});
-
 test('目錄: made from the page headings, folded until opened', async ({ page }) => {
   await newPageTitled(page, '目錄測試');
   await slash(page, '目錄');
@@ -1082,4 +1062,147 @@ test('Enter right after "/…", before the menu shows, does not leave the menu o
     const active = await page.evaluate(() => (document.activeElement as HTMLElement)?.textContent ?? '');
     expect(active).toContain('/');
   }
+});
+
+test('the home cover: an uploaded picture is cropped freely first', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  await page.getByRole('button', { name: /新增封面/ }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /從裝置上傳圖片/ }).click();
+  await (await chooser).setFiles('public/icon.png');
+  const crop = page.getByRole('group', { name: '裁切封面' });
+  await expect(crop).toBeVisible();
+  // Drag the lower-right corner up and left: a wide strip.
+  const frame = (await crop.getByLabel('裁切範圍').boundingBox())!;
+  await page.mouse.move(frame.x + frame.width - 6, frame.y + frame.height - 6);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width * 0.8, frame.y + frame.height * 0.35, { steps: 6 });
+  await page.mouse.up();
+  const after = (await crop.getByLabel('裁切範圍').boundingBox())!;
+  expect(after.height).toBeLessThan(frame.height * 0.5);
+  await crop.getByRole('button', { name: '完成' }).click();
+  await expect(crop).toHaveCount(0);
+  await expect(page.locator('.home-cover')).toBeVisible();
+  const bg = await page.locator('.home-cover').evaluate((el) => getComputedStyle(el).backgroundImage + (el.querySelector('img')?.getAttribute('src') ?? ''));
+  expect(bg).toContain('data:image/jpeg');
+});
+
+test('the space avatar: none by default, a picture if chosen, and taken off again', async ({ page }) => {
+  await page.goto('/#/settings');
+  const btn = page.getByRole('button', { name: '空間頭像' });
+  await expect(btn.locator('img')).toHaveCount(0);
+  await btn.click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /上傳圖片作為頭像/ }).click();
+  await (await chooser).setFiles('public/icon.png');
+  await expect(btn.locator('img.space-icon')).toBeVisible();
+  await page.goto('/');
+  await expect(page.locator('.home-greet img.space-icon')).toBeVisible();
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: '空間頭像' }).click();
+  await page.getByRole('button', { name: '移除頭像' }).click();
+  await expect(page.getByRole('button', { name: '空間頭像' }).locator('img')).toHaveCount(0);
+});
+
+test('tags get an icon, and a view can show them as icons only', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  await page.locator('.set .grid tbody .name-cell').first().click();
+  const panel = page.getByRole('complementary', { name: '關聯' });
+  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  await panel.locator('.rel-row', { hasText: '狀態' }).locator('.value, .rel-value, button').last().click();
+  // The option this task has (pick the first if it has none).
+  if (!(await page.locator('.option-row.selected').count())) await page.locator('.option-row').first().locator('.menu-item.grow').click();
+  const row = page.locator('.option-row.selected').first();
+  await row.getByRole('button', { name: '編輯選項' }).click();
+  await page.getByRole('button', { name: /選項圖示/ }).first().click();
+  await page.locator('.option-icon-picker .emoji-grid button.emoji').first().click();
+  await expect(row.locator('.tag-icon')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.goto('/');
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  // In the set's view: 狀態 shown as icons only.
+  await page.locator('.set').getByRole('button', { name: '檢視設定' }).click();
+  await page.locator('.view-settings').getByRole('button', { name: '欄位', exact: true }).click();
+  await page.getByRole('button', { name: '狀態 只顯示圖示' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.set .tag-icon-only').first()).toBeVisible();
+});
+
+test('版本記錄: an earlier state of a page is shown and put back', async ({ page }) => {
+  await newPageTitled(page, '版本測試');
+  await page.keyboard.type('第一版的內容');
+  await page.waitForTimeout(800);
+  await page.locator('.topbar').getByRole('button', { name: '更多' }).click();
+  await page.getByRole('menuitem', { name: '版本記錄…' }).click();
+  const dlg = page.getByRole('listbox', { name: '版本' });
+  await expect(dlg.getByRole('option')).not.toHaveCount(0);
+  // The earliest one is the page before anything was written.
+  await dlg.getByRole('option').last().click();
+  await expect(page.getByLabel('版本內容')).not.toContainText('第一版的內容');
+  await page.keyboard.press('Escape');
+  // Now restore it: the text goes, and the current text is kept as a version.
+  await page.locator('.topbar').getByRole('button', { name: '更多' }).click();
+  await page.getByRole('menuitem', { name: '版本記錄…' }).click();
+  await page.getByRole('listbox', { name: '版本' }).getByRole('option').last().click();
+  await page.getByRole('button', { name: '還原此版本' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '還原' }).click();
+  await expect(page.locator('.editor')).not.toContainText('第一版的內容');
+  await page.locator('.topbar').getByRole('button', { name: '更多' }).click();
+  await page.getByRole('menuitem', { name: '版本記錄…' }).click();
+  await page.getByRole('listbox', { name: '版本' }).getByRole('option').first().click();
+  await expect(page.getByLabel('版本內容')).toContainText('第一版的內容');
+  await expect(page.getByRole('listbox', { name: '版本' }).getByRole('option').first()).toContainText('還原前');
+});
+
+test('表情符號: pixel pictures by default, the standard ones when switched', async ({ page }) => {
+  await page.goto('/#/settings');
+  const preview = page.locator('.emoji-style-preview');
+  await expect(preview.locator('.emo-px')).not.toHaveCount(0);
+  await expect(preview).toContainText('😀'); // the emoji is still in the text
+  await page.getByRole('group', { name: '表情符號樣式' }).getByRole('button', { name: '標準' }).click();
+  await expect(preview.locator('.emo-px')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('group', { name: '表情符號樣式' }).getByRole('button', { name: '標準' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('phones: the colour row shows every colour, and a swipe over it picks none', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '顏色列');
+  await page.keyboard.type('一段文字');
+  await page.locator('.mobile-kbd-bar').getByRole('button', { name: '背景顏色' }).click();
+  const row = page.getByRole('group', { name: '背景顏色' });
+  await expect(row).toBeVisible();
+  const vw = page.viewportSize()!.width;
+  for (const b of await row.getByRole('button').all()) {
+    const box = (await b.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(vw);
+  }
+  // A swipe that starts on one colour and ends on another: nothing is picked.
+  await row.getByRole('button', { name: '背景紅' }).evaluate(async (el) => {
+    const r = el.getBoundingClientRect();
+    const t0 = new Touch({ identifier: 5, target: el, clientX: r.left + 5, clientY: r.top + 5 });
+    const t1 = new Touch({ identifier: 5, target: el, clientX: r.left + 70, clientY: r.top + 8 });
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t0], targetTouches: [t0], changedTouches: [t0] }));
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t1] }));
+  });
+  await page.waitForTimeout(200);
+  await expect(row).toBeVisible();
+  await expect(page.locator('.editor .block-row').first()).not.toHaveClass(/bg-red/);
+  // A tap picks it.
+  await row.getByRole('button', { name: '背景紅' }).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const t = new Touch({ identifier: 6, target: el, clientX: r.left + 5, clientY: r.top + 5 });
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }));
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t] }));
+  });
+  await expect(page.locator('.editor .bg-red')).toHaveCount(1);
 });

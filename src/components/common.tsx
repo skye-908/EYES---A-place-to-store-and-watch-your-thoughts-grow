@@ -3,6 +3,8 @@ import { useBackClose } from '../state/backClose';
 import { createPortal } from 'react-dom';
 import type { EyesObject, ObjectType, OptionColor } from '../db/schema';
 import { fileRef, useFile } from './useFile';
+import { PIXYMOJI } from '../data/pixymoji';
+import { useUI } from '../state/ui';
 
 // ---------------------------------------------------------------- icons
 
@@ -10,7 +12,12 @@ export function ObjIcon({ obj, type, size = 18 }: { obj?: EyesObject; type?: Obj
   const style: CSSProperties = { width: size, height: size, fontSize: size * 0.82, lineHeight: `${size}px` };
   const img = fileRef(obj?.icon);
   if (img) return <FileIcon fileId={img} style={style} fallback={type?.icon ?? '📄'} />;
-  if (obj?.icon) return <span className="obj-icon" style={style}>{obj.icon}</span>;
+  if (obj?.icon)
+    return (
+      <span className="obj-icon" style={style}>
+        <Emo e={obj.icon} />
+      </span>
+    );
   if (type?.layout === 'todo' && obj) {
     return <span className={`obj-icon todo-box ${obj.relations.done ? 'done' : ''}`} style={style} />;
   }
@@ -25,9 +32,56 @@ export function ObjIcon({ obj, type, size = 18 }: { obj?: EyesObject; type?: Obj
   const fallback = type?.icon ?? '📄';
   return (
     <span className="obj-icon faded" style={style}>
-      {fallback}
+      <Emo e={fallback} />
     </span>
   );
+}
+
+/** The pixel picture of an emoji, if the pack has one. */
+export function pixyUrl(e: string): string | null {
+  const name = PIXYMOJI[e.replace(/\ufe0f/g, '')];
+  return name ? `${import.meta.env.BASE_URL}pixymoji/${name}.png` : null;
+}
+
+/**
+ * An emoji as the app shows it: from the pixel pack (表情符號 › 像素, the
+ * default) when it has that emoji, else as text. Anything that is not a lone
+ * emoji (text, several emoji) is shown as it is.
+ */
+export function Emo({ e, className = '' }: { e: string; className?: string }) {
+  const style = useUI((s) => s.emojiStyle);
+  const url = style === 'pixel' ? pixyUrl(e) : null;
+  if (!url) return <>{e}</>;
+  // The emoji stays in the page (copying, screen readers); the picture is drawn over it.
+  return (
+    <span className={`emo-px ${className}`} style={{ backgroundImage: `url("${url}")` }} role="img" aria-label={e}>
+      <span className="emo-ch">{e}</span>
+    </span>
+  );
+}
+
+/** Plain text with the emoji in it drawn from the pixel pack (titles such as「⭐ 我的最愛」). */
+export function EmoText({ text }: { text: string }) {
+  const style = useUI((s) => s.emojiStyle);
+  if (style !== 'pixel' || typeof Intl === 'undefined' || !('Segmenter' in Intl)) return <>{text}</>;
+  const parts = [...new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(text)].map((g) => g.segment);
+  if (!parts.some((g) => pixyUrl(g))) return <>{text}</>;
+  return (
+    <>
+      {parts.map((g, i) => (pixyUrl(g) ? <Emo key={i} e={g} /> : g))}
+    </>
+  );
+}
+
+/**
+ * A space's avatar: an image the user chose ("file:<id>"), or nothing (an
+ * emoji is no longer used as one). `placeholder` shows an empty frame instead.
+ */
+export function SpaceAvatar({ icon, size = 26, placeholder }: { icon?: string; size?: number; placeholder?: ReactNode }) {
+  const img = fileRef(icon);
+  const { url } = useFile(img);
+  if (img && url) return <img className="space-icon img" style={{ width: size, height: size }} src={url} alt="" draggable={false} />;
+  return placeholder ? <span className="space-icon empty" style={{ width: size, height: size }}>{placeholder}</span> : null;
 }
 
 /** An icon that is a stored image (imported from Anytype, for example). */
@@ -306,7 +360,7 @@ export function MenuList({ items, onClose }: { items: (MenuItem | 'sep')[]; onCl
               it.onClick();
             }}
           >
-            {it.icon && (it.icon in ICONS ? <Icon name={it.icon as IconName} /> : <span className="menu-emoji">{it.icon}</span>)}
+            {it.icon && (it.icon in ICONS ? <Icon name={it.icon as IconName} /> : <span className="menu-emoji"><Emo e={it.icon} /></span>)}
             <span className="grow">{it.label}</span>
             {it.checked && <Icon name="check" />}
             {it.hint && <span className="hint">{it.hint}</span>}
@@ -334,8 +388,24 @@ export { EmojiPicker } from './EmojiPicker';
 
 // ---------------------------------------------------------------- bits
 
-export function Tag({ label, color }: { label: string; color: OptionColor | string }) {
-  return <span className={`tag c-${color}`}>{label}</span>;
+/** An option of a tag / select property: its icon and label, or (iconOnly, when it has an icon) the icon alone. */
+export function Tag({ label, color, icon, iconOnly }: { label: string; color: OptionColor | string; icon?: string; iconOnly?: boolean }) {
+  if (icon && iconOnly)
+    return (
+      <span className="tag-icon-only" title={label} aria-label={label} role="img">
+        <Emo e={icon} />
+      </span>
+    );
+  return (
+    <span className={`tag c-${color}`}>
+      {icon && (
+        <span className="tag-icon">
+          <Emo e={icon} />
+        </span>
+      )}
+      {label}
+    </span>
+  );
 }
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {

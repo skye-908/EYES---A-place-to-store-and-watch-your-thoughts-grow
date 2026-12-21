@@ -8,6 +8,7 @@ import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
 import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
+import { VersionHistoryHost } from './components/VersionHistory';
 import { ContinueEditing } from './components/EditTodos';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
@@ -243,6 +244,7 @@ function Shell() {
       <ObjectContextMenu />
       {searchOpen && <SearchPalette />}
       <DialogHost />
+      <VersionHistoryHost />
       <ReminderScheduler />
       {toast && (
         <div className="toast" role="status" key={toast.id}>

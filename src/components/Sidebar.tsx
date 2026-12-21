@@ -4,7 +4,7 @@ import { addWidget, createSpace, moveWidget, removeWidget, updateWidget } from '
 import { useSpace } from '../state/space';
 import { navigate, openObject, useRoute } from '../state/router';
 import { isMobile, useUI } from '../state/ui';
-import { Icon, MenuList, ObjIcon, Popover, textIcon, usePopover, type MenuItem } from './common';
+import { Emo, Icon, MenuList, ObjIcon, Popover, SpaceAvatar, textIcon, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
 import { displayName } from './sets/SetView';
 import { sourceObjects, applyView } from '../lib/query';
@@ -36,7 +36,7 @@ export function Sidebar() {
     <aside className="sidebar" aria-label="側欄">
       <div className="sidebar-top">
         <button className="space-btn" onClick={spacePop.open}>
-          <span className="space-icon">{space.space.icon}</span>
+          <SpaceAvatar icon={space.space.icon} />
           <span className="ellipsis">{space.space.name}</span>
           <Icon name="down" size={14} />
         </button>
@@ -102,7 +102,9 @@ export function Sidebar() {
                   });
                 }}
               >
-                <span className="menu-emoji">{s.icon}</span>
+                <span className="menu-emoji">
+                  <SpaceAvatar icon={s.icon} size={18} />
+                </span>
                 <span className="grow">{s.name}</span>
                 {s.id === space.space.id && <Icon name="check" />}
               </button>
@@ -114,7 +116,7 @@ export function Sidebar() {
                 spacePop.close();
                 const name = await appPrompt('新空間名稱', '新空間', { ok: '建立' });
                 if (!name) return;
-                const s = await createSpace(name.trim() || '新空間', '✨');
+                const s = await createSpace(name.trim() || '新空間', '');
                 go(() => {
                   setSpace(s.id);
                   navigate({ name: 'home' });
@@ -269,7 +271,7 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
           <Icon name={w.collapsed ? 'chevron' : 'down'} size={12} />
         </button>
         <button className="widget-title" onClick={openHeader}>
-          <span>{icon}</span> <span className="ellipsis">{title}</span>
+          <span>{typeof icon === 'string' ? <Emo e={icon} /> : icon}</span> <span className="ellipsis">{title}</span>
         </button>
         <span className="widget-count">{w.kind === 'editTodos' ? todoCount || '' : w.layout === 'link' ? '' : items.length || ''}</span>
         <button className="icon-btn tiny widget-menu" aria-label="小工具選單" onClick={menu.open}>

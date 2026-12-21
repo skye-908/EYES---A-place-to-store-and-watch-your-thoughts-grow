@@ -4,6 +4,7 @@ import { fromBase64, toBase64 } from '../lib/files';
 import { htmlToText } from '../lib/sanitize';
 import { mergeObject, sameObject } from '../lib/merge';
 import { computeLinks } from '../lib/query';
+import { saveVersion, versionSig } from './versions';
 
 export const BACKUP_FORMAT = 'eyes-backup';
 export const BACKUP_VERSION = 1;
@@ -102,7 +103,13 @@ export function parseBackup(text: string): Backup {
 }
 
 /** Objects merge per field and per view, so edits from two devices both survive. */
-async function importObjects(incoming: EyesObject[], onEach: (n?: number) => void = () => {}, preferIncoming = false): Promise<MergeStats> {
+async function importObjects(
+  incoming: EyesObject[],
+  onEach: (n?: number) => void = () => {},
+  preferIncoming = false,
+  /** Pages whose content the merge changes, as they were (for 版本記錄). */
+  before: EyesObject[] = [],
+): Promise<MergeStats> {
   const stats: MergeStats = { added: 0, updated: 0, skipped: 0 };
   const local = new Map((await db.objects.toArray()).map((o) => [o.id, o]));
   // Load relations up front: the loop below must not await anything, or a large
@@ -128,6 +135,7 @@ async function importObjects(incoming: EyesObject[], onEach: (n?: number) => voi
       continue;
     }
     if (!merged.deletedAt) merged.links = computeLinks(merged, relsFor(merged.spaceId));
+    if (cur && !cur.deletedAt && !cur.isHome && versionSig(cur) !== versionSig(merged)) before.push(cur);
     put.push(merged);
     if (cur) stats.updated++;
     else stats.added++;
@@ -171,6 +179,7 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
   preferIncoming = false,
 ): Promise<MergeStats> {
   const total: MergeStats = { added: 0, updated: 0, skipped: 0 };
+  const before: EyesObject[] = [];
   // Progress: one step per table, per object and per file.
   // Objects count twice: merged, then saved.
   const steps = 4 + data.objects.length * 2 + files.length;
@@ -198,8 +207,11 @@ export async function importRecords<F extends Omit<EyesFile, 'data'>>(
       add(stats);
       tick();
     }
-    add(await importObjects(data.objects, (n) => tick(n), preferIncoming));
+    add(await importObjects(data.objects, (n) => tick(n), preferIncoming, before));
   });
+  // 版本記錄: what the merge changed, as it was here (a deletion on another
+  // device can be undone on this one).
+  for (const o of before) await saveVersion(o, 'sync').catch(() => false);
   // 2. Files, a few per transaction: only their bytes are large, and a phone
   // must not hold them all at once (nor everything already stored).
   for (let i = 0; i < files.length; i += FILE_BATCH) {

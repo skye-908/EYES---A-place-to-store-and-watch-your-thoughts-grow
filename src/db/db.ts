@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { EyesFile, EyesObject, Meta, ObjectType, Relation, Space, Widget } from './schema';
+import type { EyesFile, EyesObject, Meta, ObjectType, PageVersion, Relation, Space, Widget } from './schema';
 
 /**
  * Local database (IndexedDB). This is the source of truth: the app works fully
@@ -15,6 +15,7 @@ export class EyesDB extends Dexie {
   widgets!: Table<Widget, string>;
   meta!: Table<Meta, string>;
   files!: Table<EyesFile, string>;
+  versions!: Table<PageVersion, string>;
 
   constructor(name = 'eyes') {
     super(name);
@@ -28,6 +29,8 @@ export class EyesDB extends Dexie {
     });
     // Files live in their own table, so loading a space never loads their bytes.
     this.version(2).stores({ files: 'id, spaceId, updatedAt' });
+    // 版本記錄: earlier states of pages, on this device only (not synced, not in backups).
+    this.version(3).stores({ versions: 'id, objectId, [objectId+at]' });
   }
 }
 

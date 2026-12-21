@@ -61,7 +61,7 @@ export function RelationEditor({ relKey, onClose }: { relKey: string; onClose: (
           <div className="rel-options">
             {rel.options.map((o) => (
               <div key={o.id} className="rel-option-row">
-                <Tag label={o.label} color={o.color} />
+                <Tag label={o.label} color={o.color} icon={o.icon} />
                 <input
                   key={o.label}
                   className="input"

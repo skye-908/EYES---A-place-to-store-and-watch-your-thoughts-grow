@@ -3,7 +3,7 @@
 //   await appAlert('…');  if (await appConfirm('…', { danger: true })) …;  const name = await appPrompt('…', '預設');
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { Modal } from './common';
+import { Emo, Modal } from './common';
 
 interface Dialog {
   id: number;
@@ -136,7 +136,7 @@ function DialogView({ d }: { d: Dialog }) {
           <div className="menu dialog-choices" role="listbox" aria-label={d.title}>
             {d.choices?.map((c) => (
               <button key={c.value} role="option" aria-selected={false} className="menu-item" onClick={() => close(d, c.value)}>
-                {c.icon !== undefined && <span className="menu-emoji">{c.icon}</span>}
+                {c.icon !== undefined && <span className="menu-emoji"><Emo e={c.icon} /></span>}
                 <span className="grow">{c.label}</span>
                 {c.hint && <span className="hint">{c.hint}</span>}
               </button>

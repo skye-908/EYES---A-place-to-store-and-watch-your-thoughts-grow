@@ -240,6 +240,7 @@ export interface Group {
   id: string;
   label: string;
   color?: string;
+  icon?: string;
   objects: EyesObject[];
 }
 
@@ -254,7 +255,7 @@ export function groupObjects(objects: EyesObject[], key: string, ctx: QueryConte
     ];
   }
   const groups: Group[] = [{ id: '', label: `沒有${rel.name}`, objects: [] }];
-  for (const opt of rel.options) groups.push({ id: opt.id, label: opt.label, color: opt.color, objects: [] });
+  for (const opt of rel.options) groups.push({ id: opt.id, label: opt.label, color: opt.color, icon: opt.icon, objects: [] });
   for (const o of objects) {
     const v = getValue(o, key, ctx);
     const ids = isEmpty(v) ? [''] : Array.isArray(v) ? v : [String(v)];

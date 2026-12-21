@@ -12,7 +12,7 @@ import { openBinaryFiles, saveBinaryFile, type PickKind } from '../../lib/platfo
 import { escapeHtml, htmlToText } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { useUI } from '../../state/ui';
-import { Icon, ObjIcon, relativeTime } from '../common';
+import { EmoText, Icon, ObjIcon, relativeTime } from '../common';
 import { openProps } from '../ObjectOpen';
 import { dayKey, readActivity } from '../../lib/activity';
 import { useFile } from '../useFile';
@@ -725,7 +725,7 @@ export function ObjectListBlock({ block: b, patch }: BlockProps) {
   return (
     <div className="objlist-block" contentEditable={false}>
       <div className="objlist-head">
-        <span className="objlist-title">{b.type === 'favorites' ? '⭐ 我的最愛' : '🕘 最近編輯'}</span>
+        <span className="objlist-title"><EmoText text={b.type === 'favorites' ? '⭐ 我的最愛' : '🕘 最近編輯'} /></span>
         <label className="muted small objlist-limit">
           顯示
           <input
@@ -791,7 +791,7 @@ export function ActivityBlock() {
   return (
     <div className="activity-block" contentEditable={false}>
       <div className="objlist-head">
-        <span className="objlist-title">🗓️ 編輯紀錄</span>
+        <span className="objlist-title"><EmoText text="🗓️ 編輯紀錄" /></span>
         <div className="seg small" role="group" aria-label="以條目或字數計">
           <button className={by === 'items' ? 'on' : ''} aria-pressed={by === 'items'} onClick={() => setBy('items')}>
             條目

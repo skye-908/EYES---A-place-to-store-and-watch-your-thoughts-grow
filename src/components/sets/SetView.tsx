@@ -20,10 +20,10 @@ import { htmlToText } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
-import { Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName } from '../common';
+import { Emo, Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName } from '../common';
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
-import { FORMAT_ICON, ValueEditor, ValueView } from '../RelationValue';
+import { FORMAT_ICON, IconOnlyKeys, ValueEditor, ValueView } from '../RelationValue';
 
 /** Opening an object from a view remembers the view's objects, for previous / next on its page. */
 const BrowseFrom = createContext<(() => void) | undefined>(undefined);
@@ -173,6 +173,7 @@ export function SetView({
   );
 
   return (
+    <IconOnlyKeys.Provider value={view.iconOnly ?? []}>
     <div className={`set ${embedded ? 'embedded' : ''}`}>
       <div className="set-toolbar">
         <div className="view-tabs" role="tablist" ref={tabsRef} onClickCapture={tabDrag.onClickCapture}>
@@ -345,7 +346,7 @@ export function SetView({
                       void updateObject(obj.id, { setOf: on ? (obj.setOf ?? []).filter((x) => x !== t.id) : [...(obj.setOf ?? []), t.id] })
                     }
                   >
-                    <span className="menu-emoji">{t.icon}</span>
+                    <span className="menu-emoji"><Emo e={t.icon} /></span>
                     <span className="grow">{t.name}</span>
                     {on && <Icon name="check" />}
                   </button>
@@ -360,6 +361,7 @@ export function SetView({
         </Popover>
       )}
     </div>
+    </IconOnlyKeys.Provider>
   );
 }
 
@@ -498,6 +500,20 @@ function ViewSettings({
                     />
                     <span className="rel-icon">{FORMAT_ICON[r.format]}</span> {r.name}
                   </label>
+                  {on && (r.format === 'tag' || r.format === 'select') && (
+                    <button
+                      className={`chip small icon-only-toggle ${view.iconOnly?.includes(r.key) ? 'on' : ''}`}
+                      aria-pressed={!!view.iconOnly?.includes(r.key)}
+                      aria-label={`${r.name} 只顯示圖示`}
+                      title="只顯示選項的圖示，不顯示文字（沒有圖示的選項仍顯示文字）"
+                      onClick={() => {
+                        const cur = view.iconOnly ?? [];
+                        patch({ iconOnly: cur.includes(r.key) ? cur.filter((k) => k !== r.key) : [...cur, r.key] });
+                      }}
+                    >
+                      只顯示圖示
+                    </button>
+                  )}
                   {on && i > 0 && (
                     <button
                       className="icon-btn tiny"
@@ -626,7 +642,7 @@ function NewObjectSettings({ view, obj, patch, onClose }: { view: View; obj: Eye
                 openObject(t.id);
               }}
             >
-              <span className="menu-emoji">{t.icon || '📄'}</span>
+              <span className="menu-emoji"><Emo e={t.icon || '📄'} /></span>
               <span className="grow ellipsis">{t.name || '未命名範本'}</span>
               <span className="hint">編輯</span>
             </button>
@@ -993,7 +1009,7 @@ function KanbanView({
           onDrop={() => drop(g.id)}
         >
           <div className="kanban-head">
-            {g.color ? <Tag label={g.label} color={g.color} /> : <span className="muted">{g.label}</span>}
+            {g.color ? <Tag label={g.label} color={g.color} icon={g.icon} /> : <span className="muted">{g.label}</span>}
             <span className="count">{g.objects.length}</span>
           </div>
           <div className="kanban-cards">

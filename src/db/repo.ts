@@ -3,6 +3,7 @@ import { computeLinks } from '../lib/query';
 import { stable, stampChanges } from '../lib/merge';
 import { dayKey, textLength } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
+import { saveVersion, versionSig } from './versions';
 import type {
   Block,
   EyesObject,
@@ -41,7 +42,7 @@ async function relationMap(spaceId: Id): Promise<Map<string, Relation>> {
 export async function ensureFirstSpace(): Promise<Space> {
   const spaces = (await db.spaces.toArray()).filter((s) => !s.deletedAt);
   if (spaces.length > 0) return spaces.sort((a, b) => a.createdAt - b.createdAt)[0];
-  return createSpace('我的空間', '🌱', true);
+  return createSpace('我的空間', '', true);
 }
 
 export async function createSpace(name: string, icon: string, withSamples = false): Promise<Space> {
@@ -159,6 +160,10 @@ export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<
   });
   if (!done) return;
   const { cur, next } = done;
+  // 版本記錄: the page as it was before this edit (at most every 10 minutes).
+  if (!cur.isHome && (patch.blocks || patch.name !== undefined || patch.icon !== undefined || patch.relations) && versionSig(cur) !== versionSig(next)) {
+    await saveVersion(cur, 'edit').catch(() => false);
+  }
   if (!cur.isHome && (patch.blocks || (patch.name !== undefined && patch.name !== cur.name))) {
     noteActivity(cur, patch.blocks ? Math.max(0, textLength(patch.blocks) - textLength(cur.blocks)) : 0);
   }

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { EyesObject, OptionColor, Relation, RelationValue } from '../db/schema';
 import { OPTION_COLORS } from '../db/schema';
 import { addOption, changeType, setRelationValue, updateRelation } from '../db/repo';
 import { getValue, isEmpty } from '../lib/query';
 import { useSpace } from '../state/space';
 import { openObject, navigate } from '../state/router';
-import { Icon, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
+import { EmojiPicker, Emo, Icon, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
 
 export const COLOR_NAMES: Record<OptionColor, string> = {
   grey: '灰',
@@ -99,8 +99,12 @@ export function progressPct(rel: Relation, v: number): number {
 }
 
 /** Read-only rendering of a value. */
+/** In a set's view: the tag / select columns it shows as icons only. */
+export const IconOnlyKeys = createContext<string[]>([]);
+
 export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Relation; empty?: string }) {
   const ctx = useSpace();
+  const iconOnly = useContext(IconOnlyKeys).includes(rel.key);
   const v = getValue(obj, rel.key, ctx);
   if (rel.format === 'checkbox') {
     return <span className={`checkbox static ${v ? 'on' : ''}`}>{v ? <Icon name="check" size={12} /> : null}</span>;
@@ -125,7 +129,7 @@ export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Rela
         <span className="tags">
           {ids.map((id) => {
             const o = rel.options.find((x) => x.id === id);
-            return o ? <Tag key={id} label={o.label} color={o.color} /> : null;
+            return o ? <Tag key={id} label={o.label} color={o.color} icon={o.icon} iconOnly={iconOnly} /> : null;
           })}
         </span>
       );
@@ -308,6 +312,9 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
   const live = ctx.relations.get(rel.key) ?? rel;
   const [q, setQ] = useState('');
   const [editOpt, setEditOpt] = useState<string | null>(null);
+  const [iconFor, setIconFor] = useState<string | null>(null);
+  const setOptIcon = (id: string, icon: string | undefined) =>
+    void updateRelation(live.id, { options: live.options.map((x) => (x.id === id ? { ...x, icon } : x)) });
   const raw = obj.relations[rel.key];
   const selected: string[] = Array.isArray(raw) ? raw : raw ? [String(raw)] : [];
   const multi = live.format === 'tag';
@@ -347,7 +354,7 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
         {filtered.map((o) => (
           <div key={o.id} className={`option-row${selected.includes(o.id) ? ' selected' : ''}`}>
             <button className="menu-item grow" aria-pressed={selected.includes(o.id)} onClick={() => toggle(o.id)}>
-              <Tag label={o.label} color={o.color} />
+              <Tag label={o.label} color={o.color} icon={o.icon} />
               <span className="grow" />
               {selected.includes(o.id) && <Icon name="check" />}
             </button>
@@ -365,6 +372,26 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
                       void updateRelation(live.id, { options: live.options.map((x) => (x.id === o.id ? { ...x, label } : x)) });
                   }}
                 />
+                <div className="row gap option-icon-row">
+                  <button className="btn small" aria-label={`選項圖示 ${o.label}`} onClick={() => setIconFor(iconFor === o.id ? null : o.id)}>
+                    {o.icon ? <Emo e={o.icon} /> : '＋'} 圖示
+                  </button>
+                  {o.icon && (
+                    <button className="btn small ghost" onClick={() => setOptIcon(o.id, undefined)}>
+                      移除圖示
+                    </button>
+                  )}
+                </div>
+                {iconFor === o.id && (
+                  <div className="option-icon-picker">
+                    <EmojiPicker
+                      onPick={(icon) => {
+                        setOptIcon(o.id, icon);
+                        setIconFor(null);
+                      }}
+                    />
+                  </div>
+                )}
                 <div className="color-row">
                   {OPTION_COLORS.map((c) => (
                     <button

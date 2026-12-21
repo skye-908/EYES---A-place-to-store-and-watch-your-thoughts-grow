@@ -4,7 +4,7 @@ import { createObject, createRelation, createType, deleteRelation, deleteType, s
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { Select } from './Select';
-import { EmojiPicker, Icon, ObjIcon, Popover, relativeTime, usePopover } from './common';
+import { Emo, EmojiPicker, Icon, ObjIcon, Popover, relativeTime, usePopover } from './common';
 import { FORMAT_ICON, FORMAT_LABEL, ProgressRangeEditor, ValueEditor } from './RelationValue';
 import { RelationPicker } from './RelationsPanel';
 import { RelationEditor } from './RelationEditor';
@@ -64,7 +64,7 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
             <div className="type-grid">
               {space.typeList.map((t) => (
                 <button key={t.id} className="type-card" onClick={() => navigate({ name: 'type', id: t.id })}>
-                  <span className="type-icon">{t.icon}</span>
+                  <span className="type-icon"><Emo e={t.icon} /></span>
                   <span className="type-name">{t.name}</span>
                   <span className="muted small">
                     {counts.get(t.id) ?? 0} 個物件 · {t.system ? '內建' : '自訂'}
