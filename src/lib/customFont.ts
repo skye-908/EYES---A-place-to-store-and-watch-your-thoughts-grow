@@ -8,6 +8,8 @@
 import { getMeta, setMeta } from '../db/db';
 
 const KEY = 'customFont';
+/** Set while a font is chosen, so the loading screen can wait for it (see main.tsx). */
+export const HAS_FONT_KEY = 'eyes.customFont';
 const FAMILY = 'EyesCustomFont';
 
 interface StoredFont {
@@ -24,6 +26,11 @@ async function apply(font: StoredFont | null): Promise<void> {
   }
   if (!font) {
     delete document.documentElement.dataset.customFont;
+    try {
+      localStorage.removeItem(HAS_FONT_KEY);
+    } catch {
+      /* private mode */
+    }
     return;
   }
   let face = new FontFace(FAMILY, font.data);
@@ -39,12 +46,24 @@ async function apply(font: StoredFont | null): Promise<void> {
   document.fonts.add(face);
   current = face;
   document.documentElement.dataset.customFont = '1';
+  try {
+    localStorage.setItem(HAS_FONT_KEY, '1');
+  } catch {
+    /* private mode */
+  }
 }
 
 /** Apply the stored font, if any. Returns its file name. */
 export async function loadCustomFont(): Promise<string | null> {
   const font = await getMeta<StoredFont | null>(KEY, null);
-  if (!font) return null;
+  if (!font) {
+    try {
+      localStorage.removeItem(HAS_FONT_KEY);
+    } catch {
+      /* private mode */
+    }
+    return null;
+  }
   try {
     await apply(font);
     return font.name;

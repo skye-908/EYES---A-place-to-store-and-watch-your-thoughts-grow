@@ -7,10 +7,23 @@ import '@fontsource/lxgw-wenkai-mono-tc/400.css';
 import '@fontsource/lxgw-wenkai-mono-tc/700.css';
 import './styles/app.css';
 import { initNativeInsets } from './lib/insets';
-import { loadCustomFont } from './lib/customFont';
+import { HAS_FONT_KEY, loadCustomFont } from './lib/customFont';
 
 initNativeInsets();
-void loadCustomFont();
+// The loading screen's words wait for the chosen font (英文字體), so they do not
+// change font as it arrives; with no font chosen they show at once.
+{
+  const ready = () => document.documentElement.classList.add('font-ready');
+  let chosen = false;
+  try {
+    chosen = !!localStorage.getItem(HAS_FONT_KEY);
+  } catch {
+    /* private mode */
+  }
+  if (!chosen) ready();
+  setTimeout(ready, 1500);
+  void loadCustomFont().finally(ready);
+}
 
 // Apply the font choice before the first paint, so the page does not change font as it loads.
 try {

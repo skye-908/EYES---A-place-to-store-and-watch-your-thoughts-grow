@@ -5635,3 +5635,11 @@ img.space-icon {
     flex-basis: 100%;
   }
 }
+
+/* ---- the loading screen in the chosen font (英文字體), once it has loaded */
+html:not(.font-ready) .splash-text {
+  visibility: hidden;
+}
+[data-custom-font] .splash-text {
+  font-family: 'EyesCustomFont', 'Exo 2', 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+}

@@ -8,7 +8,7 @@ import { htmlToText } from '../lib/sanitize';
 import { SLASH_ITEMS } from './editor/blockTypes';
 import { BlockEditor } from './editor/BlockEditor';
 import { exportBackup, importBackup, parseBackup } from '../db/backup';
-import { getMeta, requestPersistence } from '../db/db';
+import { db, getMeta, requestPersistence } from '../db/db';
 import { openBinaryFiles, openTextFile, saveTextFile, isTauri } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
@@ -329,6 +329,9 @@ const HOME_FIXED: Record<string, { label: string; icon: string }> = {
   quick: { label: '快速建立', icon: '⚡' },
 };
 
+/** Changes to the home page's blocks from 編輯首頁, in order. */
+let homeQueue: Promise<void> = Promise.resolve();
+
 /** 編輯首頁: the home page's widgets as a list to reorder, remove and add to. */
 function HomeEditor({ home }: { home: EyesObject }) {
   const space = useSpace();
@@ -337,7 +340,14 @@ function HomeEditor({ home }: { home: EyesObject }) {
   const hidden = homeHidden(home);
   const setHidden = (list: string[]) => void updateObject(home.id, { relations: { ...home.relations, __homeHidden: list } });
   const blocks = home.blocks;
-  const setBlocks = (list: Block[]) => void updateObject(home.id, { blocks: list });
+  // Each change is made to the blocks as saved, one after another: two quick changes
+  // (方塊 on two cards, say) must not undo each other.
+  const changeBlocks = (fn: (list: Block[]) => Block[]) => {
+    homeQueue = homeQueue.then(async () => {
+      const cur = await db.objects.get(home.id);
+      if (cur) await updateObject(home.id, { blocks: fn(cur.blocks) });
+    });
+  };
   // Drag ⠿ (finger or mouse) to reorder: the card under the pointer is where it goes.
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
@@ -360,9 +370,13 @@ function HomeEditor({ home }: { home: EyesObject }) {
       el.removeEventListener('pointercancel', onUp);
       const to = indexAt(ev.clientY);
       if (to !== from && from >= 0) {
-        const list = blocks.filter((b) => b.id !== id);
-        list.splice(to, 0, blocks[from]);
-        setBlocks(list);
+        changeBlocks((cur) => {
+          const moving = cur.find((b) => b.id === id);
+          if (!moving) return cur;
+          const list = cur.filter((b) => b.id !== id);
+          list.splice(to, 0, moving);
+          return list;
+        });
       }
       setDrag(null);
     };
@@ -370,7 +384,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onUp);
   };
-  const add = (b: Block) => setBlocks([...blocks, b]);
+  const add = (b: Block) => changeBlocks((cur) => [...cur, b]);
   const label = (b: Block): { icon: string; text: string } => {
     if (b.type === 'favorites') return { icon: '⭐', text: '我的最愛' };
     if (b.type === 'recent') return { icon: '🕘', text: '最近編輯' };
@@ -416,15 +430,15 @@ function HomeEditor({ home }: { home: EyesObject }) {
             <span className="grow ellipsis">{l.text}</span>
             {(b.type === 'link' || b.type === 'set') && (
               <div className="seg small home-tile-seg" role="group" aria-label={`${l.text} 的顯示方式`}>
-                <button className={!b.tile ? 'on' : ''} aria-pressed={!b.tile} onClick={() => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, tile: undefined } : x)))}>
+                <button className={!b.tile ? 'on' : ''} aria-pressed={!b.tile} onClick={() => changeBlocks((cur) => cur.map((x) => (x.id === b.id ? { ...x, tile: undefined } : x)))}>
                   {b.type === 'set' ? '集合' : '一行'}
                 </button>
-                <button className={b.tile ? 'on' : ''} aria-pressed={!!b.tile} onClick={() => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, tile: true } : x)))}>
+                <button className={b.tile ? 'on' : ''} aria-pressed={!!b.tile} onClick={() => changeBlocks((cur) => cur.map((x) => (x.id === b.id ? { ...x, tile: true } : x)))}>
                   方塊
                 </button>
               </div>
             )}
-            <button className="icon-btn tiny" aria-label={`移除 ${l.text}`} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}>
+            <button className="icon-btn tiny" aria-label={`移除 ${l.text}`} onClick={() => changeBlocks((cur) => cur.filter((x) => x.id !== b.id))}>
               <Icon name="close" size={13} />
             </button>
           </div>

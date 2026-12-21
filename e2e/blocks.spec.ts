@@ -227,6 +227,18 @@ test('a font file can be chosen for English text, kept on the device', async ({ 
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-custom-font', '1');
   expect(await page.evaluate(() => document.fonts.check('16px EyesCustomFont'))).toBe(true);
+  // The loading screen's words use it too, shown once it has loaded.
+  await expect(page.locator('html')).toHaveClass(/font-ready/);
+  expect(
+    await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.className = 'splash-text';
+      document.body.appendChild(p);
+      const f = getComputedStyle(p).fontFamily;
+      p.remove();
+      return f;
+    }),
+  ).toMatch(/^"?EyesCustomFont"?/);
   await page.getByRole('button', { name: '移除', exact: true }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-custom-font', '1');
   await expect(page.getByRole('button', { name: '選擇字型檔…' })).toBeVisible();
