@@ -952,3 +952,24 @@ test('筆記本橫線: body text is ruled when it is on in 外觀', async ({ pag
   await page.keyboard.type('# 標題');
   expect(await page.locator('.editor .b-h1').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
 });
+
+test('目錄: made from the page headings, folded until opened', async ({ page }) => {
+  await newPageTitled(page, '目錄測試');
+  await slash(page, '目錄');
+  await page.keyboard.type('# 第一章');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('## 車站');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('# 第二章');
+  const toc = page.getByRole('navigation', { name: '目錄' });
+  await expect(toc.getByRole('button', { name: /目錄/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(toc.locator('.toc-count')).toHaveText('3');
+  await expect(toc.locator('.toc-item')).toHaveCount(0);
+  await toc.getByRole('button', { name: /目錄/ }).click();
+  await expect(toc.locator('.toc-item')).toHaveText(['第一章', '車站', '第二章']);
+  await toc.locator('.toc-item', { hasText: '第二章' }).click();
+  await expect(page.locator('.editor .b-h1', { hasText: '第二章' })).toBeFocused();
+  // Opened again on another visit: folded.
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: '目錄' }).locator('.toc-item')).toHaveCount(0);
+});

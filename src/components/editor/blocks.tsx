@@ -594,25 +594,43 @@ export function BookmarkBlock({ block: b, patch, onRemove }: BlockProps) {
 
 // ---------------------------------------------------------------- table of contents
 
-export function TocBlock({ blocks }: { blocks: Block[] }) {
+/** 目錄 blocks opened this session (they start folded). */
+const openTocs = new Set<string>();
+
+/** 目錄: the page's headings, made from them as they change; folded until opened. */
+export function TocBlock({ id, blocks }: { id: string; blocks: Block[] }) {
   const heads = allBlocks(blocks).filter((x) => x.type === 'h1' || x.type === 'h2' || x.type === 'h3');
-  const go = (id: string) => {
-    const el = document.querySelector<HTMLElement>(`.editor [data-block-id="${id}"]`);
+  const [open, setOpenState] = useState(() => openTocs.has(id));
+  const setOpen = (v: boolean) => {
+    if (v) openTocs.add(id);
+    else openTocs.delete(id);
+    setOpenState(v);
+  };
+  const go = (hid: string) => {
+    const el = document.querySelector<HTMLElement>(`.editor [data-block-id="${hid}"]`);
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     placeCaret(el, 'end');
   };
   return (
-    <nav className="toc-block" contentEditable={false} aria-label="目錄">
-      {heads.length === 0 ? (
-        <span className="muted small">新增標題後，目錄會顯示在這裡</span>
-      ) : (
-        heads.map((h) => (
-          <button key={h.id} className={`toc-item toc-${h.type}`} onClick={() => go(h.id)}>
-            {htmlToText(h.text) || '未命名標題'}
-          </button>
-        ))
-      )}
+    <nav className={`toc-block ${open ? 'open' : ''}`} contentEditable={false} aria-label="目錄">
+      <button className="toc-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="chevron" size={12} />
+        <span>目錄</span>
+        <span className="toc-count">{heads.length}</span>
+      </button>
+      {open &&
+        (heads.length === 0 ? (
+          <span className="muted small toc-empty">新增標題後，目錄會顯示在這裡</span>
+        ) : (
+          <div className="toc-list">
+            {heads.map((h) => (
+              <button key={h.id} className={`toc-item toc-${h.type}`} onClick={() => go(h.id)}>
+                {htmlToText(h.text) || '未命名標題'}
+              </button>
+            ))}
+          </div>
+        ))}
     </nav>
   );
 }

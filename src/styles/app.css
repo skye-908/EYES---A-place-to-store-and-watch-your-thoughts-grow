@@ -3301,6 +3301,45 @@ figure:hover .file-caption.empty {
   background: var(--hover);
   color: var(--text);
 }
+.toc-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.toc-head:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.toc-head svg {
+  transition: transform 0.15s;
+}
+.toc-block.open .toc-head svg {
+  transform: rotate(90deg);
+}
+.toc-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--hover);
+  font-size: 12px;
+  text-align: center;
+}
+.toc-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+  margin-left: 13px;
+}
+.toc-empty {
+  padding: 4px 10px;
+}
 .toc-h2 {
   padding-left: 22px;
 }

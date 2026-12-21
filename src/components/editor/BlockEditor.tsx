@@ -1478,7 +1478,7 @@ function BlockBody({
     case 'bookmark':
       return <BookmarkBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'toc':
-      return <TocBlock blocks={blocks} />;
+      return <TocBlock id={b.id} blocks={blocks} />;
     case 'progress':
       return <ProgressBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'recent':
