@@ -1120,7 +1120,11 @@ test('tags get an icon, and a view can show them as icons only', async ({ page }
   const row = page.locator('.option-row.selected').first();
   await row.getByRole('button', { name: '編輯選項' }).click();
   await page.getByRole('button', { name: /選項圖示/ }).first().click();
-  await page.locator('.option-icon-picker .emoji-grid button.emoji').first().click();
+  // The picker is a window of its own; the options list stays open behind it.
+  const pick = page.getByRole('dialog', { name: /的圖示/ });
+  await expect(pick).toBeVisible();
+  await pick.locator('.emoji-grid button.emoji').first().click();
+  await expect(pick).toHaveCount(0);
   await expect(row.locator('.tag-icon')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);

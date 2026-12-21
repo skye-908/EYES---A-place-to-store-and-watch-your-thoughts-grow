@@ -5294,10 +5294,8 @@ img.space-icon {
   align-items: center;
 }
 .option-icon-picker {
-  max-height: 280px;
+  max-height: min(70vh, 520px);
   overflow: auto;
-  border-radius: 8px;
-  background: var(--panel);
 }
 .field-row .icon-only-toggle {
   flex: none;

@@ -5,7 +5,7 @@ import { addOption, changeType, setRelationValue, updateRelation } from '../db/r
 import { getValue, isEmpty } from '../lib/query';
 import { useSpace } from '../state/space';
 import { openObject, navigate } from '../state/router';
-import { EmojiPicker, Emo, Icon, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
+import { EmojiPicker, Emo, Icon, Modal, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
 
 export const COLOR_NAMES: Record<OptionColor, string> = {
   grey: '灰',
@@ -383,14 +383,17 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
                   )}
                 </div>
                 {iconFor === o.id && (
-                  <div className="option-icon-picker">
-                    <EmojiPicker
-                      onPick={(icon) => {
-                        setOptIcon(o.id, icon);
-                        setIconFor(null);
-                      }}
-                    />
-                  </div>
+                  // Its own window, so the list of options stays as it is.
+                  <Modal title={`「${o.label}」的圖示`} onClose={() => setIconFor(null)}>
+                    <div className="option-icon-picker">
+                      <EmojiPicker
+                        onPick={(icon) => {
+                          setOptIcon(o.id, icon);
+                          setIconFor(null);
+                        }}
+                      />
+                    </div>
+                  </Modal>
                 )}
                 <div className="color-row">
                   {OPTION_COLORS.map((c) => (
