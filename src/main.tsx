@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { isTauri } from './lib/platform';
+import { backButton } from './state/router';
 // LXGW WenKai Mono TC, bundled so it works offline (only the weights the app uses).
 import '@fontsource/lxgw-wenkai-mono-tc/400.css';
 import '@fontsource/lxgw-wenkai-mono-tc/700.css';
@@ -41,6 +42,20 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Android's back button, handled here rather than by the WebView: the WebView
+// skips history entries that were added without a tap (menus, panels, pages
+// opened after a moment), so its back jumped past pages to the home page or
+// closed the app. Back goes one step back (a panel or selection closes first,
+// see state/backClose), to the home page when there is nothing before, and
+// closes the app only from the home page.
+if (isTauri() && /android/i.test(navigator.userAgent)) {
+  void import('@tauri-apps/api/app').then(({ onBackButtonPress, exit }) =>
+    onBackButtonPress(() => {
+      if (backButton() === 'exit') void exit(0);
+    }),
+  );
+}
 
 // The web build caches its shell so it opens without a network connection.
 if (import.meta.env.PROD && !isTauri() && 'serviceWorker' in navigator) {

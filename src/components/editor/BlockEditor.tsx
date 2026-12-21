@@ -5,6 +5,7 @@ import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
+import { useBackClose } from '../../state/backClose';
 import { Cover, EmojiPicker, Emo, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
 import { sourceObjects } from '../../lib/query';
 import { openProps } from '../ObjectOpen';
@@ -1084,6 +1085,8 @@ function BlockList({
     },
     all: () => setSelected((cur) => (cur && cur.size === blocksRef.current.length ? new Set() : new Set(blocksRef.current.map((b) => b.id)))),
   };
+  // The back button (Android's included) leaves selection mode first.
+  useBackClose(!!selected, () => setSelected(null));
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSelected(null);

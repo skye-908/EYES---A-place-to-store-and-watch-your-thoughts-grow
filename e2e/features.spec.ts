@@ -1274,3 +1274,44 @@ test('home: pinned pages and sets can be squares, side by side', async ({ page }
   await tiles.nth(1).click();
   await expect(page.locator('.title-input')).toHaveText('甲頁');
 });
+
+test('the back button (Android): one step back, panels and selection first, home, then out', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  const back = () => page.evaluate(() => (window as unknown as { __eyesBack: () => string }).__eyesBack());
+  const title = () => page.evaluate(() => (document.querySelector('.title-input')?.textContent ?? document.querySelector('.page-title')?.textContent ?? (document.querySelector('.home') ? 'home' : '?')).trim());
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  await expect(page.locator('.title-input')).toHaveText('我的任務');
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  const second = (await page.locator('.set .grid tbody .name-cell').first().textContent())!.trim();
+  await page.locator('.set .grid tbody .name-cell').first().click();
+  await expect(page.locator('.title-input')).toHaveText(second);
+  // Selection mode: back leaves it, and stays on the page.
+  await page.locator('.editor .editable').first().click();
+  await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toBeVisible();
+  expect(await back()).toBe('back');
+  await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toHaveCount(0);
+  await expect(page.locator('.title-input')).toHaveText(second);
+  // Settings, through the sidebar: back returns to the page, then the set, then home.
+  await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.getByRole('button', { name: '設定' }).click();
+  await expect(page.locator('.page-title')).toHaveText('設定');
+  expect(await back()).toBe('back');
+  await expect.poll(title).toBe(second);
+  await back();
+  await expect.poll(title).toBe('我的任務');
+  await back();
+  await expect.poll(title).toBe('home');
+  // On the home page with nothing before: out of the app.
+  await expect.poll(back).toBe('exit');
+  // Opened straight on a page (as after a restart): back goes home first.
+  await page.goto('/#/settings');
+  await expect(page.locator('.page-title')).toHaveText('設定');
+  expect(await back()).toBe('home');
+  await expect.poll(title).toBe('home');
+  expect(await back()).toBe('exit');
+});

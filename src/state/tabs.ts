@@ -58,7 +58,8 @@ const scroller = () => document.querySelector<HTMLElement>('.page-scroll');
 
 function go(hash: string, scroll: number) {
   if (norm(location.hash) !== hash) {
-    history.replaceState(null, '', hash);
+    // Keep the place in the history (for Android's back), not a panel's mark.
+    history.replaceState({ eyesIdx: Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0 }, '', hash);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
   // Restore the tab's scroll once its page has rendered.
@@ -106,7 +107,7 @@ export const useTabs = create<TabsState>((set, get) => {
       update(tabs, tab.id);
       // A new tab is its own history entry, so back returns to the tab you came from.
       if (norm(location.hash) !== tab.hash) {
-        history.pushState(null, '', tab.hash);
+        history.pushState({ eyesIdx: (Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0) + 1 }, '', tab.hash);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       }
     },

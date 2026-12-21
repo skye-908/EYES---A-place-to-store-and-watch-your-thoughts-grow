@@ -49,7 +49,7 @@ export function useBackClose(open: boolean, close: () => void): void {
     install();
     const layer: Layer = { id: ++seq, close: () => closeRef.current() };
     stack.push(layer);
-    history.pushState({ ...stateOf(), [MARK]: layer.id }, '', location.href);
+    history.pushState({ ...stateOf(), [MARK]: layer.id, eyesIdx: (Number(stateOf().eyesIdx) || 0) + 1 }, '', location.href);
     return () => {
       const i = stack.indexOf(layer);
       if (i < 0) return; // closed by back: its entry is already gone

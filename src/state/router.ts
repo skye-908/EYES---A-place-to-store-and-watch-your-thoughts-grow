@@ -48,12 +48,18 @@ export function routeHash(r: Route): string {
   }
 }
 
+/**
+ * How deep in the app's own history the current entry is (0 = where the app
+ * started). Android's back button goes back while it is above 0 (see main.tsx).
+ */
+export const historyIndex = (): number => Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0;
+
 /** Navigation uses the browser history, so the Android back button works. */
 export function navigate(r: Route, replace = false): void {
   const h = routeHash(r);
   if (location.hash === h) return;
-  if (replace) history.replaceState(null, '', h);
-  else history.pushState(null, '', h);
+  if (replace) history.replaceState({ eyesIdx: historyIndex() }, '', h);
+  else history.pushState({ eyesIdx: historyIndex() + 1 }, '', h);
   direction = 'forward';
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
@@ -154,3 +160,21 @@ export function navigateInstant(r: Route, replace = false): void {
   instant = true;
   navigate(r, replace);
 }
+
+/**
+ * What Android's back button does (main.tsx): one step back while there is
+ * one, else the home page, and on the home page with nothing before, 'exit'.
+ */
+export function backButton(): 'back' | 'home' | 'exit' {
+  if (historyIndex() > 0) {
+    history.back();
+    return 'back';
+  }
+  if (parseHash(location.hash).name !== 'home') {
+    navigate({ name: 'home' }, true);
+    return 'home';
+  }
+  return 'exit';
+}
+// The end-to-end tests press it.
+(window as unknown as { __eyesBack?: typeof backButton }).__eyesBack = backButton;
