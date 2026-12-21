@@ -5129,3 +5129,26 @@ figure:hover .file-caption.empty {
 :root[data-ruled='on'] .editor :is(.b-text, .b-bullet, .b-numbered, .b-todo, .b-quote).empty {
   min-height: 1.75em;
 }
+/* The whole page is ruled: body text sits on one even rhythm from block to
+   block (no gaps between text rows), and the blank page below the writing
+   carries on with the same lines. */
+:root[data-ruled='on'] .editor :is(.b-text, .b-bullet, .b-numbered, .b-todo, .b-quote) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+:root[data-ruled='on'] .editor :is(.block-row.t-text, .block-row.t-bullet, .block-row.t-numbered, .block-row.t-todo, .block-row.t-quote) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+:root[data-ruled='on'] .editor-tail:not(.column .editor-tail, .home-body .editor-tail) {
+  --rule: color-mix(in srgb, var(--text) 16%, transparent);
+  min-height: max(120px, 60vh);
+  line-height: 1.75;
+  background-image: linear-gradient(to bottom, transparent calc(1.75em - 1px), var(--rule) calc(1.75em - 1px));
+  background-size: 100% 1.75em;
+}
+/* Quotes keep the same line spacing as the rest when ruled. */
+:root[data-ruled='on'] .editor .b-quote {
+  font-size: 1em;
+  margin: 0;
+}
