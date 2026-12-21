@@ -87,11 +87,9 @@ export function ProgressMeter({ rel, value, big }: { rel: Relation; value: numbe
   );
 }
 
-/** How many cells: one per step when the range is a small whole number (0–5 → 5), else 10. */
-export function progressCells(rel: Relation): number {
-  const [min, max] = progressRange(rel);
-  const span = max - min;
-  return Number.isInteger(span) && span >= 1 && span <= 20 ? span : 10;
+/** How many cells: always ten, so every 數字條 compares at a glance. */
+export function progressCells(_rel: Relation): number {
+  return 10;
 }
 
 /** How full the bar is for a value, 0–100. */
@@ -469,6 +467,9 @@ export function TypeChooser({ obj, onClose }: { obj: EyesObject; onClose: () => 
   );
 }
 
+/** 數字條 settings left open (object id:property key), for this session. */
+const openProgressSettings = new Set<string>();
+
 /**
  * A 數字條 property shown large (in a page's relation block): the value, a bar,
  * and the range, which belongs to the property: changing it changes it for every object.
@@ -479,7 +480,14 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
   const raw = getValue(obj, rel.key, ctx);
   const value = isEmpty(raw) ? null : Number(raw);
   const shown = value === null ? '' : formatProgress(rel, value);
-  const [edit, setEdit] = useState(false);
+  // Open settings stay open when the page redraws this part (a save, a sync).
+  const openKey = `${obj.id}:${rel.key}`;
+  const [edit, setEditState] = useState(() => openProgressSettings.has(openKey));
+  const setEdit = (v: boolean) => {
+    if (v) openProgressSettings.add(openKey);
+    else openProgressSettings.delete(openKey);
+    setEditState(v);
+  };
   const num = (v: string, fallback: number) => {
     const n = Number(v);
     return v.trim() !== '' && Number.isFinite(n) ? n : fallback;

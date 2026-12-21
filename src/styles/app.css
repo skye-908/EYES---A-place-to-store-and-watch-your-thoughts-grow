@@ -4961,3 +4961,116 @@ figure:hover .file-caption.empty {
   flex: none;
   width: 92px;
 }
+
+/* ---- selection mode: several blocks at once */
+.editor.selecting .block-row {
+  cursor: pointer;
+  border-radius: 8px;
+}
+.editor.selecting .block-row > * {
+  pointer-events: none;
+}
+.editor.selecting .block-handles {
+  display: none;
+}
+.editor.selecting .block-row::before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--bg);
+}
+.editor.selecting .block-row.selected {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.editor.selecting .block-row.selected::before {
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+  border-color: var(--accent);
+}
+.select-bar {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(720px, calc(100vw - 16px));
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  overflow-x: auto;
+  scrollbar-width: none;
+  animation: select-bar-in 0.18s ease-out;
+}
+@keyframes select-bar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+.select-count {
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+.select-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.select-act:hover:not(:disabled) {
+  background: var(--hover);
+}
+.select-act:disabled {
+  opacity: 0.35;
+}
+.select-act.danger {
+  color: var(--danger);
+}
+@media (max-width: 720px) {
+  .select-bar {
+    left: 0;
+    right: 0;
+    transform: none;
+    max-width: none;
+    bottom: var(--nav-h, 0px);
+    border-radius: 14px 14px 0 0;
+    border-bottom: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 2px;
+  }
+  .select-bar .grow {
+    display: none;
+  }
+  @keyframes select-bar-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  /* Room for the tick box inside the page's edge. */
+  .editor.selecting .block-row {
+    padding-left: calc(var(--indent, 0) * 26px + 30px);
+  }
+  .editor.selecting .block-row::before {
+    left: 4px;
+  }
+}
+.editor.selecting {
+  padding-bottom: 120px;
+}

@@ -43,6 +43,7 @@ import { allBlocks, editTodoName, editTodos } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
 import { FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
+import { cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
 
 // ---------------------------------------------------------------- editor
 
@@ -153,6 +154,8 @@ function BlockList({
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const blockMenu = usePopover();
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
+  /** Selection mode (a two-second long-press, or 選取 in the block menu): the selected blocks; null when off. */
+  const [selected, setSelected] = useState<Set<string> | null>(null);
   const iconPop = usePopover();
   const [iconBlockId, setIconBlockId] = useState<string | null>(null);
   const [relPick, setRelPick] = useState<{ anchor: Anchor; pick: (key: string) => void } | null>(null);
@@ -719,6 +722,16 @@ function BlockList({
       const b = list[i];
       if (!b) return;
       ev.stopPropagation();
+      // Blocks copied in selection mode paste as blocks (their types, colours, columns).
+      const clip = readBlockClip();
+      if (clip && clip.text.replace(/\r/g, '') === text.replace(/\r/g, '') && clip.blocks.length) {
+        const copies = clip.blocks.map(cloneBlock);
+        const empty = !htmlToText(b.text).trim() && b.type === 'text';
+        list.splice(empty ? i : i + 1, empty ? 1 : 0, ...copies);
+        const lastCopy = copies[copies.length - 1];
+        commit(list, TEXTLIKE.includes(lastCopy.type) ? { id: lastCopy.id, at: 'end' } : undefined);
+        return;
+      }
       const lines = text.replace(/\r/g, '').split('\n');
       const [before, after] = splitAtCaret(target);
       list[i] = { ...b, text: before + escapeHtml(lines[0]) };
@@ -854,7 +867,7 @@ function BlockList({
    * a long-press selects text as usual.
    */
   const rowTouchStart = (id: string, e: React.TouchEvent<HTMLDivElement>) => {
-    if (nested || e.touches.length !== 1 || !window.matchMedia('(pointer: coarse)').matches) return;
+    if (nested || selected || e.touches.length !== 1 || !window.matchMedia('(pointer: coarse)').matches) return;
     const row = e.currentTarget;
     if (row.contains(document.activeElement) && document.activeElement !== document.body) return;
     const t0 = e.touches[0];
@@ -862,6 +875,20 @@ function BlockList({
     const start = { x: t0.clientX, y: t0.clientY };
     dragStartX.current = t0.clientX;
     let dragging = false;
+    // Held still for two seconds: selection mode instead of a drag.
+    let moved = false;
+    let toSelect = false;
+    const selTimer = window.setTimeout(() => {
+      if (!dragging || moved) return;
+      toSelect = true;
+      dragging = false;
+      dragRef.current = null;
+      setDragId(null);
+      setDropAt(null);
+      document.documentElement.classList.remove('touch-dragging');
+      navigator.vibrate?.([10, 40, 10]);
+      startSelect(id);
+    }, 2000);
     let target: DropAt | null = null;
     const scroller = rootRef.current?.closest<HTMLElement>('.page-scroll');
     const noSelect = (ev: Event) => ev.preventDefault();
@@ -876,11 +903,16 @@ function BlockList({
     const move = (ev: TouchEvent) => {
       const t = ev.touches[0];
       if (!t) return;
+      if (toSelect) {
+        ev.preventDefault();
+        return;
+      }
       if (!dragging) {
         if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) cleanup();
         return;
       }
       ev.preventDefault();
+      if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10) moved = true;
       if (scroller) {
         const r = scroller.getBoundingClientRect();
         if (t.clientY < r.top + 60) scroller.scrollBy(0, -14);
@@ -894,6 +926,7 @@ function BlockList({
       setDropAt(target);
     };
     const finish = (ev: TouchEvent) => {
+      if (toSelect) ev.preventDefault();
       if (dragging) {
         ev.preventDefault();
         if (target) placeBlock(id, target);
@@ -902,6 +935,7 @@ function BlockList({
     };
     const cleanup = () => {
       clearTimeout(timer);
+      clearTimeout(selTimer);
       document.removeEventListener('touchmove', move);
       document.removeEventListener('touchend', finish);
       document.removeEventListener('touchcancel', finish);
@@ -953,6 +987,83 @@ function BlockList({
     if (!cur) showToast('已加入繼續編輯');
   };
 
+  // ---- selection mode: several blocks at once (copy, cut, paste, delete)
+
+  const startSelect = (id: string) => {
+    flush();
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.getSelection()?.removeAllRanges();
+    setSlash(null);
+    setSelected(new Set([id]));
+  };
+  const toggleSelect = (id: string) =>
+    setSelected((cur) => {
+      const next = new Set(cur ?? []);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  /** The selected blocks, in page order. */
+  const selectedBlocks = () => blocksRef.current.filter((b) => selected?.has(b.id));
+  const dropSelected = (ids: Set<string>) => {
+    let next = blocksRef.current.filter((b) => !ids.has(b.id));
+    if (!next.length) next = [mkBlock()];
+    commit(next);
+  };
+  const selectActions = {
+    copy: async () => {
+      const list = selectedBlocks();
+      if (!list.length) return;
+      await copyBlocks(list);
+      setSelected(null);
+      showToast(`已複製 ${list.length} 個區塊`);
+    },
+    cut: async () => {
+      const list = selectedBlocks();
+      if (!list.length) return;
+      await copyBlocks(list);
+      dropSelected(new Set(list.map((b) => b.id)));
+      setSelected(null);
+      showToast(`已剪下 ${list.length} 個區塊`);
+    },
+    remove: () => {
+      const list = selectedBlocks();
+      if (!list.length) return;
+      dropSelected(new Set(list.map((b) => b.id)));
+      setSelected(null);
+      showToast(`已刪除 ${list.length} 個區塊`);
+    },
+    duplicate: () => {
+      const list = selectedBlocks();
+      if (!list.length) return;
+      const after = list[list.length - 1].id;
+      const next = [...blocksRef.current];
+      next.splice(next.findIndex((b) => b.id === after) + 1, 0, ...list.map(cloneBlock));
+      commit(next);
+      setSelected(null);
+      showToast(`已建立 ${list.length} 個副本`);
+    },
+    /** After the last selected block (or at the end). */
+    paste: () => {
+      const clip = readBlockClip();
+      if (!clip?.blocks.length) return;
+      const list = selectedBlocks();
+      const next = [...blocksRef.current];
+      const at = list.length ? next.findIndex((b) => b.id === list[list.length - 1].id) + 1 : next.length;
+      next.splice(at, 0, ...clip.blocks.map(cloneBlock));
+      commit(next);
+      setSelected(null);
+      showToast(`已貼上 ${clip.blocks.length} 個區塊`);
+    },
+    all: () => setSelected((cur) => (cur && cur.size === blocksRef.current.length ? new Set() : new Set(blocksRef.current.map((b) => b.id)))),
+  };
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSelected(null);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selected]);
+
   /** The block being edited: the one focus says, or else the editable that has the focus (they can drift apart). */
   const liveFocus = (): string | null => {
     const list = blocksRef.current;
@@ -971,6 +1082,7 @@ function BlockList({
       items.push('sep');
     }
     items.push(
+      ...(!nested ? [{ label: '選取多個區塊…', icon: '☑', onClick: () => startSelect(b.id) }] : []),
       { label: '上移', icon: 'back', onClick: () => i > 0 && moveBlock(b.id, blocks[i - 1].id, false) },
       { label: '下移', icon: 'forward', onClick: () => i < blocks.length - 1 && moveBlock(b.id, blocks[i + 1].id, true) },
       {
@@ -1011,7 +1123,7 @@ function BlockList({
 
   return (
     <div
-      className="editor"
+      className={`editor${selected ? ' selecting' : ''}`}
       ref={rootRef}
       onClick={(e) => {
         const m = (e.target as HTMLElement).closest<HTMLElement>('[data-mention]');
@@ -1027,9 +1139,16 @@ function BlockList({
           <div
             key={b.id}
             data-row-id={b.id}
-            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.indent ? `drop-indent-${dropAt.indent > 0 ? 'in' : 'out'}` : dropAt.side ? `drop-${dropAt.side}` : dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}`}
+            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.indent ? `drop-indent-${dropAt.indent > 0 ? 'in' : 'out'}` : dropAt.side ? `drop-${dropAt.side}` : dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}${selected?.has(b.id) ? ' selected' : ''}`}
             style={{ '--indent': indent } as React.CSSProperties}
             onTouchStart={(e) => rowTouchStart(b.id, e)}
+            onClickCapture={(e) => {
+              if (!selected) return;
+              e.preventDefault();
+              e.stopPropagation();
+              toggleSelect(b.id);
+            }}
+            aria-selected={selected ? selected.has(b.id) : undefined}
             onDragOver={(e) => {
               if (!dragId && e.dataTransfer.types.includes('Files')) {
                 e.preventDefault();
@@ -1158,6 +1277,35 @@ function BlockList({
             }}
           />
         </Popover>
+      )}
+      {selected && (
+        <div className="select-bar" role="toolbar" aria-label="已選取的區塊">
+          <button className="icon-btn small" aria-label="結束選取" onClick={() => setSelected(null)}>
+            <Icon name="close" size={16} />
+          </button>
+          <span className="select-count">已選取 {selected.size} 個</span>
+          <span className="grow" />
+          <button className="select-act" onClick={selectActions.all}>
+            {selected.size === blocks.length ? '全不選' : '全選'}
+          </button>
+          <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.copy()}>
+            <Icon name="copy" size={16} />
+            複製
+          </button>
+          <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.cut()}>
+            ✂ 剪下
+          </button>
+          <button className="select-act" disabled={!readBlockClip()?.blocks.length} onClick={selectActions.paste}>
+            📋 貼上
+          </button>
+          <button className="select-act" disabled={!selected.size} onClick={selectActions.duplicate}>
+            ⧉ 建立副本
+          </button>
+          <button className="select-act danger" disabled={!selected.size} onClick={selectActions.remove}>
+            <Icon name="bin" size={16} />
+            刪除
+          </button>
+        </div>
       )}
       <FormatBar root={rootRef} />
       <MobileBar

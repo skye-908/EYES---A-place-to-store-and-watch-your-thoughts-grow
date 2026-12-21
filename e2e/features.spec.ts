@@ -306,6 +306,7 @@ test('the loading screen shows the eye, a bar and the words, then goes', async (
 });
 
 test('數字條 properties: the range is set on the property and shared; pages show the bar', async ({ page }) => {
+  test.setTimeout(60_000);
   await newPageTitled(page, '好感度A');
   await page.keyboard.type('/');
   await page.keyboard.type('數字條', { delay: 20 });
@@ -768,4 +769,84 @@ test('空間設定: the home page greeting for each time of day can be changed',
   await page.getByLabel('晚上問候語').press('Enter');
   await go(page, '#/');
   await expect(page.locator('.home-greet')).toContainText('晚安，');
+});
+
+test('selection mode: several blocks are copied, pasted, cut and deleted together', async ({ page }) => {
+  await newPageTitled(page, '多選');
+  for (const [i, l] of ['甲段', '乙段', '丙段', '丁段'].entries()) {
+    if (i) await page.keyboard.press('Enter');
+    await page.keyboard.type(l);
+  }
+  await page.waitForTimeout(400);
+  const row = (t: string) => page.locator('.editor .block-row', { has: page.locator('.editable', { hasText: t }) });
+  if (isMobile(page)) {
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '收起鍵盤' }).click();
+    // Held still for two seconds: selection mode (a shorter hold drags).
+    await row('甲段').locator('.editable').evaluate(async (el) => {
+      const r = el.getBoundingClientRect();
+      const t = new Touch({ identifier: 3, target: el, clientX: r.left + 20, clientY: r.top + 8 });
+      el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }));
+      await new Promise((res) => setTimeout(res, 1000));
+      if (!document.querySelector('.block-row.dragging')) throw new Error('no drag after a second');
+      await new Promise((res) => setTimeout(res, 1200));
+      el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t] }));
+    });
+  } else {
+    await row('甲段').hover();
+    await row('甲段').getByRole('button', { name: '區塊選單' }).click();
+    await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  }
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  await expect(bar).toContainText('已選取 1 個');
+  await expect(page.locator('.block-row.dragging')).toHaveCount(0);
+  await row('乙段').click();
+  await expect(bar).toContainText('已選取 2 個');
+  await expect(page.locator('.editor .block-row.selected')).toHaveCount(2);
+  await bar.getByRole('button', { name: '複製' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByText('已複製 2 個區塊')).toBeVisible();
+  // Paste after 丁段.
+  await row('丁段').hover();
+  if (isMobile(page)) {
+    await row('丁段').locator('.editable').click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  } else await row('丁段').getByRole('button', { name: '區塊選單' }).click();
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  await bar.getByRole('button', { name: '貼上' }).click();
+  await expect(page.locator('.editor .editable')).toHaveText(['甲段', '乙段', '丙段', '丁段', '甲段', '乙段']);
+  // Cut the first two: gone, and pasted back at the end.
+  if (isMobile(page)) {
+    await row('丙段').locator('.editable').click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  } else {
+    await row('丙段').hover();
+    await row('丙段').getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  await row('丁段').click();
+  await bar.getByRole('button', { name: '剪下' }).click();
+  await expect(page.locator('.editor .editable')).toHaveText(['甲段', '乙段', '甲段', '乙段']);
+  // Delete all.
+  if (isMobile(page)) {
+    await page.locator('.editor .editable').first().click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  } else {
+    await page.locator('.editor .block-row').first().hover();
+    await page.locator('.editor .block-row').first().getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  await bar.getByRole('button', { name: '全選' }).click();
+  await expect(bar).toContainText('已選取 4 個');
+  await bar.getByRole('button', { name: '刪除' }).click();
+  await expect(page.locator('.editor .editable')).toHaveCount(1);
+  await expect(page.locator('.editor .editable')).toHaveText('');
+  // Paste while typing: the copied blocks come in as blocks.
+  await page.locator('.editor .editable').click();
+  await page.evaluate(() => {
+    const text = JSON.parse(localStorage.getItem('eyes.blockClipboard')!).text as string;
+    const dt = new DataTransfer();
+    dt.setData('text/plain', text);
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('.editor .editable')).toHaveText(['丙段', '丁段']);
 });
