@@ -33,7 +33,7 @@ export async function saveVersion(obj: EyesObject, reason: PageVersion['reason']
   const sig = versionSig(obj);
   const last = await range(obj.id).last();
   if (last?.sig === sig) return false;
-  if (reason === 'edit' && last && at - last.at < VERSION_EVERY_MS) return false;
+  if ((reason === 'edit' || reason === 'template') && last && at - last.at < VERSION_EVERY_MS) return false;
   await db.versions.add({
     id: newId('ver'),
     objectId: obj.id,

@@ -5643,3 +5643,13 @@ html:not(.font-ready) .splash-text {
 [data-custom-font] .splash-text {
   font-family: 'EyesCustomFont', 'Exo 2', 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
 }
+
+/* ---- computers: the box drawn to select blocks */
+.select-marquee {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 4px;
+}

@@ -34,3 +34,30 @@ describe('template sync reaches every page made from the template', () => {
     expect((await db.objects.get(made.id))!.blocks.map((x) => x.text)).toContain('甲（新）：1');
   });
 });
+
+describe('a block moved into or out of columns in a template', () => {
+  it('is not copied into the pages made from it', async () => {
+    const { syncBlocks } = await import('../src/db/repo');
+    const t = (id: string, text: string): Block => ({ id, type: 'h3', text });
+    const oldT = [t('a', '普通攻擊'), t('b', '異能力技能'), t('c', 'Reaction Burst')];
+    const page: Block[] = [
+      { ...t('pa', '普通攻擊'), tpl: 'a' },
+      { ...t('pb', '異能力技能'), tpl: 'b' },
+      { id: 'pb2', type: 'text', text: '【結晶之軀·護盾】' },
+      { ...t('pc', 'Reaction Burst'), tpl: 'c' },
+      { id: 'pc2', type: 'text', text: '【邊疆防衛】' },
+    ];
+    // b goes beside c, in columns.
+    const colT: Block[] = [t('a', '普通攻擊'), { id: 'cols', type: 'columns', text: '', columns: [[t('b', '異能力技能')], [t('c', 'Reaction Burst')]] }];
+    const after = syncBlocks(page, oldT, colT);
+    expect(after.map((x) => x.id)).toEqual(['pa', 'pb', 'pb2', 'pc', 'pc2']);
+    // And back out again: still nothing doubled.
+    const back = syncBlocks(after, colT, oldT);
+    expect(back.map((x) => x.id)).toEqual(['pa', 'pb', 'pb2', 'pc', 'pc2']);
+    // A new block placed in columns beside an old one still arrives (once).
+    const withNew: Block[] = [t('a', '普通攻擊'), t('b', '異能力技能'), { id: 'cols2', type: 'columns', text: '', columns: [[t('c', 'Reaction Burst')], [t('d', '被動')]] }];
+    const got = syncBlocks(page, oldT, withNew);
+    expect(got.filter((x) => x.tpl === 'd')).toHaveLength(1);
+    expect(got.filter((x) => x.tpl === 'c')).toHaveLength(1);
+  });
+});

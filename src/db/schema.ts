@@ -203,7 +203,7 @@ export interface PageVersion {
   spaceId: Id;
   at: number;
   /** Why it was kept: before an edit here, before changes from another device, before a restore. */
-  reason: 'edit' | 'sync' | 'restore';
+  reason: 'edit' | 'sync' | 'restore' | 'template';
   name: string;
   icon: string;
   blocks: Block[];

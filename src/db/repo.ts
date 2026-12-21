@@ -4,7 +4,7 @@ import { stable, stampChanges } from '../lib/merge';
 import { dayKey, textLength } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
 import { saveVersion, versionSig } from './versions';
-import { markTemplateBlocks, templateByBlocks } from '../lib/blocks';
+import { allBlockIds, allBlocks, markTemplateBlocks, templateByBlocks } from '../lib/blocks';
 import type {
   Block,
   EyesObject,
@@ -264,6 +264,8 @@ export async function syncFromTemplate(before: EyesObject, after: EyesObject): P
     next.clock = stampChanges(o, next, t);
     next.links = computeLinks(next, rels);
     out.push(next);
+    // 版本記錄: the page as it was before the template changed it (at most every 10 minutes).
+    await saveVersion(o, 'template').catch(() => false);
   }
   if (out.length) await db.objects.bulkPut(out);
   return out.length;
@@ -299,6 +301,10 @@ function mergeFilled(b: Block, was: Block, now_: Block): Block {
 export function syncBlocks(blocks: Block[], oldT: Block[], newT: Block[]): Block[] {
   const oldById = new Map(oldT.map((b) => [b.id, b]));
   const newById = new Map(newT.map((b) => [b.id, b]));
+  // Every block of the template, columns included: a block that moved into or out of
+  // columns is still the same block (the object keeps its own where it is: no copy).
+  const oldAll = new Set(allBlockIds(oldT));
+  const newAll = new Set(allBlockIds(newT));
   // Template lines the object has under other ids (made before blocks remembered their
   // template block, or copied by hand): matched in order, by type and by text (the same,
   // or the template's text followed by what the object filled in).
@@ -333,7 +339,9 @@ export function syncBlocks(blocks: Block[], oldT: Block[], newT: Block[]): Block
     const now_ = newById.get(b.tpl);
     const untouched = content(b) === content(was);
     if (!now_) {
-      if (!untouched) out.push(b); // removed from the template: goes unless the object changed it
+      // Moved inside columns in the template: the object's block stays where it is.
+      if (newAll.has(b.tpl)) out.push(b);
+      else if (!untouched) out.push(b); // removed from the template: goes unless the object changed it
       continue;
     }
     if (untouched) {
@@ -344,8 +352,17 @@ export function syncBlocks(blocks: Block[], oldT: Block[], newT: Block[]): Block
   }
   // Blocks added to the template go just before the copy of the template block after
   // them (so after what the object wrote in the section above), else at the end.
+  const have = new Set(allBlocks(out).map((b) => b.tpl).filter(Boolean));
   newT.forEach((nb, i) => {
-    if (oldById.has(nb.id) || out.some((b) => b.tpl === nb.id)) return;
+    if (oldAll.has(nb.id) || have.has(nb.id)) return; // moved, or already there
+    // Columns made of blocks the template already had (a rearrangement): only what is new in them comes.
+    const parts = nb.columns ? nb.columns.flat().filter((x) => !oldAll.has(x.id) && !have.has(x.id)) : null;
+    if (parts && parts.length !== nb.columns!.flat().length) {
+      let next = -1;
+      for (let j = i + 1; j < newT.length && next < 0; j++) next = out.findIndex((b) => b.tpl === newT[j].id);
+      out.splice(next >= 0 ? next : out.length, 0, ...parts.map((x) => ({ ...tagCopy(x), tpl: x.id })));
+      return;
+    }
     const copy: Block = { ...tagCopy(nb), tpl: nb.id };
     let next = -1;
     for (let j = i + 1; j < newT.length && next < 0; j++) next = out.findIndex((b) => b.tpl === newT[j].id);

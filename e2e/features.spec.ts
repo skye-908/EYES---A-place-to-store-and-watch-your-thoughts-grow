@@ -1315,3 +1315,49 @@ test('the back button (Android): one step back, panels and selection first, home
   await expect.poll(title).toBe('home');
   expect(await back()).toBe('exit');
 });
+
+test('a block dropped near the text of another goes above or below it, not beside it', async ({ page }) => {
+  await newPageTitled(page, '中間放置');
+  for (const t of ['第一段', '第二段', '第三段']) {
+    await page.keyboard.type(t);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  const texts = () => page.locator('.editor .editable').allTextContents();
+  if (isMobile(page)) {
+    // Over the lower part of 第一段, near its text (the left of the row).
+    await longPressDrag(page, '第三段', (r) => [r.left + 30, r.top + r.height * 0.75], '第一段');
+  } else {
+    const src = page.locator('.block-row', { has: page.locator('.editable', { hasText: '第三段' }) });
+    const dst = page.locator('.block-row', { has: page.locator('.editable', { hasText: '第一段' }) });
+    await src.hover();
+    const box = (await dst.boundingBox())!;
+    await src.getByRole('button', { name: '區塊選單' }).dragTo(dst, { targetPosition: { x: 30, y: box.height * 0.75 } });
+  }
+  await expect.poll(async () => (await texts()).filter(Boolean).slice(0, 3)).toEqual(['第一段', '第三段', '第二段']);
+  await expect(page.locator('.columns-block')).toHaveCount(0);
+});
+
+test('computers: a box dragged beside the text selects blocks; Delete removes them', async ({ page }) => {
+  test.skip(isMobile(page), 'computers only');
+  await newPageTitled(page, '框選');
+  for (const t of ['一', '二', '三', '四']) {
+    await page.keyboard.type(`第${t}段`);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  const row = (t: string) => page.locator('.editor > .block-row', { has: page.locator('.editable', { hasText: t }) });
+  const a = (await row('第一段').boundingBox())!;
+  const c = (await row('第三段').boundingBox())!;
+  // From the margin left of the text, down over three blocks.
+  await page.mouse.move(a.x - 70, a.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(a.x - 40, c.y + 6, { steps: 8 });
+  await expect(page.locator('.select-marquee')).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator('.select-marquee')).toHaveCount(0);
+  await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toContainText('已選取 3 個');
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await page.locator('.editor .editable').allTextContents()).filter(Boolean)).toEqual(['第四段']);
+  await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toHaveCount(0);
+});

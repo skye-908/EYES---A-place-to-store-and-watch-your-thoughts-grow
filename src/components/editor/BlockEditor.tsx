@@ -850,8 +850,12 @@ function BlockList({
       return null;
     }
     const sideOk = !nested && dragged && dragged.type !== 'columns' && (target.type !== 'columns' || (target.columns?.length ?? 2) < 5);
-    if (sideOk && x < r.left + r.width * 0.18) return { id: target.id, after: false, side: 'left' };
-    if (sideOk && x > r.right - r.width * 0.18) return { id: target.id, after: false, side: 'right' };
+    // Beside it (columns) only at the very edges of the block, and over its middle:
+    // a drop near the text or between two blocks goes above or below.
+    const edge = Math.min(28, r.width * 0.08);
+    const middle = y > r.top + r.height * 0.2 && y < r.bottom - r.height * 0.2;
+    if (sideOk && middle && x < r.left + edge) return { id: target.id, after: false, side: 'left' };
+    if (sideOk && middle && x > r.right - edge) return { id: target.id, after: false, side: 'right' };
     return { id: target.id, after: y > r.top + r.height / 2 };
   };
 
@@ -1085,6 +1089,93 @@ function BlockList({
     },
     all: () => setSelected((cur) => (cur && cur.size === blocksRef.current.length ? new Set() : new Set(blocksRef.current.map((b) => b.id)))),
   };
+  // Computers: press beside the page's text (in its margin) and drag a box over blocks
+  // to select them, like Anytype; Delete / Backspace removes them, Ctrl+C / Ctrl+X copy / cut.
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    if (nested) return;
+    const root = rootRef.current;
+    const area = root?.closest<HTMLElement>('.page-scroll');
+    if (!root || !area) return;
+    const onDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !window.matchMedia('(pointer: fine)').matches) return;
+      const target = e.target as HTMLElement;
+      // Only from empty space: not text, not a control, not another part of the page.
+      if (target.closest('.editable, button, input, textarea, select, a, .set, .popover, .modal, .select-bar, .page-head, .title-input, .relations-panel, [contenteditable="true"]')) return;
+      if (target.closest('.block-row, .editor-tail')) return; // on a block (selection mode taps it)
+      const r = root.getBoundingClientRect();
+      if (e.clientY < r.top - 8) return; // above the blocks (title, cover)
+      const start = { x: e.clientX, y: e.clientY };
+      let moved = false;
+      const pick = (x: number, y: number) => {
+        const box = { left: Math.min(start.x, x), right: Math.max(start.x, x), top: Math.min(start.y, y), bottom: Math.max(start.y, y) };
+        setMarquee({ x: box.left, y: box.top, w: box.right - box.left, h: box.bottom - box.top });
+        const ids = new Set<string>();
+        root.querySelectorAll<HTMLElement>(':scope > .block-row').forEach((row) => {
+          const rr = row.getBoundingClientRect();
+          // The blocks the box spans from top to bottom (it is drawn beside them).
+          if (rr.bottom > box.top + 2 && rr.top < box.bottom - 2 && row.dataset.rowId) ids.add(row.dataset.rowId);
+        });
+        setSelected(ids.size ? ids : new Set());
+      };
+      const move = (ev: MouseEvent) => {
+        if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+        if (!moved) {
+          moved = true;
+          flush();
+          (document.activeElement as HTMLElement | null)?.blur();
+          window.getSelection()?.removeAllRanges();
+        }
+        ev.preventDefault();
+        // Near the top or bottom: the page scrolls along.
+        const ar = area.getBoundingClientRect();
+        if (ev.clientY < ar.top + 40) area.scrollBy(0, -12);
+        else if (ev.clientY > ar.bottom - 40) area.scrollBy(0, 12);
+        pick(ev.clientX, ev.clientY);
+      };
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        setMarquee(null);
+        if (!moved) {
+          // A plain click beside the text: selection mode ends.
+          setSelected((cur) => (cur ? null : cur));
+          return;
+        }
+        setSelected((cur) => (cur && cur.size ? cur : null));
+      };
+      e.preventDefault(); // no text selection while drawing the box
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    };
+    area.addEventListener('mousedown', onDown);
+    return () => area.removeEventListener('mousedown', onDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nested]);
+  // Keys while blocks are selected (no text being edited).
+  useEffect(() => {
+    if (!selected?.size) return;
+    const onKey = (e: KeyboardEvent) => {
+      const a = document.activeElement as HTMLElement | null;
+      if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        selectActions.remove();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        void selectActions.copy();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        void selectActions.cut();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        selectActions.all();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
   // The back button (Android's included) leaves selection mode first.
   useBackClose(!!selected, () => setSelected(null));
   useEffect(() => {
@@ -1316,6 +1407,7 @@ function BlockList({
           />
         </Popover>
       )}
+      {marquee && <div className="select-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
       {selected && (
         <div className="select-bar" role="toolbar" aria-label="已選取的區塊">
           <button className="icon-btn small" aria-label="結束選取" onClick={() => setSelected(null)}>
