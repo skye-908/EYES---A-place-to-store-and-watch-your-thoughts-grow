@@ -628,7 +628,7 @@ export function Settings() {
                 ))}
               </div>
               <span className="emoji-style-preview" aria-hidden="true">
-                <EmoText text="😀🐱🍎⭐📌🎮" />
+                <EmoText text="😀🐱🍎⭐👶🎮" />
               </span>
             </div>
             <p className="muted small">像素：圖示、選單與表情符號選擇器用像素風格的表情（像素包裡沒有的仍用標準樣式）。內文裡打的表情符號維持標準樣式。</p>
@@ -738,6 +738,9 @@ export function Settings() {
           </section>
 
           <p className="muted small center">EYES {__APP_VERSION__} · A place to store and watch your thoughts grow.</p>
+          <p className="muted small center credits">
+            像素表情符號：Pixymoji（spicygame，CC0）；其餘由 Noto Emoji（Google，Apache License 2.0）縮成像素風格。
+          </p>
         </div>
       </div>
       {iconPop.anchor && (

@@ -1,0 +1,2 @@
+Pixymoji by spicygame (https://spicygame.itch.io/pixymoji), CC0 1.0 (public domain).
+Some file names were mapped to the standard emoji by hand (see src/data/pixymoji.ts).

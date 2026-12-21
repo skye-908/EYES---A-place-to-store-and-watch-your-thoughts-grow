@@ -1169,7 +1169,9 @@ test('版本記錄: an earlier state of a page is shown and put back', async ({ 
 test('表情符號: pixel pictures by default, the standard ones when switched', async ({ page }) => {
   await page.goto('/#/settings');
   const preview = page.locator('.emoji-style-preview');
-  await expect(preview.locator('.emo-px')).not.toHaveCount(0);
+  // Every one of them in pixel style: the pack's, and Noto made pixel-sized for the rest (👶).
+  await expect(preview.locator('.emo-px')).toHaveCount(6);
+  await expect(preview.locator('.emo-px[aria-label="👶"]')).toHaveAttribute('style', /notopx/);
   await expect(preview).toContainText('😀'); // the emoji is still in the text
   await page.getByRole('group', { name: '表情符號樣式' }).getByRole('button', { name: '標準' }).click();
   await expect(preview.locator('.emo-px')).toHaveCount(0);

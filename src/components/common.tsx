@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { EyesObject, ObjectType, OptionColor } from '../db/schema';
 import { fileRef, useFile } from './useFile';
 import { PIXYMOJI } from '../data/pixymoji';
+import { NOTO_PIXEL } from '../data/notoPixel';
 import { useUI } from '../state/ui';
 
 // ---------------------------------------------------------------- icons
@@ -39,8 +40,12 @@ export function ObjIcon({ obj, type, size = 18 }: { obj?: EyesObject; type?: Obj
 
 /** The pixel picture of an emoji, if the pack has one. */
 export function pixyUrl(e: string): string | null {
-  const name = PIXYMOJI[e.replace(/\ufe0f/g, '')];
-  return name ? `${import.meta.env.BASE_URL}pixymoji/${name}.png` : null;
+  const k = e.replace(/\ufe0f/g, '');
+  const name = PIXYMOJI[k];
+  if (name) return `${import.meta.env.BASE_URL}pixymoji/${name}.png`;
+  // The rest: Noto Emoji made pixel-sized in the pack's style.
+  const noto = NOTO_PIXEL[k];
+  return noto ? `${import.meta.env.BASE_URL}notopx/${noto}.png` : null;
 }
 
 /**
