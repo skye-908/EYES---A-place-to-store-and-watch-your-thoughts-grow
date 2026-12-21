@@ -345,8 +345,8 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
       />
       <div className="menu">
         {filtered.map((o) => (
-          <div key={o.id} className="option-row">
-            <button className="menu-item grow" onClick={() => toggle(o.id)}>
+          <div key={o.id} className={`option-row${selected.includes(o.id) ? ' selected' : ''}`}>
+            <button className="menu-item grow" aria-pressed={selected.includes(o.id)} onClick={() => toggle(o.id)}>
               <Tag label={o.label} color={o.color} />
               <span className="grow" />
               {selected.includes(o.id) && <Icon name="check" />}

@@ -147,6 +147,10 @@ function BlockList({
   const lastSaved = useRef(JSON.stringify(source));
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
+  /** A command just ran: "/" and "@" do not open their menus again for a moment (see runSlash). */
+  const slashQuietUntil = useRef(0);
+  /** A phone keyboard is composing text (an IME). */
+  const composing = useRef(false);
   const slashRef = useRef(slash);
   slashRef.current = slash;
   const [dragId, setDragId] = useState<string | null>(null);
@@ -330,6 +334,14 @@ function BlockList({
     if (!s) return;
     const el = elOf(s.blockId);
     if (!el) return;
+    // A phone keyboard may still be composing ("/數字條" underlined): end that
+    // first, or it puts the text (and its "/") back once the command has run.
+    if (composing.current) {
+      el.blur();
+      el.focus();
+      composing.current = false;
+    }
+    slashQuietUntil.current = Date.now() + 1200;
     const off = caretOffset(el);
     deleteBeforeCaret(el, Math.max(0, off - s.start) + s.prefix);
     const html = el.innerHTML;
@@ -423,6 +435,19 @@ function BlockList({
 
   // ---- mention
 
+  /**
+   * The "/" or "@" just typed is still there and the caret is still in its block,
+   * after it (what was typed since is the query). Fast typing or a keyboard
+   * committing its text can move on (Enter, another block) before the menu opens:
+   * then it does not open, rather than open on the wrong line.
+   */
+  const stillAfter = (blockId: string, offset: number, ch: string): boolean => {
+    const el = elOf(blockId);
+    if (!el || document.activeElement !== el) return false;
+    if ((el.textContent ?? '').charAt(offset - 1) !== ch) return false;
+    return caretOffset(el) >= offset;
+  };
+
   const startMention = (blockId: string, offset: number, removeAt: boolean) => {
     pickObject('提及物件', (target) => {
       const el = elOf(blockId);
@@ -445,7 +470,7 @@ function BlockList({
       // "/" opens the command menu and "@" a mention, from any keyboard. Phone
       // keyboards (Chinese ones above all) often send no key and no typed text,
       // so it goes by the text: a "/" or "@" just before the caret that is new.
-      if (b.type !== 'code' && !slashRef.current) {
+      if (b.type !== 'code' && !slashRef.current && Date.now() > slashQuietUntil.current) {
         const el = elOf(id);
         const off = el ? caretOffset(el) : 0;
         const text = el?.textContent ?? '';
@@ -458,8 +483,8 @@ function BlockList({
             if (last === '/' || last === '／') {
               // Not inside a link or a date (a/b, 12/6, https://…); fine right after Chinese text.
               const prevChar = text.charAt(off - 2);
-              if (off === 1 || !/[A-Za-z0-9/:._-]/.test(prevChar)) setTimeout(() => openSlash(id, off, 1), 0);
-            } else if (off === 1 || !/[A-Za-z0-9._-]/.test(text.charAt(off - 2))) setTimeout(() => startMention(id, off, true), 0);
+              if (off === 1 || !/[A-Za-z0-9/:._-]/.test(prevChar)) setTimeout(() => stillAfter(id, off, last) && openSlash(id, off, 1), 0);
+            } else if (off === 1 || !/[A-Za-z0-9._-]/.test(text.charAt(off - 2))) setTimeout(() => stillAfter(id, off, last) && startMention(id, off, true), 0);
           }
         }
       }
@@ -679,6 +704,7 @@ function BlockList({
 
   const onFocus = useCallback((id: string) => {
     setFocusedId(id);
+    setSlash((sl) => (sl && sl.blockId !== id ? null : sl));
     setSuggest((sg) => (sg && sg.blockId !== id ? null : sg));
   }, []);
 
@@ -1125,6 +1151,8 @@ function BlockList({
     <div
       className={`editor${selected ? ' selecting' : ''}`}
       ref={rootRef}
+      onCompositionStart={() => (composing.current = true)}
+      onCompositionEnd={() => (composing.current = false)}
       onClick={(e) => {
         const m = (e.target as HTMLElement).closest<HTMLElement>('[data-mention]');
         if (m?.dataset.mention) openObject(m.dataset.mention);

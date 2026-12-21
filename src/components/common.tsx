@@ -215,26 +215,50 @@ export function Popover({
   useBackClose(backClose, onClose);
   const [pos, setPos] = useState<{ left: number; top: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
 
+  // Placed again when the keyboard opens or closes (the room left changes).
+  const [viewTick, setViewTick] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const bump = () => setViewTick((n) => n + 1);
+    vv?.addEventListener('resize', bump);
+    window.addEventListener('resize', bump);
+    const t = window.setInterval(bump, 400); // the keyboard inset can change without a resize (Android)
+    const stop = window.setTimeout(() => clearInterval(t), 1600);
+    return () => {
+      vv?.removeEventListener('resize', bump);
+      window.removeEventListener('resize', bump);
+      clearInterval(t);
+      clearTimeout(stop);
+    };
+  }, []);
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    // The room on screen: above the on-screen keyboard and the editing toolbar.
+    const css = getComputedStyle(document.documentElement);
+    const px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
+    const vv = window.visualViewport;
+    const bottom = Math.min(vv ? vv.offsetTop + vv.height : vh, vh - px('--kbd-h'), vh - px('--kbdbar-top'));
     const w = Math.min(width, vw - 16);
     let left = placement === 'right' ? anchor.x + (anchor.w ?? 0) + 4 : anchor.x;
     let top = placement === 'right' ? anchor.y : anchor.y + (anchor.h ?? 0) + 6;
     left = Math.max(8, Math.min(left, vw - w - 8));
-    const h = el.offsetHeight;
-    const spaceBelow = vh - top - 8;
-    if (h > spaceBelow && anchor.y > vh / 2) {
+    // Its full height (not cut short by the last placement).
+    const h = el.scrollHeight + (el.offsetHeight - el.clientHeight);
+    const spaceBelow = bottom - top - 8;
+    const above = anchor.y - 6;
+    const spaceAbove = above - 8;
+    if (h > spaceBelow && spaceAbove > spaceBelow) {
       // Flip above the anchor.
-      const above = anchor.y - 6;
       top = Math.max(8, above - h);
-      setPos({ left, top, maxH: above - 8 });
+      setPos({ left, top, maxH: spaceAbove });
     } else {
-      setPos({ left, top, maxH: Math.max(160, spaceBelow) });
+      setPos({ left, top, maxH: Math.max(Math.min(120, spaceBelow), spaceBelow) });
     }
-  }, [anchor.x, anchor.y, anchor.w, anchor.h, width, placement]);
+  }, [anchor.x, anchor.y, anchor.w, anchor.h, width, placement, viewTick]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());

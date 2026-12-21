@@ -5222,3 +5222,36 @@ figure:hover .file-caption.empty {
   cursor: grabbing !important;
   user-select: none;
 }
+
+/* ---- choosing tags / options: one line each (⋯ at the right), the chosen ones framed */
+.option-row {
+  flex-wrap: wrap;
+  gap: 2px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+}
+.option-row > .menu-item {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+.option-row > .menu-item .tag {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option-row > .icon-btn {
+  flex: none;
+}
+.option-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.option-row.selected > .menu-item svg {
+  color: var(--accent);
+}
+.option-row > .option-edit {
+  flex-basis: 100%;
+}

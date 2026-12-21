@@ -1019,3 +1019,64 @@ test('view tabs are dragged into a new order (mouse, or a finger after a hold)',
   await tabs.nth(1).click();
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
 });
+
+test('phones: the / menu stays above the keyboard and the editing toolbar', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '鍵盤與選單');
+  for (let i = 1; i <= 14; i++) {
+    await page.keyboard.insertText(`第 ${i} 行`);
+    await page.keyboard.press('Enter');
+  }
+  // The keyboard opens (320px), and "/" is typed on a line low on the screen.
+  await page.evaluate(() => (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets('24,0,24,0,320'));
+  await page.waitForTimeout(700);
+  await page.keyboard.insertText('/');
+  const menu = page.locator('.slash');
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(500);
+  const box = (await menu.boundingBox())!;
+  const bar = (await page.locator('.mobile-kbd-bar').boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets('24,0,24,0,0'));
+});
+
+test('after a / command, the keyboard putting "/" back does not open the menu again', async ({ page }) => {
+  await newPageTitled(page, '指令之後');
+  await page.keyboard.insertText('一行');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('/');
+  await page.keyboard.insertText('分隔線');
+  await expect(page.locator('.slash .menu-item.active')).toContainText('分隔線');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.slash')).toHaveCount(0);
+  await expect(page.locator('.editor .b-divider, .editor .t-divider')).not.toHaveCount(0);
+  await page.locator('.editor .editable').first().click();
+  await page.keyboard.press('End');
+  // What a composing keyboard does once the command has run: "/" comes back, with no typed text.
+  await composeText(page, '／');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.slash')).toHaveCount(0);
+  // Typed on purpose a moment later: it opens.
+  await page.waitForTimeout(1200);
+  await page.keyboard.insertText(' ');
+  await page.keyboard.insertText('/');
+  await expect(page.locator('.slash')).toBeVisible();
+});
+
+test('Enter right after "/…", before the menu shows, does not leave the menu open on the next line', async ({ page }) => {
+  await newPageTitled(page, '快打');
+  await page.keyboard.insertText('一行');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('/');
+  await page.keyboard.insertText('分隔線');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  // Either the command ran or the line stayed as text; no menu left over on the new line.
+  const open = await page.locator('.slash').count();
+  if (open) {
+    const active = await page.evaluate(() => (document.activeElement as HTMLElement)?.textContent ?? '');
+    expect(active).toContain('/');
+  }
+});
