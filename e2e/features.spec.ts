@@ -1298,7 +1298,7 @@ test('the back button (Android): one step back, panels and selection first, home
   await expect(page.locator('.title-input')).toHaveText(second);
   // Settings, through the sidebar: back returns to the page, then the set, then home.
   await page.getByRole('button', { name: '側欄', exact: true }).click();
-  await page.getByRole('button', { name: '設定' }).click();
+  await page.getByRole('button', { name: '設定', exact: true }).click();
   await expect(page.locator('.page-title')).toHaveText('設定');
   expect(await back()).toBe('back');
   await expect.poll(title).toBe(second);
