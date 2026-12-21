@@ -20,6 +20,7 @@ const REASON: Record<PageVersion['reason'], string> = {
   sync: '同步前（其他裝置的修改）',
   restore: '還原前',
   template: '範本同步前',
+  repair: '自動清理前',
 };
 
 /** Rendered once in the app. */

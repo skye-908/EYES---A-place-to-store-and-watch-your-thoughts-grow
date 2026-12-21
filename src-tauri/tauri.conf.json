@@ -49,5 +49,11 @@
     "android": {
       "minSdkVersion": 24
     }
+  },
+  "plugins": {
+    "notification": {
+      "icon": "ic_notification",
+      "iconColor": "#5BA83A"
+    }
   }
 }

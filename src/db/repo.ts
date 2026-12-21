@@ -5,6 +5,7 @@ import { dayKey, textLength } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
 import { saveVersion, versionSig } from './versions';
 import { allBlockIds, allBlocks, markTemplateBlocks, templateByBlocks } from '../lib/blocks';
+import { removeTemplateCopies } from '../lib/templateCleanup';
 import type {
   Block,
   EyesObject,
@@ -187,6 +188,39 @@ export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<
 export async function objectsFromTemplate(tpl: EyesObject): Promise<EyesObject[]> {
   // Whatever their type now (a type changed after the object was made from the template).
   return (await db.objects.where('spaceId').equals(tpl.spaceId).toArray()).filter((o) => o.templateId === tpl.id && !o.isTemplate && !o.deletedAt);
+}
+
+/**
+ * One-time repair (once per space): copies of template blocks that template sync
+ * made by mistake (see lib/templateCleanup) are taken out of the pages made from
+ * the template. Each page changed is kept in 版本記錄 first. Returns the pages
+ * changed and the blocks taken out.
+ */
+export async function cleanTemplateCopies(spaceId: Id): Promise<{ pages: number; blocks: number }> {
+  const key = `templateCleanup.v1:${spaceId}`;
+  if (await getMeta<boolean>(key, false)) return { pages: 0, blocks: 0 };
+  const all = (await db.objects.where('spaceId').equals(spaceId).toArray()).filter((o) => !o.deletedAt);
+  const templates = new Map(all.filter((o) => o.isTemplate).map((o) => [o.id, o]));
+  const t = now();
+  const dev = await getDeviceId();
+  const rels = await relationMap(spaceId);
+  const out: EyesObject[] = [];
+  let blocks = 0;
+  for (const o of all) {
+    const tpl = o.templateId ? templates.get(o.templateId) : undefined;
+    if (!tpl || o.isTemplate) continue;
+    const r = removeTemplateCopies(o.blocks, tpl.blocks);
+    if (!r.removed) continue;
+    await saveVersion(o, 'repair').catch(() => false);
+    const next: EyesObject = { ...o, blocks: r.blocks, updatedAt: t, device: dev };
+    next.clock = stampChanges(o, next, t);
+    next.links = computeLinks(next, rels);
+    out.push(next);
+    blocks += r.removed;
+  }
+  if (out.length) await db.objects.bulkPut(out);
+  await setMeta(key, true);
+  return { pages: out.length, blocks };
 }
 
 /**

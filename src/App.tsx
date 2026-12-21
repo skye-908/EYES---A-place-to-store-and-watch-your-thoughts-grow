@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ensureFirstSpace, relinkTemplates } from './db/repo';
+import { cleanTemplateCopies, ensureFirstSpace, relinkTemplates } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
 import { navigate, openObject, useRoute } from './state/router';
@@ -166,8 +166,13 @@ function Shell() {
   useBackClose(sidebarOpen && narrow(900), () => setSidebar(false));
   useBackClose(relationsPanel && route.name === 'object' && narrow(1100), () => useUI.getState().relationsPanel && toggleRelations());
   // Objects imported before templates were matched by their blocks learn their template (once per space).
+  // Then copies of template blocks made by an old template-sync bug go (once per space).
   useEffect(() => {
-    void relinkTemplates(space.space.id).catch(() => 0);
+    void (async () => {
+      await relinkTemplates(space.space.id).catch(() => 0);
+      const r = await cleanTemplateCopies(space.space.id).catch(() => ({ pages: 0, blocks: 0 }));
+      if (r.pages) useUI.getState().showToast(`已清理 ${r.pages} 個頁面裡重複的範本區塊（共 ${r.blocks} 個，可在版本記錄還原）`);
+    })();
   }, [space.space.id]);
 
   useEffect(() => {

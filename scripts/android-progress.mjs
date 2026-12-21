@@ -21,6 +21,18 @@ if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
   writeFileSync(manifestPath, manifest);
   console.log('Added POST_NOTIFICATIONS to the manifest.');
 }
+// Reminders (稍後回來, the evening summary) at their exact time: without this,
+// Android 12+ only lets the alarm go off "about then", which can be much later.
+// USE_EXACT_ALARM is granted on install (Android 13+); SCHEDULE_EXACT_ALARM covers 12.
+manifest = readFileSync(manifestPath, 'utf8');
+if (!manifest.includes('android.permission.USE_EXACT_ALARM')) {
+  manifest = manifest.replace(
+    /(<manifest[^>]*>)/,
+    '$1\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />',
+  );
+  writeFileSync(manifestPath, manifest);
+  console.log('Added exact alarms to the manifest.');
+}
 
 // 2. Bridge in MainActivity.
 const find = (dir) => {
@@ -107,7 +119,7 @@ const members = `
       .setOnlyAlertOnce(true)
       .setPriority(NotificationCompat.PRIORITY_LOW)
     if (finished) {
-      builder.setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true).setOngoing(false)
+      builder.setSmallIcon(resources.getIdentifier("ic_notification", "drawable", packageName).takeIf { it != 0 } ?: android.R.drawable.stat_sys_download_done).setAutoCancel(true).setOngoing(false)
     } else {
       builder.setSmallIcon(android.R.drawable.stat_sys_download).setOngoing(true)
         .setProgress(100, percent.coerceIn(0, 100), percent < 0)
