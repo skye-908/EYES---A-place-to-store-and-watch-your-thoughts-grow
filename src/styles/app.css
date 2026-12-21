@@ -5094,3 +5094,22 @@ figure:hover .file-caption.empty {
 .home-widget-card.drop-after {
   box-shadow: 0 3px 0 var(--accent);
 }
+
+/* ---- 標題文字底色: a band behind 標題 1's text, drawn as a thick underline
+   (painted under the text, only as wide as each line, no change to layout). */
+:root:not([data-heading-mark='off']) .b-h1:not(.empty) {
+  text-decoration-line: underline;
+  text-decoration-skip-ink: none;
+  text-decoration-color: color-mix(in srgb, currentColor 26%, transparent);
+  text-decoration-thickness: 0.42em;
+  text-underline-offset: -0.3em;
+}
+:root[data-heading-mark='band'] .b-h1:not(.empty) {
+  text-decoration-color: color-mix(in srgb, currentColor 18%, transparent);
+  text-decoration-thickness: 1.08em;
+  text-underline-offset: -0.86em;
+}
+.heading-mark-row {
+  align-items: center;
+  margin-top: 8px;
+}

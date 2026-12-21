@@ -2,6 +2,8 @@ import { create } from 'zustand';
 
 export type Theme = 'light' | 'dark' | 'system';
 export type FontChoice = 'wenkai' | 'system';
+/** 標題底色: a band behind 標題 1's text (a marker stroke, or the whole line), or none. */
+export type HeadingMark = 'marker' | 'band' | 'off';
 
 interface UIState {
   spaceId: string | null;
@@ -19,6 +21,8 @@ interface UIState {
   motion: boolean;
   /** 標題背景板: a heading and its blocks share a panel. */
   headingPanels: boolean;
+  headingMark: HeadingMark;
+  setHeadingMark: (m: HeadingMark) => void;
   toast: { text: string; id: number } | null;
   setSpace: (id: string) => void;
   setSidebar: (open: boolean) => void;
@@ -61,6 +65,12 @@ export const useUI = create<UIState>((set) => ({
   smartFill: stored('eyes.smartFill') !== 'off',
   motion: stored('eyes.motion') !== 'off',
   headingPanels: stored('eyes.headingPanels') !== 'off',
+  headingMark: (['marker', 'band', 'off'] as const).find((m) => m === stored('eyes.headingMark')) ?? 'marker',
+  setHeadingMark: (m) => {
+    save('eyes.headingMark', m);
+    document.documentElement.dataset.headingMark = m;
+    set({ headingMark: m });
+  },
   toast: null,
   setSpace: (id) => {
     save('eyes.space', id);

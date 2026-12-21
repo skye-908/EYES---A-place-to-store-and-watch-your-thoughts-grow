@@ -53,16 +53,13 @@ export function ToolbarSettings() {
         ))}
       </div>
       <div className="tool-list" ref={list} role="list" aria-label="工具列按鈕">
-        {tools.map((t, i) => (
+        {tools.map((t) => (
           <div key={t} role="listitem" className={`tool-row ${drag?.id === t ? 'dragging' : ''} ${drag && drag.id !== t && drag.over === tools.filter((x) => x !== drag.id).indexOf(t) ? 'drop' : ''}`}>
             <span className="tool-grip" aria-label={`拖曳 ${TOOLS[t].name}`} onPointerDown={(e) => startDrag(t, e)}>
               ⠿
             </span>
             <span className={`tool-label kbd-tool-${t}`}>{TOOLS[t].label}</span>
             <span className="grow">{TOOLS[t].name}</span>
-            <button className="icon-btn tiny" aria-label={`上移 ${TOOLS[t].name}`} disabled={i === 0} onClick={() => move(i, i - 1)}>
-              ↑
-            </button>
             <button className="icon-btn tiny" aria-label={`移除 ${TOOLS[t].name}`} onClick={() => set(tools.filter((x) => x !== t))}>
               <Icon name="close" size={13} />
             </button>

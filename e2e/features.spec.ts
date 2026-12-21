@@ -652,7 +652,8 @@ test('the phone toolbar is set in 設定: buttons taken out, put back and reorde
   const card = page.locator('.toolbar-settings');
   await card.getByRole('button', { name: '加入 指令選單' }).click();
   await expect(card.locator('.tool-row').last()).toContainText('指令選單');
-  await card.getByRole('button', { name: '上移 指令選單' }).click();
+  await expect(card.getByRole('button', { name: /上移/ })).toHaveCount(0);
+  await dragCard(page, '拖曳 指令選單', '拖曳 收起鍵盤', 'above');
   await card.getByRole('button', { name: '移除 粗體' }).click();
   const names = await card.locator('.tool-row .grow').allTextContents();
   expect(names).toEqual(['待辦', '斜體', '文字顏色', '背景顏色', '區塊選單', '指令選單', '收起鍵盤']);
@@ -910,4 +911,24 @@ test('a home page from before: 繼續編輯... becomes its first block, once', a
   await expect(page.locator('.home-body')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.locator('.edit-todos-section')).toHaveCount(0);
+});
+
+test('標題文字底色: a band behind the text of 標題 1, set in 外觀', async ({ page }) => {
+  await newPageTitled(page, '標題底色');
+  await page.keyboard.type('# 第一章');
+  const h1 = page.locator('.editor .b-h1');
+  await expect(h1).toHaveText('第一章');
+  const deco = () => h1.evaluate((el) => getComputedStyle(el).textDecorationLine + ' ' + getComputedStyle(el).textDecorationThickness);
+  expect(await deco()).toMatch(/^underline /);
+  const marker = parseFloat((await deco()).split(' ')[1]);
+  await page.goto('/#/settings');
+  await page.getByRole('group', { name: '標題文字底色' }).getByRole('button', { name: '底色' }).click();
+  await page.goBack();
+  await expect(h1).toHaveText('第一章');
+  expect(parseFloat((await deco()).split(' ')[1])).toBeGreaterThan(marker * 2);
+  await page.goto('/#/settings');
+  await page.getByRole('group', { name: '標題文字底色' }).getByRole('button', { name: '關閉' }).click();
+  await page.goBack();
+  await expect(h1).toHaveText('第一章');
+  expect(await deco()).toMatch(/^none /);
 });

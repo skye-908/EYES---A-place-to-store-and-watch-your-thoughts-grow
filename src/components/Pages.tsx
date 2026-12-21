@@ -486,7 +486,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, headingPanels, setHeadingPanels, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, headingPanels, setHeadingPanels, headingMark, setHeadingMark, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -598,6 +598,23 @@ export function Settings() {
               <input type="checkbox" checked={headingPanels} onChange={(e) => setHeadingPanels(e.target.checked)} /> 標題背景板
             </label>
             <p className="muted small">標題 1 與其下方的內容（直到下一個標題 1）組成一張卡片；標題 2、標題 3 在標題旁加上標示線。</p>
+            <div className="row gap wrap heading-mark-row">
+              <span>標題文字底色</span>
+              <div className="seg small" role="group" aria-label="標題文字底色">
+                {(
+                  [
+                    ['marker', '螢光筆'],
+                    ['band', '底色'],
+                    ['off', '關閉'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} className={headingMark === k ? 'on' : ''} aria-pressed={headingMark === k} onClick={() => setHeadingMark(k)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="muted small">標題 1 的文字後方加上一道顏色（跟著文字顏色），只在文字底下，換行也跟著。</p>
             <h3 className="settings-sub">動畫</h3>
             <label className="check-line">
               <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> 介面動畫
