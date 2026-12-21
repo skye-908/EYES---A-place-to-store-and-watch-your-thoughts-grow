@@ -39,6 +39,7 @@ import { buildRelations, buildTypes, relId, typeId } from '../db/seed';
 import { CODE_EMBEDS, embedFrame } from './embeds';
 import { mimeFromName } from './files';
 import { escapeHtml, sanitizeInline } from './sanitize';
+import { markTemplateBlocks, templateByBlocks } from './blocks';
 
 // ---------------------------------------------------------------- input
 
@@ -157,9 +158,6 @@ const CONDITIONS = [
   'NotExactIn',
   'Exists',
 ];
-function allBlockIds(list: Block[]): string[] {
-  return list.flatMap((b) => [b.id, ...(b.columns ?? []).flatMap(allBlockIds)]);
-}
 
 const QUICK_OPTIONS = [
   'ExactDate',
@@ -1286,15 +1284,18 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
   // Objects made from a template know it, and so do their blocks: Anytype copies a
   // template's blocks with their ids, so a block with a template block's id came from it.
   // Template sync then updates these objects when the template changes.
+  // An object whose type was changed later still follows its template; one whose
+  // export does not name its template is matched by the template blocks it holds.
   const byId = new Map(objects.map((o) => [o.id, o]));
+  const templates = objects.filter((o) => o.isTemplate && !o.deletedAt);
   for (const snap of pageSnaps) {
     const o = byId.get(objId(snap.id));
-    const tpl = byId.get(mapObject(str(snap.details.sourceObject)) ?? '');
-    if (!o || !tpl?.isTemplate || o.isTemplate || o.typeId !== tpl.typeId) continue;
+    if (!o || o.isTemplate) continue;
+    const named = byId.get(mapObject(str(snap.details.sourceObject)) ?? '');
+    const tpl = named?.isTemplate ? named : templateByBlocks(o, templates);
+    if (!tpl) continue;
     o.templateId = tpl.id;
-    const ids = new Set(allBlockIds(tpl.blocks));
-    const mark = (list: Block[]): Block[] => list.map((b) => ({ ...b, ...(ids.has(b.id) ? { tpl: b.id } : {}), ...(b.columns ? { columns: b.columns.map(mark) } : {}) }));
-    o.blocks = mark(o.blocks);
+    o.blocks = markTemplateBlocks(o.blocks, tpl.blocks);
   }
 
   const space: Space = {

@@ -4,6 +4,7 @@ import { stable, stampChanges } from '../lib/merge';
 import { dayKey, textLength } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
 import { saveVersion, versionSig } from './versions';
+import { markTemplateBlocks, templateByBlocks } from '../lib/blocks';
 import type {
   Block,
   EyesObject,
@@ -184,7 +185,35 @@ export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<
 
 /** Objects made from a template (and not themselves templates). */
 export async function objectsFromTemplate(tpl: EyesObject): Promise<EyesObject[]> {
-  return (await db.objects.where('typeId').equals(tpl.typeId).toArray()).filter((o) => o.templateId === tpl.id && !o.isTemplate && !o.deletedAt);
+  // Whatever their type now (a type changed after the object was made from the template).
+  return (await db.objects.where('spaceId').equals(tpl.spaceId).toArray()).filter((o) => o.templateId === tpl.id && !o.isTemplate && !o.deletedAt);
+}
+
+/**
+ * Objects that came from a template without knowing it (imported before the
+ * import matched them by their blocks) learn it now: once per space.
+ */
+export async function relinkTemplates(spaceId: Id): Promise<number> {
+  const key = `relinkTemplates.v1:${spaceId}`;
+  if (await getMeta<boolean>(key, false)) return 0;
+  const all = (await db.objects.where('spaceId').equals(spaceId).toArray()).filter((o) => !o.deletedAt);
+  const templates = all.filter((o) => o.isTemplate);
+  const t = now();
+  const dev = await getDeviceId();
+  const rels = await relationMap(spaceId);
+  const out: EyesObject[] = [];
+  for (const o of all) {
+    if (o.isTemplate || o.isHome || (o.templateId && all.some((x) => x.id === o.templateId))) continue;
+    const tpl = templateByBlocks(o, templates);
+    if (!tpl) continue;
+    const next: EyesObject = { ...o, templateId: tpl.id, blocks: markTemplateBlocks(o.blocks, tpl.blocks), updatedAt: t, device: dev };
+    next.clock = stampChanges(o, next, t);
+    next.links = computeLinks(next, rels);
+    out.push(next);
+  }
+  if (out.length) await db.objects.bulkPut(out);
+  await setMeta(key, true);
+  return out.length;
 }
 
 /**

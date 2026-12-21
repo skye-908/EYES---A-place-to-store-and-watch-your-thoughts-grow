@@ -71,3 +71,37 @@ export function withoutEditTodo(blocks: Block[], id: string): Block[] {
     return b.columns ? { ...b, columns: b.columns.map((c) => withoutEditTodo(c, id)) } : b;
   });
 }
+
+/** Every block id, columns included. */
+export function allBlockIds(blocks: Block[]): string[] {
+  return allBlocks(blocks).map((b) => b.id);
+}
+
+/**
+ * The template an object was made from, judged by its blocks: Anytype copies a
+ * template's blocks with their ids, so an object holding most of a template's
+ * block ids came from it (when the export does not say so). The template whose
+ * blocks it shares most wins; at least three, and most of that template's.
+ */
+export function templateByBlocks<T extends { id: string; blocks: Block[] }>(obj: { blocks: Block[] }, templates: T[]): T | undefined {
+  const mine = new Set(allBlockIds(obj.blocks));
+  let best: T | undefined;
+  let bestN = 0;
+  for (const t of templates) {
+    const ids = allBlockIds(t.blocks);
+    if (ids.length < 3) continue;
+    const n = ids.filter((id) => mine.has(id)).length;
+    if (n >= 3 && n >= ids.length * 0.6 && n > bestN) {
+      best = t;
+      bestN = n;
+    }
+  }
+  return best;
+}
+
+/** The object's blocks marked with the template blocks they came from (same id), columns included. */
+export function markTemplateBlocks(blocks: Block[], tpl: Block[]): Block[] {
+  const ids = new Set(allBlockIds(tpl));
+  const mark = (list: Block[]): Block[] => list.map((b) => ({ ...b, ...(ids.has(b.id) && !b.tpl ? { tpl: b.id } : {}), ...(b.columns ? { columns: b.columns.map(mark) } : {}) }));
+  return mark(blocks);
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ensureFirstSpace } from './db/repo';
+import { ensureFirstSpace, relinkTemplates } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
 import { navigate, openObject, useRoute } from './state/router';
@@ -165,6 +165,10 @@ function Shell() {
   const narrow = (px: number) => window.matchMedia(`(max-width: ${px}px)`).matches;
   useBackClose(sidebarOpen && narrow(900), () => setSidebar(false));
   useBackClose(relationsPanel && route.name === 'object' && narrow(1100), () => useUI.getState().relationsPanel && toggleRelations());
+  // Objects imported before templates were matched by their blocks learn their template (once per space).
+  useEffect(() => {
+    void relinkTemplates(space.space.id).catch(() => 0);
+  }, [space.space.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
