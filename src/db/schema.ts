@@ -176,6 +176,8 @@ export interface Block {
   value?: number;
   min?: number;
   max?: number;
+  /** `link` / `set`: shown as a square tile (tiles in a row sit side by side) instead of a line or the embedded view. */
+  tile?: boolean;
   /** `recent` / `favorites`: how many objects to show. */
   limit?: number;
   /** 稍後回來: this block is marked to be edited (listed on the home page). */

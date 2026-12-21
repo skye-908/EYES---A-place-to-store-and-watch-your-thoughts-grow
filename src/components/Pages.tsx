@@ -339,6 +339,16 @@ function HomeEditor({ home }: { home: EyesObject }) {
             </span>
             <span className="home-widget-icon"><Emo e={l.icon} /></span>
             <span className="grow ellipsis">{l.text}</span>
+            {(b.type === 'link' || b.type === 'set') && (
+              <div className="seg small home-tile-seg" role="group" aria-label={`${l.text} 的顯示方式`}>
+                <button className={!b.tile ? 'on' : ''} aria-pressed={!b.tile} onClick={() => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, tile: undefined } : x)))}>
+                  {b.type === 'set' ? '集合' : '一行'}
+                </button>
+                <button className={b.tile ? 'on' : ''} aria-pressed={!!b.tile} onClick={() => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, tile: true } : x)))}>
+                  方塊
+                </button>
+              </div>
+            )}
             <button className="icon-btn tiny" aria-label={`移除 ${l.text}`} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}>
               <Icon name="close" size={13} />
             </button>

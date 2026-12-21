@@ -5,7 +5,8 @@ import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
-import { EmojiPicker, Emo, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
+import { Cover, EmojiPicker, Emo, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
+import { sourceObjects } from '../../lib/query';
 import { openProps } from '../ObjectOpen';
 import { FORMAT_ICON, ProgressValue, ValueEditor } from '../RelationValue';
 import {
@@ -1116,6 +1117,12 @@ function BlockList({
         icon: 'copy',
         onClick: () => insertAfter(b.id, { ...b, id: mkBlock().id }, null),
       },
+      ...(b.type === 'link' || b.type === 'set'
+        ? [
+            { label: '以一行顯示', icon: '▭', checked: !b.tile, onClick: () => patchBlock(b.id, { tile: undefined }) },
+            { label: '以方塊顯示', icon: '▦', checked: !!b.tile, onClick: () => patchBlock(b.id, { tile: true }) },
+          ]
+        : []),
       ...(editorObj && !editorObj.isHome && !editorObj.isTemplate
         ? [
             { label: b.editTodo ? '修改稍後回來...' : '稍後回來...', icon: '📝', onClick: () => void editTodoDialog(b) },
@@ -1167,7 +1174,7 @@ function BlockList({
           <div
             key={b.id}
             data-row-id={b.id}
-            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.indent ? `drop-indent-${dropAt.indent > 0 ? 'in' : 'out'}` : dropAt.side ? `drop-${dropAt.side}` : dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}${selected?.has(b.id) ? ' selected' : ''}`}
+            className={`block-row t-${b.type}${b.editTodo ? ' has-edit-todo' : ''}${style}${sections.get(b.id) ?? ''}${entering.has(b.id) ? ' enter' : ''} ${isDrop ? (dropAt.indent ? `drop-indent-${dropAt.indent > 0 ? 'in' : 'out'}` : dropAt.side ? `drop-${dropAt.side}` : dropAt.after ? 'drop-after' : 'drop-before') : ''} ${dragId === b.id ? 'dragging' : ''}${selected?.has(b.id) ? ' selected' : ''}${b.tile && (b.type === 'link' || b.type === 'set') ? ' tile' : ''}`}
             style={{ '--indent': indent } as React.CSSProperties}
             onTouchStart={(e) => rowTouchStart(b.id, e)}
             onClickCapture={(e) => {
@@ -1492,9 +1499,9 @@ function BlockBody({
         </div>
       );
     case 'link':
-      return <LinkCard targetId={b.targetId} />;
+      return b.tile ? <TileCard targetId={b.targetId} /> : <LinkCard targetId={b.targetId} />;
     case 'set':
-      return <InlineSet block={b} patch={patch} />;
+      return b.tile ? <TileCard targetId={b.targetId} /> : <InlineSet block={b} patch={patch} />;
     case 'file':
       return <FileBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'table':
@@ -1543,6 +1550,26 @@ function LinkCard({ targetId }: { targetId?: string }) {
         {o.description && <span className="link-desc">{o.description}</span>}
       </span>
       <span className="link-type">{type?.name}</span>
+    </button>
+  );
+}
+
+/** A page or a set shown as a square: its cover, icon and name (and, for a set, how many it holds). */
+function TileCard({ targetId }: { targetId?: string }) {
+  const { objects, typeOf, all } = useSpace();
+  const o = targetId ? objects.get(targetId) : undefined;
+  if (!o) return <div className="tile-card missing">已刪除的物件</div>;
+  const type = typeOf(o);
+  const isSet = type?.layout === 'set' || type?.layout === 'collection';
+  const count = isSet ? sourceObjects(o, all).length : 0;
+  return (
+    <button className={`tile-card ${o.isArchived ? 'archived' : ''} ${o.cover ? 'has-cover' : ''}`} {...openProps(o.id)} contentEditable={false} title={o.name || '未命名'}>
+      {o.cover && <Cover className="tile-cover" cover={o.cover} />}
+      <span className="tile-icon">
+        <ObjIcon obj={o} type={type} size={34} />
+      </span>
+      <span className="tile-name">{o.name || '未命名'}</span>
+      <span className="tile-meta">{isSet ? `${count} 個物件` : type?.name}</span>
     </button>
   );
 }

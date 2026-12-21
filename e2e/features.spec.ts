@@ -1212,3 +1212,34 @@ test('phones: the colour row shows every colour, and a swipe over it picks none'
   });
   await expect(page.locator('.editor .bg-red')).toHaveCount(1);
 });
+
+test('home: pinned pages and sets can be squares, side by side', async ({ page }) => {
+  // Pin a set and two pages to the home page.
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  const pin = async () => {
+    await page.locator('.topbar').getByRole('button', { name: '更多' }).click();
+    await page.getByRole('menuitem', { name: '釘選到首頁' }).click();
+    await expect(page.getByText('已釘選到首頁')).toBeVisible();
+  };
+  await pin();
+  for (const name of ['甲頁', '乙頁']) {
+    await newPageTitled(page, name);
+    await page.waitForTimeout(300);
+    await pin();
+  }
+  await page.goto('/');
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  for (const n of ['我的任務', '甲頁', '乙頁']) await page.getByRole('group', { name: `${n} 的顯示方式` }).getByRole('button', { name: '方塊' }).click();
+  await page.getByRole('button', { name: '完成' }).click();
+  const tiles = page.locator('.home-body .tile-card');
+  await expect(tiles).toHaveCount(3);
+  await expect(tiles.nth(0)).toContainText('個物件');
+  const [a, b] = [await tiles.nth(1).boundingBox(), await tiles.nth(2).boundingBox()];
+  expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); // same row
+  expect(Math.abs(a!.width - a!.height)).toBeLessThan(2); // square
+  await tiles.nth(1).click();
+  await expect(page.locator('.title-input')).toHaveText('甲頁');
+});
