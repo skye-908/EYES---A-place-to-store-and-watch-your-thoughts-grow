@@ -932,3 +932,23 @@ test('標題文字底色: a band behind the text of 標題 1, set in 外觀', as
   await expect(h1).toHaveText('第一章');
   expect(await deco()).toMatch(/^none /);
 });
+
+test('筆記本橫線: body text is ruled when it is on in 外觀', async ({ page }) => {
+  await newPageTitled(page, '橫線');
+  await page.keyboard.type('一行字');
+  const text = page.locator('.editor .b-text').first();
+  await expect(text).toHaveText('一行字');
+  const bg = () => text.evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(await bg()).toBe('none');
+  await page.goto('/#/settings');
+  await page.getByRole('checkbox', { name: '筆記本橫線' }).check();
+  await page.goBack();
+  await expect(text).toHaveText('一行字');
+  expect(await bg()).toContain('linear-gradient');
+  // Headings are not ruled.
+  await page.locator('.editor .editable').last().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('# 標題');
+  expect(await page.locator('.editor .b-h1').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
+});

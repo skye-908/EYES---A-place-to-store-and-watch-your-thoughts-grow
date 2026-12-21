@@ -5113,3 +5113,19 @@ figure:hover .file-caption.empty {
   align-items: center;
   margin-top: 8px;
 }
+
+/* ---- 筆記本橫線: a ruled line under every line of body text (外觀 setting).
+   Drawn per block in the text's own line height, so it stays under the
+   writing however blocks are spaced. */
+:root[data-ruled='on'] .editor :is(.b-text, .b-bullet, .b-numbered, .b-todo, .b-quote) {
+  --rule: color-mix(in srgb, var(--text) 16%, transparent);
+  line-height: 1.75;
+  background-image: linear-gradient(to bottom, transparent calc(1.75em - 1px), var(--rule) calc(1.75em - 1px));
+  background-size: 100% 1.75em;
+  background-origin: content-box;
+  background-clip: content-box;
+  background-repeat: repeat-y;
+}
+:root[data-ruled='on'] .editor :is(.b-text, .b-bullet, .b-numbered, .b-todo, .b-quote).empty {
+  min-height: 1.75em;
+}

@@ -23,6 +23,9 @@ interface UIState {
   headingPanels: boolean;
   headingMark: HeadingMark;
   setHeadingMark: (m: HeadingMark) => void;
+  /** 筆記本橫線: a ruled line under every line of body text. */
+  ruled: boolean;
+  setRuled: (on: boolean) => void;
   toast: { text: string; id: number } | null;
   setSpace: (id: string) => void;
   setSidebar: (open: boolean) => void;
@@ -66,6 +69,12 @@ export const useUI = create<UIState>((set) => ({
   motion: stored('eyes.motion') !== 'off',
   headingPanels: stored('eyes.headingPanels') !== 'off',
   headingMark: (['marker', 'band', 'off'] as const).find((m) => m === stored('eyes.headingMark')) ?? 'marker',
+  ruled: stored('eyes.ruled') === 'on',
+  setRuled: (on) => {
+    save('eyes.ruled', on ? 'on' : 'off');
+    document.documentElement.dataset.ruled = on ? 'on' : 'off';
+    set({ ruled: on });
+  },
   setHeadingMark: (m) => {
     save('eyes.headingMark', m);
     document.documentElement.dataset.headingMark = m;
