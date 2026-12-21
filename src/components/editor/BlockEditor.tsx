@@ -340,8 +340,8 @@ function BlockList({
       el.blur();
       el.focus();
       composing.current = false;
+      slashQuietUntil.current = Date.now() + 1200;
     }
-    slashQuietUntil.current = Date.now() + 1200;
     const off = caretOffset(el);
     deleteBeforeCaret(el, Math.max(0, off - s.start) + s.prefix);
     const html = el.innerHTML;

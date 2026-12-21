@@ -1047,8 +1047,11 @@ test('after a / command, the keyboard putting "/" back does not open the menu ag
   await page.keyboard.insertText('一行');
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('/');
+  await expect(page.locator('.slash')).toBeVisible();
   await page.keyboard.insertText('分隔線');
   await expect(page.locator('.slash .menu-item.active')).toContainText('分隔線');
+  // The keyboard is still composing when the command is picked.
+  await page.evaluate(() => document.activeElement!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
   await page.keyboard.press('Enter');
   await expect(page.locator('.slash')).toHaveCount(0);
   await expect(page.locator('.editor .b-divider, .editor .t-divider')).not.toHaveCount(0);
