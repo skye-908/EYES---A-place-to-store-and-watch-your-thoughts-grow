@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { addFile, deleteForever, deleteSpace, ensureHome, setArchived, updateObject, updateSpace } from '../db/repo';
+import { addFile, deleteForever, deleteSpace, ensureHome, setArchived, setGreeting, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
 import type { Block, EyesObject, Space } from '../db/schema';
 import { newId } from '../lib/id';
@@ -40,11 +40,7 @@ export function greetingFor(space: Space, hour: number): string {
 
 /** 問候語: the greeting for each time of day, in 空間設定. */
 function GreetingSettings({ space }: { space: Space }) {
-  const save = (i: number, v: string) => {
-    const next = GREETING_SLOTS.map((_s, j) => (j === i ? v.trim() : (space.greetings?.[j] ?? '')));
-    if (next.every((x, j) => x === (space.greetings?.[j] ?? ''))) return;
-    void updateSpace(space.id, { greetings: next.some(Boolean) ? next : undefined });
-  };
+  const save = (i: number, v: string) => void setGreeting(space.id, i, v);
   return (
     <div className="greeting-settings">
       <h3>首頁問候語</h3>

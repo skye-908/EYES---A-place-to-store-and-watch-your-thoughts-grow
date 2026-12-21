@@ -66,6 +66,17 @@ export async function updateSpace(id: Id, patch: Partial<Pick<Space, 'name' | 'i
   await db.spaces.update(id, { ...patch, updatedAt: now() });
 }
 
+/** One of the home page's four greetings ('' for the default), set on what is saved now (two quick edits both stay). */
+export async function setGreeting(spaceId: Id, slot: number, text: string): Promise<void> {
+  await db.transaction('rw', db.spaces, async () => {
+    const s = await db.spaces.get(spaceId);
+    if (!s) return;
+    const next = [0, 1, 2, 3].map((j) => (j === slot ? text.trim() : (s.greetings?.[j] ?? '')));
+    if (next.every((x, j) => x === (s.greetings?.[j] ?? ''))) return;
+    await db.spaces.update(spaceId, { greetings: next.some(Boolean) ? next : undefined, updatedAt: now() });
+  });
+}
+
 export async function deleteSpace(id: Id): Promise<void> {
   const t = now();
   await db.transaction('rw', [db.spaces, db.objects], async () => {
