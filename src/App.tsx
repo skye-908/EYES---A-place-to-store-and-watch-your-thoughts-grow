@@ -20,6 +20,7 @@ import { useTabs } from './state/tabs';
 import { useBackClose } from './state/backClose';
 import { startAutoSync } from './sync/controller';
 import { DialogHost } from './components/dialogs';
+import { TemplateSheet } from './components/TemplateSheet';
 import { createWithTemplate } from './components/newObject';
 import { lang, tx } from './i18n';
 
@@ -292,6 +293,7 @@ function Shell() {
       <ObjectContextMenu />
       {searchOpen && <SearchPalette />}
       <DialogHost />
+      <TemplateSheet />
       <VersionHistoryHost />
       <ReminderScheduler />
       {toast && (

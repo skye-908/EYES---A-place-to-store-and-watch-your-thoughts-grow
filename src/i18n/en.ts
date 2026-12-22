@@ -181,7 +181,7 @@ export const EN: Record<string, string> = {
   "變更圖示": "Change icon",
   "😀 新增圖示": "😀 Add icon",
   "🖼 新增封面": "🖼 Add cover",
-  "✎ 新增描述": "✎ Add description",
+  "✏️ 新增描述": "✏️ Add description",
   "未命名的": "Untitled ",
   "反向連結 ·": "Backlinks ·",
   "圖片網址 https://…": "Image address https://…",
@@ -978,4 +978,9 @@ export const EN: Record<string, string> = {
   "所有資料都儲存在這台裝置上，離線也能使用。可在設定中匯出備份，並在另一台裝置合併匯入。": "All data is kept on this device and works offline. Export a backup in Settings and merge it on another device.",
   "歡迎回來，{0}": "Welcome back, {0}",
   "點按以開始": "Press Start",
+  "這一頁": "This page",
+  "沒有頁面的標題有「{0}」，先建立它的頁面再連結。": "No page has “{0}” in its title: make its page first, then link it.",
+  "這些頁面的標題有它。選一個作為主頁面：所有頁面裡的「{0}」都會連到那裡。": "These pages have it in their title. Choose one as its main page: every “{0}” in every page will link there.",
+  "跨區塊選取：拖曳選取範圍，用系統的「複製」": "Selecting across blocks: drag the selection, then use the system's “Copy”",
+  "跨區塊選取": "Select across blocks",
 };

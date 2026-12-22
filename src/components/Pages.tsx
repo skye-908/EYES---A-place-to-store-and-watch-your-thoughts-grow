@@ -304,7 +304,7 @@ function AvatarUpload({ onPick }: { onPick: (icon: string) => void }) {
   return (
     <div className="avatar-upload">
       <button className="btn ghost full" onClick={() => ref.current?.click()}>
-        {tx('📷 上傳圖片作為頭像')}
+        <EmoText text={tx('📷 上傳圖片作為頭像')} />
       </button>
       <input
         ref={ref}
@@ -498,7 +498,7 @@ export function Bin() {
       <TopBar title={tx('垃圾桶')} />
       <div className="page-scroll">
         <div className="page-inner narrow">
-          <h1 className="page-title">{tx('🗑 垃圾桶')}</h1>
+          <h1 className="page-title"><EmoText text={tx('🗑 垃圾桶')} /></h1>
           <p className="muted">{tx('移到垃圾桶的物件仍保留在裝置上，可以還原；永久刪除後只會留下同步用的刪除記錄。')}</p>
           {archived.length > 0 && (
             <div className="row gap">

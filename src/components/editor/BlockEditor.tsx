@@ -932,6 +932,7 @@ function BlockList({
    * a long-press selects text as usual.
    */
   const rowTouchStart = (id: string, e: React.TouchEvent<HTMLDivElement>) => {
+    if (readSelectRef.current) return; // the system's own long-press selection
     if (!nested && selected && e.touches.length === 1) {
       rangeTouch(id, e);
       return;
@@ -1078,6 +1079,58 @@ function BlockList({
     document.addEventListener('touchcancel', end);
   };
 
+  // ---- 跨區塊選取 (phones): each block is its own editable box, and a text selection
+  // cannot leave the box it began in. The page goes read-only for a while (nothing
+  // editable): plain text selects across blocks, and the system's Copy takes it all.
+  const [readSelect, setReadSelect] = useState(false);
+  const readSelectRef = useRef(false);
+  readSelectRef.current = readSelect;
+  const enterReadSelect = () => {
+    const root = rootRef.current;
+    if (!root || nested) return;
+    flush();
+    const sel = window.getSelection();
+    const keep = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
+    root.querySelectorAll<HTMLElement>('.editable').forEach((e) => e.setAttribute('contenteditable', 'false'));
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (keep) {
+      sel!.removeAllRanges();
+      sel!.addRange(keep);
+    }
+    setReadSelect(true);
+  };
+  const exitReadSelect = useCallback(() => {
+    rootRef.current?.querySelectorAll<HTMLElement>('.editable').forEach((e) => e.setAttribute('contenteditable', 'true'));
+    setReadSelect(false);
+  }, []);
+  // A quick tap (not a long-press that selects) goes back to editing.
+  useEffect(() => {
+    if (!readSelect) return;
+    let t0 = 0;
+    let p0 = { x: 0, y: 0 };
+    const down = (e: TouchEvent) => {
+      t0 = performance.now();
+      p0 = { x: e.touches[0]?.clientX ?? 0, y: e.touches[0]?.clientY ?? 0 };
+    };
+    const up = (e: TouchEvent) => {
+      const t = e.changedTouches[0];
+      if (!t || performance.now() - t0 > 350 || Math.hypot(t.clientX - p0.x, t.clientY - p0.y) > 10) return;
+      if ((e.target as HTMLElement).closest('.read-select-bar')) return;
+      setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) exitReadSelect();
+      }, 60);
+    };
+    document.addEventListener('touchstart', down, { passive: true });
+    document.addEventListener('touchend', up, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', down);
+      document.removeEventListener('touchend', up);
+    };
+  }, [readSelect, exitReadSelect]);
+  // Leaving the page: editable again.
+  useEffect(() => () => exitReadSelect(), [exitReadSelect]);
+
   // ---- 自動連結: a word with a main page shows as a link wherever it appears, drawn over
   // the text (CSS highlights) without changing it, so it is no backlink and editing,
   // copying and sync see plain text. Not on its main page, nor where a page switched it off.
@@ -1160,28 +1213,26 @@ function BlockList({
     return null;
   };
 
-  /** Choose a word's main page among the pages that mention it (first linked, or 更換主頁面). */
+  /** Choose a word's main page among the pages whose title has it (first linked, or 更換主頁面). */
   const pickMainPage = async (word: string): Promise<EyesObject | undefined> => {
     const hits: { o: EyesObject; score: number; hint: string }[] = [];
     for (const o of space.all) {
       if (o.isArchived || o.isTemplate) continue;
       const name = o.name || '';
-      const body = allBlocks(o.blocks).map((b) => htmlToText(b.text)).join('\n');
-      const n = body.split(word).length - 1;
-      const here = o.id === editorObj?.id ? tx('這一頁・') : '';
-      if (name === word) hits.push({ o, score: 1e6 + n, hint: here + (n ? tx('標題・內文 {0} 處', n) : tx('標題')) });
-      else if (name.includes(word)) hits.push({ o, score: 1e5 + n, hint: here + (n ? tx('標題・內文 {0} 處', n) : tx('標題')) });
-      else if (n) hits.push({ o, score: n, hint: here + tx('內文 {0} 處', n) });
+      if (!name.includes(word)) continue;
+      const here = o.id === editorObj?.id ? tx('這一頁') : '';
+      // The title that is the word itself first, then the shorter titles.
+      hits.push({ o, score: (name.trim() === word ? 1e6 : 0) - name.length, hint: here });
     }
     if (!hits.length) {
-      void appAlert(tx('沒有頁面提到「{0}」，先建立它的頁面再連結。', word));
+      void appAlert(tx('沒有頁面的標題有「{0}」，先建立它的頁面再連結。', word));
       return undefined;
     }
     hits.sort((a, b) => b.score - a.score);
     const pick = await appChoose(
       tx('「{0}」的主頁面', word),
       hits.slice(0, 60).map((h) => ({ value: h.o.id, label: h.o.name || tx('未命名'), icon: h.o.icon || '📄', hint: h.hint })),
-      tx('這些頁面提到了它。選一個作為主頁面：所有頁面裡的「') + word + tx('」都會連到那裡。'),
+      tx('這些頁面的標題有它。選一個作為主頁面：所有頁面裡的「{0}」都會連到那裡。', word),
     );
     if (!pick) return undefined;
     await setSmartLink(space.space.id, word, pick);
@@ -1602,7 +1653,7 @@ function BlockList({
 
   return (
     <div
-      className={`editor${selected ? ' selecting' : ''}`}
+      className={`editor${selected ? ' selecting' : ''}${readSelect ? ' read-select' : ''}`}
       ref={rootRef}
       onCompositionStart={() => (composing.current = true)}
       onCompositionEnd={() => (composing.current = false)}
@@ -1720,7 +1771,7 @@ function BlockList({
             />
             {b.editTodo && (
               <button className="edit-todo-mark" contentEditable={false} title={tx('稍後回來：{0}', b.editTodo.name) + (b.editTodo.note ? `\n${b.editTodo.note}` : '')} aria-label={tx('稍後回來')} onClick={() => void editTodoDialog(b)}>
-                🔖
+                <Emo e="🔖" />
               </button>
             )}
           </div>
@@ -1767,6 +1818,16 @@ function BlockList({
         </Popover>
       )}
       {marquee && <div className="select-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
+      {readSelect &&
+        createPortal(
+          <div className="read-select-bar" role="status">
+            <span>{tx('跨區塊選取：拖曳選取範圍，用系統的「複製」')}</span>
+            <button className="btn small" onClick={exitReadSelect}>
+              {tx('完成')}
+            </button>
+          </div>,
+          document.body,
+        )}
       {/* Selection mode, like Anytype: a bar at the top (select all, the count, done) and one
           at the bottom (the actions). On the screen itself (a portal): an animated page
           around it must not carry it off screen. */}
@@ -1877,6 +1938,7 @@ function BlockList({
       <MobileBar
         root={rootRef}
         onSmart={() => void smartLink()}
+        onReadSelect={enterReadSelect}
         onSlash={() => {
           const fid = liveFocus();
           if (!fid) return;
@@ -2613,9 +2675,12 @@ function MobileBar({
   onMenu,
   onBlockColor,
   onSmart,
+  onReadSelect,
 }: {
   /** 自動連結 (text selected) or a linked word's choices (caret in it). */
   onSmart: () => void;
+  /** 跨區塊選取: the page read-only, so a selection can go across blocks. */
+  onReadSelect: () => void;
   /** Colour the whole block (when no text is selected). */
   onBlockColor: (k: 'color' | 'bg', c: OptionColor | null) => void;
   root: React.RefObject<HTMLDivElement | null>;
@@ -2758,6 +2823,11 @@ function MobileBar({
         </div>
       )}
       <div className="mobile-kbd-bar" ref={barRef} style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
+        {smart === 'sel' && (
+          <button className="kbd-smart" aria-label={tx('跨區塊選取')} {...tapProps(onReadSelect)}>
+            ⇕ {tx('跨區塊選取')}
+          </button>
+        )}
         {smart && (
           <button className="kbd-smart" aria-label={smart === 'in' ? tx('連結選項') : tx('自動連結')} {...tapProps(onSmart)}>
             ⇢ {smart === 'in' ? tx('連結選項') : tx('自動連結')}

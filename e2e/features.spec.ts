@@ -1676,7 +1676,7 @@ test('自動連結: once a word has a main page it is a link wherever it appears
       }
     }, word);
   const press = async () => {
-    const b = isMobile(page) ? page.locator('.mobile-kbd-bar .kbd-smart') : page.locator('.format-bar .smart-btn');
+    const b = isMobile(page) ? page.locator('.mobile-kbd-bar').getByRole('button', { name: '自動連結' }) : page.locator('.format-bar .smart-btn');
     await expect(b).toBeVisible();
     if (isMobile(page)) await b.tap();
     else await b.dispatchEvent('mousedown');
@@ -1732,4 +1732,56 @@ test('the title screen: 歡迎回來，(the space) and 點按以開始 once load
   await page.keyboard.press('Enter');
   await expect(page.locator('.splash')).toHaveCount(0);
   await expect(page.locator('.home')).toBeVisible();
+});
+
+test('phones: 跨區塊選取 lets a text selection go across blocks; a tap goes back to editing', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '跨區塊文字');
+  for (const t of ['第一段文字', '第二段文字', '第三段文字']) {
+    await page.keyboard.type(t);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(400);
+  // Text selected in the first block.
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll<HTMLElement>('.editor .editable')][0];
+    el.focus();
+    const r = document.createRange();
+    r.setStart(el.firstChild!, 2);
+    r.setEnd(el.firstChild!, 5);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  const button = page.locator('.mobile-kbd-bar').getByRole('button', { name: '跨區塊選取' });
+  await expect(button).toBeVisible();
+  await button.tap();
+  await expect(page.getByRole('status').filter({ hasText: '跨區塊選取' })).toBeVisible();
+  await expect(page.locator('.editor .editable[contenteditable="true"]')).toHaveCount(0);
+  // The selection kept, and now one can reach into the third block.
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('段文字');
+  const across = await page.evaluate(() => {
+    const els = [...document.querySelectorAll<HTMLElement>('.editor .editable')];
+    const s = getSelection()!;
+    s.extend(els[2].firstChild!, 3);
+    return s.toString().replace(/\s+/g, '|');
+  });
+  expect(across).toBe('段文字|第二段文字|第三段');
+  // 完成: editable again.
+  await page.getByRole('status').getByRole('button', { name: '完成' }).tap();
+  await expect(page.getByRole('status').filter({ hasText: '跨區塊選取' })).toHaveCount(0);
+  await expect(page.locator('.editor .editable[contenteditable="false"]')).toHaveCount(0);
+  // Again, then a quick tap on the page.
+  await page.locator('.editor .editable').first().click();
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll<HTMLElement>('.editor .editable')][1];
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  await button.tap();
+  await expect(page.locator('.editor .editable[contenteditable="true"]')).toHaveCount(0);
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await page.locator('.page-title, .title-input').first().tap();
+  await expect(page.locator('.editor .editable[contenteditable="false"]')).toHaveCount(0);
 });

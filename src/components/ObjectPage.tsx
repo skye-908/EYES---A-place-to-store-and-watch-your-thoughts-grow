@@ -21,7 +21,7 @@ import { saveTextFile, safeFileName } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI } from '../state/ui';
-import { COVERS, Cover, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
+import { COVERS, Cover, EmoText, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
 import { BlockEditor } from './editor/BlockEditor';
 import { SetView, displayName } from './sets/SetView';
@@ -148,17 +148,17 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
               <div className="head-actions">
                 {!obj.icon && layout !== 'profile' && layout !== 'todo' && (
                   <button className="btn ghost small" onClick={iconPop.open}>
-                    {tx('😀 新增圖示')}
+                    <EmoText text={tx('😀 新增圖示')} />
                   </button>
                 )}
                 {!obj.cover && (
                   <button className="btn ghost small" onClick={coverPop.open}>
-                    {tx('🖼 新增封面')}
+                    <EmoText text={tx('🖼 新增封面')} />
                   </button>
                 )}
                 {!showDescription && (
                   <button className="btn ghost small" onClick={() => void updateObject(obj.id, { featuredKeys: [...obj.featuredKeys, 'description'] })}>
-                    {tx('✎ 新增描述')}
+                    <EmoText text={tx('✏️ 新增描述')} />
                   </button>
                 )}
               </div>

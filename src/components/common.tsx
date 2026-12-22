@@ -350,6 +350,24 @@ export interface MenuItem {
   onClick: () => void;
 }
 
+/**
+ * Menu icons in the pixel style (設定 › 表情符號 › 像素): the line icons and plain
+ * symbols are drawn as the pixel pack's emoji that mean the same.
+ */
+const PIXEL_FOR: Record<string, string> = {
+  copy: '📋', bin: '🗑️', restore: '♻️', export: '📤', pin: '📌', back: '⬆️', forward: '⬇️', widget: '🧩',
+  template: '📑', close: '❌', tabs: '🗂️', star: '⭐', link: '🔗', plus: '➕', edit: '✏️', search: '🔍',
+  settings: '⚙️', home: '🏠',
+  '↑': '⬆️', '↓': '⬇️', '⇄': '🔄', '✕': '❌', '☑': '☑️', '▭': '➖', '▦': '🔲', '🗑': '🗑️', '↗': '↗️',
+  '⧉': '📑', '▶': '▶️', '▸': '▶️', '—': '➖', '⇢': '🔗', '✎': '✏️', '▫️': '⬜',
+};
+export function MenuIcon({ icon }: { icon: string }) {
+  const style = useUI((s) => s.emojiStyle);
+  const pixel = style === 'pixel' ? PIXEL_FOR[icon] : undefined;
+  if (pixel) return <span className="menu-emoji"><Emo e={pixel} /></span>;
+  return icon in ICONS ? <Icon name={icon as IconName} /> : <span className="menu-emoji"><Emo e={icon} /></span>;
+}
+
 export function MenuList({ items, onClose }: { items: (MenuItem | 'sep')[]; onClose: () => void }) {
   return (
     <div className="menu" role="menu">
@@ -366,7 +384,7 @@ export function MenuList({ items, onClose }: { items: (MenuItem | 'sep')[]; onCl
               it.onClick();
             }}
           >
-            {it.icon && (it.icon in ICONS ? <Icon name={it.icon as IconName} /> : <span className="menu-emoji"><Emo e={it.icon} /></span>)}
+            {it.icon && <MenuIcon icon={it.icon} />}
             <span className="grow">{it.label}</span>
             {it.checked && <Icon name="check" />}
             {it.hint && <span className="hint">{it.hint}</span>}

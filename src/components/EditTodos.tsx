@@ -10,7 +10,7 @@ import { sidebarCategories } from '../lib/categories';
 import { navigate, openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
-import { Icon, ObjIcon } from './common';
+import { EmoText, Icon, ObjIcon } from './common';
 import { openReminderSettings } from './Reminders';
 import { TopBar } from './TopBar';
 import { tx } from '../i18n';
@@ -193,7 +193,7 @@ export function EditTodosSection() {
     <section className="edit-todos-section" aria-label={tx('繼續編輯...')}>
       <div className="edit-todos-head">
         <button className="edit-todos-title" onClick={openContinue} title={tx('打開繼續編輯')}>
-          {tx('🔖 繼續編輯...')}
+          <EmoText text={tx('🔖 繼續編輯...')} />
         </button>
         <span className="edit-todos-count">{all.length}</span>
         <span className="grow" />
@@ -259,7 +259,7 @@ export function ContinueEditing() {
       <TopBar title={tx('繼續編輯...')} />
       <div className="page-scroll">
         <div className="page-inner narrow continue-page">
-          <h1 className="page-title">{tx('🔖 繼續編輯...')}</h1>
+          <h1 className="page-title"><EmoText text={tx('🔖 繼續編輯...')} /></h1>
           <div className="continue-stats" role="group" aria-label={tx('統計')}>
             <div className="continue-stat main">
               <b>{all.length}</b>
@@ -282,7 +282,7 @@ export function ContinueEditing() {
           </div>
           {pinnedItems.length > 0 && (
             <section className="edit-todos-pinned continue-pinned" aria-label={tx('已釘選')}>
-              <h2 className="continue-h">{tx('📌 已釘選')}</h2>
+              <h2 className="continue-h"><EmoText text={tx('📌 已釘選')} /></h2>
               {pinnedItems.map((it) => (
                 <TodoRow key={it.b.id} item={it} all={all} showPage go={go} />
               ))}
