@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
 import { addRelationToObject, createObject, createRelation, pinToHome, setBlocks, updateObject } from '../../db/repo';
@@ -1408,7 +1409,9 @@ function BlockList({
         </Popover>
       )}
       {marquee && <div className="select-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
-      {selected && (
+      {/* On the screen itself (a portal): an animated page around it must not carry it off screen. */}
+      {selected &&
+        createPortal(
         <div className="select-bar" role="toolbar" aria-label="已選取的區塊">
           <button className="icon-btn small" aria-label="結束選取" onClick={() => setSelected(null)}>
             <Icon name="close" size={16} />
@@ -1435,8 +1438,9 @@ function BlockList({
             <Icon name="bin" size={16} />
             刪除
           </button>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
       <FormatBar root={rootRef} />
       <MobileBar
         root={rootRef}

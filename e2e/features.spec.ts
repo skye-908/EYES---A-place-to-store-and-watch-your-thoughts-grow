@@ -1425,3 +1425,43 @@ test('a 純純寫作 backup comes in under a page: books, volumes and documents 
   await expect(page.locator('.toast', { hasText: '新增 0' })).toBeVisible();
   await expect(page.locator('.editor .link-card')).toHaveCount(2);
 });
+
+test('phones: on a long page reached by a swipe, the 已選取 bar is on the screen', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  await page.locator('.set .grid tbody .name-cell').first().click();
+  await expect(page.locator('.browse-bar')).toBeVisible();
+  const first = await page.locator('.title-input').textContent();
+  // A swipe to the left: the next one (it slides in).
+  await page.locator('.page-scroll').evaluate(async (el) => {
+    const w = window.innerWidth;
+    const y = window.innerHeight / 2;
+    const fire = (type: string, x: number) => {
+      const t = new Touch({ identifier: 9, target: el, clientX: x, clientY: y });
+      el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], targetTouches: type === 'touchend' ? [] : [t], changedTouches: [t] }));
+    };
+    fire('touchstart', w * 0.8);
+    for (const x of [w * 0.75, w * 0.6, w * 0.4, w * 0.3]) {
+      fire('touchmove', x);
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    fire('touchend', w * 0.3);
+  });
+  await expect(page.locator('.title-input')).not.toHaveText(first!);
+  await page.waitForTimeout(500); // the slide-in is over
+  await page.locator('.editor .editable').first().click();
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.type(`第 ${i} 行`);
+    await page.keyboard.press('Enter');
+  }
+  await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  await expect(bar).toBeVisible();
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await expect(bar.getByRole('button', { name: '複製' })).toBeInViewport();
+});

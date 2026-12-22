@@ -4853,8 +4853,11 @@ figure:hover .file-caption.empty {
 }
 
 /* ---- a page swiped in from the side (phones) */
+/* Not kept once done (backwards, not both): a transform held on the page would make
+   it the frame of everything fixed inside it, like the 已選取 bar, which then sat at
+   the bottom of a long page instead of the screen. */
 .swipe-in {
-  animation: swipe-in 0.22s ease-out both;
+  animation: swipe-in 0.22s ease-out backwards;
 }
 .swipe-in.from-left {
   animation-name: swipe-in-left;
