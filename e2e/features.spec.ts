@@ -1595,3 +1595,56 @@ test('selection bar (like Anytype): 樣式 and 上移 apply to every selected bl
   await bar.getByRole('button', { name: '結束選取' }).click();
   await expect(bar).toHaveCount(0);
 });
+
+test('across blocks, like Anytype: a text selection dragged out of its block selects whole blocks; on phones a finger slid down the tick boxes', async ({ page }) => {
+  await newPageTitled(page, '跨區塊選取');
+  for (const t of ['甲行', '乙行', '丙行', '丁行', '戊行']) {
+    await page.keyboard.type(t);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  const box = async (t: string) => (await page.locator('.editor .editable', { hasText: new RegExp(`^${t}$`) }).boundingBox())!;
+  if (!isMobile(page)) {
+    const a = await box('乙行');
+    const c = await box('丁行');
+    await page.mouse.move(a.x + 4, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 20, a.y + a.height / 2, { steps: 3 }); // still text, in its block
+    await expect(bar).toHaveCount(0);
+    await page.mouse.move(c.x + 10, c.y + c.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(bar).toContainText('已選取 3 個');
+    await expect(page.locator('.editor .block-row.selected')).toHaveText(['乙行', '丙行', '丁行']);
+    await page.keyboard.press('Delete');
+    await expect.poll(() => page.locator('.editor .editable').allTextContents()).toEqual(['甲行', '戊行', '']);
+    return;
+  }
+  // Phones: selection mode, then a finger down the tick boxes from 乙行 to 丁行.
+  await page.locator('.editor .editable', { hasText: /^甲行$/ }).click();
+  await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  await expect(bar).toContainText('已選取 1 個');
+  await page.evaluate(async () => {
+    const rows = [...document.querySelectorAll<HTMLElement>('.editor > .block-row')];
+    const row = (t: string) => rows.find((r) => r.textContent === t)!;
+    const from = row('乙行').getBoundingClientRect();
+    const to = row('丁行').getBoundingClientRect();
+    const x = from.left + 14;
+    const el = row('乙行');
+    const fire = (type: string, y: number) => {
+      const t = new Touch({ identifier: 5, target: el, clientX: x, clientY: y });
+      el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], targetTouches: type === 'touchend' ? [] : [t], changedTouches: [t] }));
+    };
+    const y0 = from.top + from.height / 2;
+    const y1 = to.top + to.height / 2;
+    fire('touchstart', y0);
+    for (let k = 1; k <= 6; k++) {
+      fire('touchmove', y0 + ((y1 - y0) * k) / 6);
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    fire('touchend', y1);
+  });
+  await expect(bar).toContainText('已選取 4 個');
+  await expect(page.locator('.editor .block-row.selected')).toHaveText(['甲行', '乙行', '丙行', '丁行']);
+});

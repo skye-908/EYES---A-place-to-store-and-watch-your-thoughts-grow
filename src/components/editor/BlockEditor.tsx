@@ -931,6 +931,10 @@ function BlockList({
    * a long-press selects text as usual.
    */
   const rowTouchStart = (id: string, e: React.TouchEvent<HTMLDivElement>) => {
+    if (!nested && selected && e.touches.length === 1) {
+      rangeTouch(id, e);
+      return;
+    }
     if (nested || selected || e.touches.length !== 1 || !window.matchMedia('(pointer: coarse)').matches) return;
     const row = e.currentTarget;
     if (row.contains(document.activeElement) && document.activeElement !== document.body) return;
@@ -1017,6 +1021,60 @@ function BlockList({
     document.addEventListener('touchcancel', finish);
     document.addEventListener('selectstart', noSelect);
     document.addEventListener('contextmenu', noSelect);
+  };
+
+  /** The page's own row (not one inside columns) at a point on the screen. */
+  const topRowAt = (x: number, y: number): HTMLElement | null => {
+    const root = rootRef.current;
+    const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+    if (!root || !hit) return null;
+    for (const row of root.querySelectorAll<HTMLElement>(':scope > .block-row')) if (row.contains(hit)) return row;
+    return null;
+  };
+  /** Blocks from index a to b (either order), added to or taken from `base`. */
+  const rangeFrom = (base: Set<string>, a: number, b: number, add: boolean) => {
+    const next = new Set(base);
+    const list = blocksRef.current;
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) if (list[i]) (add ? next.add(list[i].id) : next.delete(list[i].id));
+    return next;
+  };
+
+  /**
+   * Phones, in selection mode: a finger slid down the tick boxes (the left edge of the
+   * rows) selects every block it passes, like Anytype; begun on a ticked box, it unticks.
+   */
+  const rangeTouch = (id: string, e: React.TouchEvent<HTMLDivElement>) => {
+    const t0 = e.touches[0];
+    if (t0.clientX > e.currentTarget.getBoundingClientRect().left + 40) return; // a tap on the block itself
+    const base = new Set(selectedRef.current ?? []);
+    const add = !base.has(id);
+    const from = indexOf(id);
+    let moved = false;
+    const scroller = rootRef.current?.closest<HTMLElement>('.page-scroll');
+    const move = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      if (!t) return;
+      if (!moved && Math.abs(t.clientY - t0.clientY) < 8) return;
+      moved = true;
+      ev.preventDefault();
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        if (t.clientY < r.top + 60) scroller.scrollBy(0, -12);
+        else if (t.clientY > r.bottom - 80) scroller.scrollBy(0, 12);
+      }
+      const row = topRowAt(Math.max(t.clientX, (rootRef.current?.getBoundingClientRect().left ?? 0) + 50), t.clientY);
+      const to = row?.dataset.rowId ? indexOf(row.dataset.rowId) : -1;
+      if (to >= 0) setSelected(rangeFrom(base, from, to, add));
+    };
+    const end = (ev: TouchEvent) => {
+      if (moved) ev.preventDefault(); // no tap on the last block
+      document.removeEventListener('touchmove', move);
+      document.removeEventListener('touchend', end);
+      document.removeEventListener('touchcancel', end);
+    };
+    document.addEventListener('touchmove', move, { passive: false });
+    document.addEventListener('touchend', end, { passive: false });
+    document.addEventListener('touchcancel', end);
   };
 
   /** 稍後回來...: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
@@ -1225,6 +1283,57 @@ function BlockList({
     return () => area.removeEventListener('mousedown', onDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nested]);
+  // Computers, like Anytype: selecting text and dragging out of the block selects whole
+  // blocks instead (browsers keep a text selection inside one editable block), from the
+  // one it began in to the one under the mouse.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (nested || !root) return;
+    const onDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !window.matchMedia('(pointer: fine)').matches || selectedRef.current) return;
+      const target = e.target as HTMLElement;
+      if (!target.closest('.editable')) return;
+      const startRow = topRowAt(e.clientX, e.clientY);
+      const startId = startRow?.dataset.rowId;
+      if (!startId) return;
+      const from = indexOf(startId);
+      let blockMode = false;
+      const noSelect = (ev: Event) => ev.preventDefault();
+      const move = (ev: MouseEvent) => {
+        if (!(ev.buttons & 1)) return up();
+        const row = topRowAt(Math.max(ev.clientX, root.getBoundingClientRect().left + 40), ev.clientY);
+        const id = row?.dataset.rowId;
+        if (!id) return;
+        if (!blockMode) {
+          if (id === startId) return;
+          blockMode = true;
+          flush();
+          (document.activeElement as HTMLElement | null)?.blur();
+          document.addEventListener('selectstart', noSelect);
+        }
+        window.getSelection()?.removeAllRanges();
+        ev.preventDefault();
+        setSelected(rangeFrom(new Set(), from, indexOf(id), true));
+      };
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        document.removeEventListener('selectstart', noSelect);
+        if (blockMode) {
+          // The click that ends the drag must not tick a block off again.
+          const swallow = (ev: Event) => ev.stopPropagation();
+          window.addEventListener('click', swallow, { capture: true, once: true });
+          setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+        }
+      };
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    };
+    root.addEventListener('mousedown', onDown);
+    return () => root.removeEventListener('mousedown', onDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nested]);
+
   // Keys while blocks are selected (no text being edited).
   useEffect(() => {
     if (!selected?.size) return;
