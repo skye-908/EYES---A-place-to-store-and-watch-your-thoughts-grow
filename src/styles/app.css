@@ -5036,23 +5036,40 @@ figure:hover .file-caption.empty {
   background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
   border-color: var(--accent);
 }
-.select-bar {
+/* Selection mode (like Anytype): a bar at the top (select all, count, done), the
+   actions at the bottom as icons with their names. */
+.select-bars {
   position: fixed;
+  inset: 0;
   z-index: 30;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 18px;
+  pointer-events: none;
+}
+.select-top,
+.select-bottom {
+  position: absolute;
+  pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: min(720px, calc(100vw - 16px));
-  padding: 6px 8px;
-  border-radius: 14px;
   background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+.select-top {
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  animation: select-bar-in 0.18s ease-out;
+}
+.select-bottom {
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  gap: 2px;
+  padding: 6px;
+  border-radius: 16px;
   animation: select-bar-in 0.18s ease-out;
 }
 @keyframes select-bar-in {
@@ -5062,19 +5079,43 @@ figure:hover .file-caption.empty {
   }
 }
 .select-count {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
   font-weight: 600;
   white-space: nowrap;
-  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.select-top-btn {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 9px;
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.select-top-btn:hover {
+  background: var(--hover);
 }
 .select-act {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 3px;
   flex: none;
-  padding: 7px 10px;
-  border-radius: 9px;
+  min-width: 58px;
+  padding: 6px 8px;
+  border-radius: 10px;
   color: var(--text);
+  font-size: 12px;
   white-space: nowrap;
+}
+.select-glyph {
+  font-size: 17px;
+  line-height: 20px;
+  height: 20px;
 }
 .select-act:hover:not(:disabled) {
   background: var(--hover);
@@ -5085,23 +5126,73 @@ figure:hover .file-caption.empty {
 .select-act.danger {
   color: var(--danger);
 }
+/* 樣式: the block types, as a grid. */
+.select-types {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px 6px 8px;
+}
+.select-type {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text);
+}
+.select-type:hover {
+  background: var(--hover);
+}
+.select-type-icon {
+  font-size: 16px;
+  font-weight: 700;
+}
 @media (max-width: 720px) {
-  .select-bar {
+  /* Phones: the top bar over the page's own, the actions over the bottom navigation. */
+  .select-top {
+    top: 0;
+    bottom: auto;
     left: 0;
     right: 0;
     transform: none;
-    max-width: none;
-    bottom: var(--nav-h, 0px);
-    border-radius: 14px 14px 0 0;
-    border-bottom: none;
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 2px;
+    border-radius: 0;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    box-shadow: none;
+    min-height: 48px;
+    padding: var(--safe-top) 8px 0;
+    animation-name: select-top-in;
   }
-  .select-bar .grow {
-    display: none;
+  .select-bottom {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    justify-content: space-around;
+    border-radius: 0;
+    border: none;
+    border-top: 1px solid var(--line);
+    box-shadow: none;
+    min-height: var(--nav-h, 58px);
+    padding: 4px 4px var(--safe-bottom);
+    animation-name: select-bottom-in;
   }
-  @keyframes select-bar-in {
+  .select-act {
+    min-width: 0;
+    flex: 1;
+    padding: 6px 2px;
+  }
+  @keyframes select-top-in {
+    from {
+      opacity: 0;
+      transform: translateY(-12px);
+    }
+  }
+  @keyframes select-bottom-in {
     from {
       opacity: 0;
       transform: translateY(12px);

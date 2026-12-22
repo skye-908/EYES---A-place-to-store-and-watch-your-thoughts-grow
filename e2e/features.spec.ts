@@ -1465,3 +1465,123 @@ test('phones: on a long page reached by a swipe, the 已選取 bar is on the scr
   await expect(bar).toBeInViewport({ ratio: 1 });
   await expect(bar.getByRole('button', { name: '複製' })).toBeInViewport();
 });
+
+test('Enter in the title makes a new first line; 上方插入 / 下方插入 add a line by the selected block', async ({ page }) => {
+  await newPageTitled(page, '插入測試');
+  await page.keyboard.type('## 標題下的段落');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('第二行');
+  await page.waitForTimeout(500);
+  const texts = () => page.locator('.editor .editable').allTextContents();
+  // Enter at the end of the title: a new line above the heading, with the caret in it.
+  await page.locator('.title-input').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('最上面');
+  await expect.poll(texts).toEqual(['最上面', '標題下的段落', '第二行']);
+  // Again on an empty first line: no second empty line.
+  await page.locator('.editor .editable').first().click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await page.locator('.title-input').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.editor .editable')).toHaveCount(3);
+  await page.keyboard.type('又一次');
+  await expect.poll(texts).toEqual(['又一次', '標題下的段落', '第二行']);
+  // The selection bar: a line above / below the selection.
+  const row = page.locator('.editor .block-row', { hasText: '標題下的段落' });
+  if (isMobile(page)) {
+    await page.locator('.editor .editable', { hasText: '第二行' }).click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  } else {
+    await row.hover();
+    await row.getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  await bar.getByRole('button', { name: '更多' }).click();
+  await page.getByRole('menuitem', { name: '下方插入' }).click();
+  await expect(bar).toHaveCount(0);
+  await page.keyboard.type('插在下面');
+  const after = isMobile(page) ? ['又一次', '標題下的段落', '第二行', '插在下面'] : ['又一次', '標題下的段落', '插在下面', '第二行'];
+  await expect.poll(texts).toEqual(after);
+  // The block menu: 在上方插入一行.
+  const second = page.locator('.editor .block-row', { hasText: '第二行' });
+  if (isMobile(page)) {
+    await page.locator('.editor .editable', { hasText: '第二行' }).click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  } else {
+    await second.hover();
+    await second.getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '在上方插入一行' }).click();
+  await page.keyboard.type('插在上面');
+  await expect.poll(texts).toEqual(isMobile(page) ? ['又一次', '標題下的段落', '插在上面', '第二行', '插在下面'] : ['又一次', '標題下的段落', '插在下面', '插在上面', '第二行']);
+});
+
+test('phones: tapping a line the keyboard will cover scrolls it up at once, before the keyboard reports', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '鍵盤捲動');
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.type(`第 ${i} 行`);
+    await page.keyboard.press('Enter');
+  }
+  const insets = (s: string) => page.evaluate((v) => (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets(v), s);
+  // The keyboard was up once (320 px), then went down.
+  await insets('24,0,24,0,320');
+  await page.waitForTimeout(300);
+  await insets('24,0,24,0,0');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.evaluate(() => document.querySelector('.page-scroll')!.scrollBy(0, -10000));
+  // Tap a line low on the screen; the keyboard has not said anything yet.
+  const low = await page.evaluate(() => {
+    const els = [...document.querySelectorAll<HTMLElement>('.editor .editable')];
+    const el = els.find((e) => e.getBoundingClientRect().top > window.innerHeight * 0.72)!;
+    return el.textContent;
+  });
+  await page.locator('.editor .editable', { hasText: low! }).click();
+  await page.waitForTimeout(260);
+  const { bottom, limit } = await page.evaluate(() => ({
+    bottom: document.activeElement!.getBoundingClientRect().bottom,
+    limit: window.innerHeight - 320 - 56,
+  }));
+  expect(bottom).toBeLessThanOrEqual(limit);
+});
+
+test('selection bar (like Anytype): 樣式 and 上移 apply to every selected block; 完成 leaves', async ({ page }) => {
+  await newPageTitled(page, '多選樣式');
+  for (const t of ['甲', '乙', '丙', '丁']) {
+    await page.keyboard.type(t);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  const row = (t: string) => page.locator('.editor .block-row').filter({ has: page.locator('.editable', { hasText: new RegExp(`^${t}$`) }) });
+  if (isMobile(page)) {
+    await page.locator('.editor .editable', { hasText: /^丙$/ }).click();
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  } else {
+    await row('丙').hover();
+    await row('丙').getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  await row('丁').click();
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  await expect(bar).toContainText('已選取 2 個');
+  // 樣式: both become H3 and red.
+  await bar.getByRole('button', { name: '樣式' }).click();
+  await page.locator('.popover .select-type', { hasText: '標題 3' }).click();
+  await page.locator('.popover').getByRole('button', { name: '文字紅' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.editor .b-h3')).toHaveText(['丙', '丁']);
+  await expect(row('丙')).toHaveClass(/fg-red/);
+  await expect(row('丁')).toHaveClass(/fg-red/);
+  await expect(row('乙')).not.toHaveClass(/fg-red/);
+  // 更多 → 上移: both move up together, still selected.
+  await bar.getByRole('button', { name: '更多' }).click();
+  await page.getByRole('menuitem', { name: '上移' }).click();
+  await expect.poll(() => page.locator('.editor .editable').allTextContents()).toEqual(['甲', '丙', '丁', '乙', '']);
+  await expect(bar).toContainText('已選取 2 個');
+  await bar.getByRole('button', { name: '結束選取' }).click();
+  await expect(bar).toHaveCount(0);
+});

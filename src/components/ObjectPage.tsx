@@ -375,8 +375,8 @@ function Title({ obj, autoFocus, placeholder }: { obj: EyesObject; autoFocus: bo
       autoFocus={autoFocus}
       onSave={(name) => void updateObject(obj.id, { name })}
       onEnter={() => {
-        const first = document.querySelector<HTMLElement>('.page .editor .editable');
-        first?.focus();
+        // The page's editor makes a new first line (below the title, above everything else).
+        window.dispatchEvent(new CustomEvent('eyes:title-enter', { detail: obj.id }));
       }}
     />
   );

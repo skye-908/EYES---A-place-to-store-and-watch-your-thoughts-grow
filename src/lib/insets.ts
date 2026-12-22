@@ -11,6 +11,15 @@
 
 type Bridge = { get?: () => string };
 
+/** The keyboard's height last time it was up: used before it reports this time. */
+const KBD_KEY = 'eyes.kbdH';
+let lastKbd = 0;
+try {
+  lastKbd = Number(localStorage.getItem(KBD_KEY)) || 0;
+} catch {
+  /* no storage */
+}
+
 export function initNativeInsets(): void {
   const w = window as unknown as { EyesInsets?: Bridge; __eyesInsets?: (csv: string) => void };
   let fullHeight = window.innerHeight;
@@ -25,7 +34,17 @@ export function initNativeInsets(): void {
       kbd = next;
       s.setProperty('--kbd-h', `${kbd}px`);
       document.documentElement.classList.toggle('kbd-open', ime > 0);
-      if (kbd) setTimeout(revealFocused, 60);
+      if (kbd) {
+        if (kbd !== lastKbd) {
+          lastKbd = kbd;
+          try {
+            localStorage.setItem(KBD_KEY, String(kbd));
+          } catch {
+            /* no storage */
+          }
+        }
+        requestAnimationFrame(() => revealFocused());
+      }
     }
     s.setProperty('--native-top', `${top}px`);
     s.setProperty('--native-right', `${right}px`);
@@ -43,22 +62,64 @@ export function initNativeInsets(): void {
   };
   read();
   window.addEventListener('resize', read);
-  document.addEventListener('focusin', () => setTimeout(revealFocused, 250));
+  // A field tapped while the keyboard is down: it is coming up, as tall as last time.
+  // Scroll now, along with it, instead of once it has finished opening.
+  document.addEventListener('focusin', () => {
+    if (!kbd && lastKbd && window.matchMedia('(pointer: coarse)').matches) setTimeout(() => revealFocused(lastKbd), 30);
+    else setTimeout(() => revealFocused(), 120);
+  });
   // The first insets can arrive just after the page starts.
   setTimeout(read, 300);
   setTimeout(read, 1500);
 }
 
-/** Scroll the field being edited into view when the keyboard (or a bar above it) would hide it. */
-export function revealFocused(): void {
+/**
+ * Scroll the line being edited into view when the keyboard (or a bar above it)
+ * would hide it: the caret's line, not the whole block (a long paragraph is
+ * taller than what is left above the keyboard). `expectKbd`: the keyboard is on
+ * its way up and will be this tall.
+ */
+export function revealFocused(expectKbd = 0): void {
   const el = document.activeElement as HTMLElement | null;
   if (!el || el === document.body || !el.matches('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
-  const r = el.getBoundingClientRect();
+  const sel = window.getSelection();
+  let r = el.getBoundingClientRect();
+  if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+    const rects = sel.getRangeAt(0).getClientRects();
+    const c = rects[rects.length - 1] ?? sel.getRangeAt(0).getBoundingClientRect();
+    if (c && (c.height || c.top)) r = c as DOMRect;
+  }
   const root = getComputedStyle(document.documentElement);
-  const kbd = parseFloat(root.getPropertyValue('--kbd-h')) || 0;
+  const kbd = Math.max(parseFloat(root.getPropertyValue('--kbd-h')) || 0, expectKbd);
   const vv = window.visualViewport;
   // The visible bottom: above the keyboard and the editing bar (about 56px).
-  const bottom = (vv ? vv.height + vv.offsetTop : window.innerHeight) - kbd - (document.body.classList.contains('editing') ? 56 : 8);
+  const bottom = (vv ? vv.height + vv.offsetTop : window.innerHeight) - kbd - (document.body.classList.contains('editing') || expectKbd ? 56 : 8);
   const top = 56;
-  if (r.bottom > bottom || r.top < top) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const gap = 24;
+  let delta = 0;
+  if (r.bottom > bottom - 4) delta = r.bottom - (bottom - gap);
+  else if (r.top < top) delta = r.top - top - gap;
+  if (!delta) return;
+  let box: HTMLElement | null = el.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  if (!box) {
+    el.scrollIntoView({ block: 'center' });
+    return;
+  }
+  quickScroll(box, delta);
+}
+
+/** A short scroll (140 ms), quicker than the browser's smooth one. */
+let scrolling = 0;
+function quickScroll(box: HTMLElement, delta: number): void {
+  const run = ++scrolling;
+  const from = box.scrollTop;
+  const t0 = performance.now();
+  const step = (t: number) => {
+    if (run !== scrolling) return;
+    const k = Math.min(1, (t - t0) / 140);
+    box.scrollTop = from + delta * (1 - (1 - k) ** 3);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }

@@ -163,6 +163,10 @@ function BlockList({
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
   /** Selection mode (a two-second long-press, or 選取 in the block menu): the selected blocks; null when off. */
   const [selected, setSelected] = useState<Set<string> | null>(null);
+  const selectedRef = useRef(selected);
+  const stylePop = usePopover();
+  const morePop = usePopover();
+  selectedRef.current = selected;
   const iconPop = usePopover();
   const [iconBlockId, setIconBlockId] = useState<string | null>(null);
   const [relPick, setRelPick] = useState<{ anchor: Anchor; pick: (key: string) => void } | null>(null);
@@ -233,6 +237,33 @@ function BlockList({
   // ---- helpers
 
   const indexOf = (id: string) => blocksRef.current.findIndex((b) => b.id === id);
+
+  /** A new empty line at `index`, with the caret in it. */
+  const insertLineAt = (index: number) => {
+    const list = blocksRef.current;
+    const at = Math.max(0, Math.min(index, list.length));
+    const line = mkBlock('text', '', at < list.length && list[at].indent ? { indent: list[at].indent } : {});
+    const next = [...list];
+    next.splice(at, 0, line);
+    commit(next, { id: line.id, at: 'start' });
+  };
+
+  // Enter in the page's title: a new first line (or the empty one already there).
+  useEffect(() => {
+    if (nested || !editorObj) return;
+    const onTitleEnter = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== editorObj.id) return;
+      const first = blocksRef.current[0];
+      const blank = (h: string) => !h.replace(/<br\s*\/?>|&nbsp;/g, ' ').replace(/<[^>]*>/g, '').trim();
+      if (first && first.type === 'text' && blank(first.text) && !first.indent) {
+        pendingFocus.current = { id: first.id, at: 'start' };
+        setLocal((b) => [...b]);
+      } else insertLineAt(0);
+    };
+    window.addEventListener('eyes:title-enter', onTitleEnter);
+    return () => window.removeEventListener('eyes:title-enter', onTitleEnter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nested, editorObj?.id]);
   const elOf = (id: string) => rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${id}"]`) ?? null;
 
   const patchBlock = useCallback(
@@ -1066,6 +1097,47 @@ function BlockList({
       setSelected(null);
       showToast(`已刪除 ${list.length} 個區塊`);
     },
+    /** The selected blocks one step up or down (together). */
+    move: (dir: -1 | 1) => {
+      const sel = selectedRef.current;
+      if (!sel?.size) return;
+      const next = [...blocksRef.current];
+      const order = dir < 0 ? next.map((_, i) => i) : next.map((_, i) => next.length - 1 - i);
+      for (const i of order) {
+        const j = i + dir;
+        if (j < 0 || j >= next.length) continue;
+        if (sel.has(next[i].id) && !sel.has(next[j].id)) [next[i], next[j]] = [next[j], next[i]];
+      }
+      commit(next);
+    },
+    /** A type, or a text colour / background ('' for none), for every selected text block. */
+    style: (patch: { type?: BlockType; color?: OptionColor | ''; bg?: OptionColor | ''; align?: BlockAlign }) => {
+      const sel = selectedRef.current;
+      if (!sel?.size) return;
+      commit(
+        blocksRef.current.map((b) => {
+          if (!sel.has(b.id) || !TEXTLIKE.includes(b.type)) return b;
+          const next: Block = { ...b };
+          if (patch.type) {
+            next.type = patch.type;
+            if (!LIST_TYPES.includes(patch.type)) next.indent = 0;
+            if (patch.type === 'callout' && !b.icon) next.icon = '💡';
+            if (patch.type === 'code') next.text = escapeHtml(htmlToText(b.text));
+          }
+          if (patch.color !== undefined) next.color = patch.color || undefined;
+          if (patch.bg !== undefined) next.bg = patch.bg || undefined;
+          if (patch.align !== undefined && next.type !== 'code') next.align = patch.align === 'left' ? undefined : patch.align;
+          return next;
+        }),
+      );
+    },
+    /** A new line above the first selected block, or below the last. */
+    insert: (where: 'above' | 'below') => {
+      const list = selectedBlocks();
+      if (!list.length) return;
+      setSelected(null);
+      insertLineAt(where === 'above' ? indexOf(list[0].id) : indexOf(list[list.length - 1].id) + 1);
+    },
     duplicate: () => {
       const list = selectedBlocks();
       if (!list.length) return;
@@ -1204,6 +1276,8 @@ function BlockList({
       items.push('sep');
     }
     items.push(
+      { label: '在上方插入一行', icon: '↑', onClick: () => insertLineAt(indexOf(b.id)) },
+      { label: '在下方插入一行', icon: '↓', onClick: () => insertLineAt(indexOf(b.id) + 1) },
       ...(!nested ? [{ label: '選取多個區塊…', icon: '☑', onClick: () => startSelect(b.id) }] : []),
       { label: '上移', icon: 'back', onClick: () => i > 0 && moveBlock(b.id, blocks[i - 1].id, false) },
       { label: '下移', icon: 'forward', onClick: () => i < blocks.length - 1 && moveBlock(b.id, blocks[i + 1].id, true) },
@@ -1409,36 +1483,87 @@ function BlockList({
         </Popover>
       )}
       {marquee && <div className="select-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
-      {/* On the screen itself (a portal): an animated page around it must not carry it off screen. */}
+      {/* Selection mode, like Anytype: a bar at the top (select all, the count, done) and one
+          at the bottom (the actions). On the screen itself (a portal): an animated page
+          around it must not carry it off screen. */}
       {selected &&
         createPortal(
-        <div className="select-bar" role="toolbar" aria-label="已選取的區塊">
-          <button className="icon-btn small" aria-label="結束選取" onClick={() => setSelected(null)}>
-            <Icon name="close" size={16} />
-          </button>
-          <span className="select-count">已選取 {selected.size} 個</span>
-          <span className="grow" />
-          <button className="select-act" onClick={selectActions.all}>
-            {selected.size === blocks.length ? '全不選' : '全選'}
-          </button>
-          <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.copy()}>
-            <Icon name="copy" size={16} />
-            複製
-          </button>
-          <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.cut()}>
-            ✂ 剪下
-          </button>
-          <button className="select-act" disabled={!readBlockClip()?.blocks.length} onClick={selectActions.paste}>
-            📋 貼上
-          </button>
-          <button className="select-act" disabled={!selected.size} onClick={selectActions.duplicate}>
-            ⧉ 建立副本
-          </button>
-          <button className="select-act danger" disabled={!selected.size} onClick={selectActions.remove}>
-            <Icon name="bin" size={16} />
-            刪除
-          </button>
-        </div>,
+          <div className="select-bars" role="toolbar" aria-label="已選取的區塊">
+            <div className="select-top">
+              <button className="select-top-btn" onClick={selectActions.all}>
+                {selected.size === blocks.length ? '全不選' : '全選'}
+              </button>
+              <span className="select-count">{selected.size ? `已選取 ${selected.size} 個` : '點選區塊來選取'}</span>
+              <button className="select-top-btn done" aria-label="結束選取" onClick={() => setSelected(null)}>
+                完成
+              </button>
+            </div>
+            <div className="select-bottom">
+              <button className="select-act danger" disabled={!selected.size} onClick={selectActions.remove}>
+                <Icon name="bin" size={20} />
+                <span>刪除</span>
+              </button>
+              <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.copy()}>
+                <Icon name="copy" size={20} />
+                <span>複製</span>
+              </button>
+              <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.cut()}>
+                <span className="select-glyph">✂</span>
+                <span>剪下</span>
+              </button>
+              <button className="select-act" disabled={!readBlockClip()?.blocks.length} onClick={selectActions.paste}>
+                <span className="select-glyph">📋</span>
+                <span>貼上</span>
+              </button>
+              <button className="select-act" disabled={!selectedBlocks().some((b) => TEXTLIKE.includes(b.type))} onClick={stylePop.open}>
+                <span className="select-glyph">Aa</span>
+                <span>樣式</span>
+              </button>
+              <button className="select-act" disabled={!selected.size} onClick={morePop.open}>
+                <Icon name="more" size={20} />
+                <span>更多</span>
+              </button>
+            </div>
+            {stylePop.anchor && (
+              <Popover anchor={stylePop.anchor} onClose={stylePop.close} width={300}>
+                <div className="menu-header">轉換為</div>
+                <div className="select-types">
+                  {SLASH_ITEMS.filter((x) => x.type && TEXTLIKE.includes(x.type)).map((it) => (
+                    <button key={it.id} className="select-type" onClick={() => selectActions.style({ type: it.type! })}>
+                      <span className="select-type-icon">{it.icon}</span>
+                      {it.label}
+                    </button>
+                  ))}
+                </div>
+                <BlockStyle
+                  block={selectedBlocks().find((b) => TEXTLIKE.includes(b.type)) ?? mkBlock()}
+                  patch={(p) =>
+                    selectActions.style({
+                      ...('color' in p ? { color: p.color ?? '' } : {}),
+                      ...('bg' in p ? { bg: p.bg ?? '' } : {}),
+                      ...('align' in p ? { align: p.align ?? 'left' } : {}),
+                    })
+                  }
+                />
+              </Popover>
+            )}
+            {morePop.anchor && (
+              <Popover anchor={morePop.anchor} onClose={morePop.close} width={220}>
+                <MenuList
+                  onClose={morePop.close}
+                  items={[
+                    { label: '上方插入', icon: '↑', onClick: () => selectActions.insert('above') },
+                    { label: '下方插入', icon: '↓', onClick: () => selectActions.insert('below') },
+                    'sep',
+                    { label: '上移', icon: 'back', onClick: () => selectActions.move(-1) },
+                    { label: '下移', icon: 'forward', onClick: () => selectActions.move(1) },
+                    'sep',
+                    { label: '建立副本', icon: 'copy', onClick: selectActions.duplicate },
+                  ]}
+                />
+              </Popover>
+            )}
+          </div>,
           document.body,
         )}
       <FormatBar root={rootRef} />
