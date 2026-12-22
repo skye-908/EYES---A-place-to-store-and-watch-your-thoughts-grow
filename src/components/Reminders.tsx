@@ -50,7 +50,7 @@ export async function ensureNotifyPermission(): Promise<boolean> {
 async function notifyNow(title: string, body: string): Promise<void> {
   if (isTauri()) {
     const n = await import('@tauri-apps/plugin-notification');
-    if (await n.isPermissionGranted()) n.sendNotification({ title, body });
+    if (await n.isPermissionGranted()) n.sendNotification({ title, body, ...LOOK });
   } else if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
 }
 
@@ -69,6 +69,13 @@ const idOf = (s: string) => {
 
 let timers: number[] = [];
 
+/**
+ * The notifications' small icon (the white eye, ic_notification.png in res/drawable-*)
+ * and its tint. Given with each notification: the notification plugin takes no
+ * settings in tauri.conf.json (any there stop the app from starting).
+ */
+const LOOK = { icon: 'ic_notification', iconColor: '#5BA83A' };
+
 /** Schedule this space's reminders (replacing the previous ones). */
 async function schedule(items: Item[], left: number): Promise<void> {
   timers.forEach((t) => clearTimeout(t));
@@ -83,12 +90,12 @@ async function schedule(items: Item[], left: number): Promise<void> {
     if (before.length) await n.cancel(before);
     const ids: number[] = [];
     for (const i of future) {
-      n.sendNotification({ id: i.id, title: `該編輯「${i.name}」了`, body: i.note || '稍後回來的提醒', schedule: n.Schedule.at(new Date(i.at), false, true) });
+      n.sendNotification({ id: i.id, title: `該編輯「${i.name}」了`, body: i.note || '稍後回來的提醒', schedule: n.Schedule.at(new Date(i.at), false, true), ...LOOK });
       ids.push(i.id);
     }
     if (s.summaryOn && left > 0) {
       const [h, m] = s.time.split(':').map(Number);
-      n.sendNotification({ id: SUMMARY_ID, title: 'EYES 繼續編輯', body: summaryText(s, left), schedule: n.Schedule.interval({ hour: h, minute: m }, true) });
+      n.sendNotification({ id: SUMMARY_ID, title: 'EYES 繼續編輯', body: summaryText(s, left), schedule: n.Schedule.interval({ hour: h, minute: m }, true), ...LOOK });
       ids.push(SUMMARY_ID);
     }
     await setMeta('reminders.ids', ids);

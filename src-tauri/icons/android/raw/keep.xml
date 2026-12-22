@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The notification icon is looked up by name (tauri.conf.json → plugins.notification.icon,
+<!-- The notification icon is looked up by name (Reminders.tsx gives it with each notification,
      scripts/android-progress.mjs), so the release build's resource shrinking must keep it. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_notification" />
