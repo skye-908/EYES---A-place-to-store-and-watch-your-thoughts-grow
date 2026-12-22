@@ -160,6 +160,21 @@ describe('backup and merge', () => {
     expect(again.added + again.updated).toBe(0);
   });
 
+  it('a backup without pictures is small, and restoring it keeps the pictures already there', async () => {
+    const space = await repo.ensureFirstSpace();
+    const fileId = await repo.addFile(space.id, 'cover.png', 'image/png', new Uint8Array(200_000).fill(7).buffer);
+    const page = await repo.createObject(space.id, typeId(space.id, 'page'), { name: 'with a picture' });
+    const full = JSON.stringify(await exportBackup(space.id));
+    const light = await exportBackup(space.id, false);
+    expect(light.files).toEqual([]);
+    expect(JSON.stringify(light).length).toBeLessThan(full.length / 3);
+    await repo.updateObject(page.id, { name: 'changed here' });
+    await importBackup(parseBackup(JSON.stringify(light)));
+    const kept = await db.files.get(fileId);
+    expect(kept?.data.byteLength).toBe(200_000);
+    expect(kept?.deletedAt).toBeFalsy();
+  });
+
   it('rejects files that are not backups', () => {
     expect(() => parseBackup('{"x":1}')).toThrow();
     expect(() => parseBackup('not json')).toThrow();

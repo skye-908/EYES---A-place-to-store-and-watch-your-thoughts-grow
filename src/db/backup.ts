@@ -25,7 +25,11 @@ export interface Backup {
 
 export type BackupFile = Omit<EyesFile, 'data'> & { data: string };
 
-export async function exportBackup(spaceId?: string): Promise<Backup> {
+/**
+ * `withFiles: false`: the pictures and attachments are left out (a small backup of
+ * the text). Restoring it leaves the files already there as they are.
+ */
+export async function exportBackup(spaceId?: string, withFiles = true): Promise<Backup> {
   const bySpace = <T extends { spaceId: string }>(rows: T[]) => (spaceId ? rows.filter((r) => r.spaceId === spaceId) : rows);
   const [spaces, types, relations, objects, widgets, files, dev] = await Promise.all([
     db.spaces.toArray(),
@@ -46,7 +50,7 @@ export async function exportBackup(spaceId?: string): Promise<Backup> {
     relations: bySpace(relations),
     objects: bySpace(objects),
     widgets: bySpace(widgets),
-    files: bySpace(files).map((f) => ({ ...f, data: f.deletedAt ? '' : toBase64(f.data) })),
+    files: withFiles ? bySpace(files).map((f) => ({ ...f, data: f.deletedAt ? '' : toBase64(f.data) })) : [],
   };
 }
 

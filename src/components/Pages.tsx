@@ -619,13 +619,13 @@ export function Settings() {
     });
   }, []);
 
-  const doExport = async (all: boolean) => {
+  const doExport = async (all: boolean, withFiles = true) => {
     const stamp = formatDate(Date.now()).replace(/\//g, '-');
     try {
       showToast('正在準備備份…');
-      const data = await exportBackup(all ? undefined : space.space.id);
+      const data = await exportBackup(all ? undefined : space.space.id, withFiles);
       let shown = -1;
-      const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}-${stamp}.json`, JSON.stringify(data), 'json', (done) => {
+      const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}${withFiles ? '' : '-不含圖片'}-${stamp}.json`, JSON.stringify(data), 'json', (done) => {
         const pct = Math.floor(done * 10) * 10;
         if (pct !== shown && pct < 100) showToast(`正在匯出備份… ${pct}%`);
         shown = pct;
@@ -797,6 +797,9 @@ export function Settings() {
             <div className="row gap wrap">
               <button className="btn" onClick={() => void doExport(false)}>
                 <Icon name="export" /> 匯出此空間
+              </button>
+              <button className="btn" onClick={() => void doExport(false, false)} title="只有文字和結構，檔案小；還原時不會動到已有的圖片">
+                <Icon name="export" /> 匯出此空間（不含圖片）
               </button>
               <button className="btn" onClick={() => void doExport(true)}>
                 <Icon name="export" /> 匯出全部
