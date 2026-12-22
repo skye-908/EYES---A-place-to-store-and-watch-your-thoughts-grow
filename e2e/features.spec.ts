@@ -1718,3 +1718,18 @@ test('自動連結: once a word has a main page it is a link wherever it appears
   await expect(page.locator('.title-input')).toHaveText('戰鬥紀錄');
   await expect.poll(linked).toEqual(['賽琳']);
 });
+
+test('the title screen: 歡迎回來，(the space) and 點按以開始 once loaded; a key or tap goes in', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('eyes.startScreen', 'on'));
+  await page.goto('/');
+  const title = page.getByRole('button', { name: '點按以開始' });
+  await expect(title).toBeVisible();
+  await expect(title.locator('.splash-welcome')).toHaveText('歡迎回來，我的空間');
+  await expect(title.locator('.splash-start')).toHaveText('點按以開始');
+  // Still there until asked.
+  await page.waitForTimeout(1500);
+  await expect(title).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.splash')).toHaveCount(0);
+  await expect(page.locator('.home')).toBeVisible();
+});

@@ -21,7 +21,7 @@ import { useBackClose } from './state/backClose';
 import { startAutoSync } from './sync/controller';
 import { DialogHost } from './components/dialogs';
 import { createWithTemplate } from './components/newObject';
-import { tx } from './i18n';
+import { lang, tx } from './i18n';
 
 function useTheme() {
   const theme = useUI((s) => s.theme);
@@ -78,7 +78,7 @@ export default function App() {
 }
 
 /** The loading screen's logo, bar and words (also in index.html, shown before the code loads). */
-function SplashArt() {
+function SplashArt({ welcome }: { welcome?: string }) {
   return (
     <div className="splash-art">
       <img className="splash-eye" src="./splash-eye.png" alt="" />
@@ -86,34 +86,72 @@ function SplashArt() {
         {/* Continues the bar index.html started: its animation counts from the page load. */}
         <span style={{ animationDelay: `-${Math.round(performance.now())}ms` }} />
       </div>
-      <p className="splash-text">
-        Entering Vault…
-        <br />
-        {tx('正在進入系統……')}
-      </p>
+      {welcome ? (
+        <p className="splash-text splash-welcome">{welcome}</p>
+      ) : (
+        <p className="splash-text">
+          Entering Vault…
+          {lang === 'zh' && (
+            <>
+              <br />
+              正在進入系統……
+            </>
+          )}
+        </p>
+      )}
     </div>
   );
 }
 
-/** Once the space is open, the loading screen stays a moment (its bar fills), then fades away. */
+/**
+ * Once the space is open, the loading screen's bar fills, then it becomes a title
+ * screen, like a game's: 歡迎回來，(the space) and a slowly blinking 點按以開始. A tap,
+ * click or key goes in. (Browsers driven by tests go straight in, unless a test asks
+ * for the title screen with eyes.startScreen.)
+ */
 function SplashOut() {
-  const [phase, setPhase] = useState<'show' | 'fade' | 'gone'>(() => (splashShown ? 'gone' : 'show'));
+  const space = useSpace();
+  const [phase, setPhase] = useState<'show' | 'title' | 'fade' | 'gone'>(() => (splashShown ? 'gone' : 'show'));
+  const skipTitle = (() => {
+    try {
+      return navigator.webdriver && localStorage.getItem('eyes.startScreen') !== 'on';
+    } catch {
+      return false;
+    }
+  })();
   useEffect(() => {
-    if (phase === 'gone') return;
+    if (phase !== 'show') return;
     splashShown = true;
     const left = Math.max(0, SPLASH_MS - (performance.now() - splashStart));
-    const a = setTimeout(() => setPhase('fade'), left);
-    const b = setTimeout(() => setPhase('gone'), left + 350);
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-    };
+    const a = setTimeout(() => setPhase(skipTitle ? 'fade' : 'title'), left);
+    return () => clearTimeout(a);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (phase === 'fade') {
+      const b = setTimeout(() => setPhase('gone'), 350);
+      return () => clearTimeout(b);
+    }
+    if (phase !== 'title') return;
+    const go = (e: Event) => {
+      e.preventDefault();
+      setPhase('fade');
+    };
+    window.addEventListener('keydown', go, { once: true });
+    return () => window.removeEventListener('keydown', go);
+  }, [phase]);
   if (phase === 'gone') return null;
+  const title = phase === 'title' || (phase === 'fade' && !skipTitle);
   return (
-    <div className={`splash overlay ${phase === 'fade' ? 'fade' : ''}`} aria-hidden="true">
-      <SplashArt />
+    <div
+      className={`splash overlay ${title ? 'title' : ''} ${phase === 'fade' ? 'fade' : ''}`}
+      aria-hidden={title ? undefined : true}
+      role={title ? 'button' : undefined}
+      aria-label={title ? tx('點按以開始') : undefined}
+      onPointerDown={title ? () => setPhase('fade') : undefined}
+    >
+      <SplashArt welcome={title ? tx('歡迎回來，{0}', space.space.name || tx('我的空間')) : undefined} />
+      {title && <p className="splash-start">{lang === 'en' ? '-Press Start-' : tx('點按以開始')}</p>}
     </div>
   );
 }

@@ -3977,6 +3977,54 @@ figure:hover .file-caption.empty {
 .splash.overlay.fade {
   opacity: 0;
 }
+/* The title screen once loaded: a tap anywhere goes in (the tap stays on it while it fades). */
+.splash.overlay.title {
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.splash-welcome {
+  text-align: center;
+  animation: splash-welcome-in 0.5s ease-out both;
+}
+@keyframes splash-welcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+/* 點按以開始 / -Press Start-: blinking slowly, like a game's title screen. */
+.splash-start {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(12vh + var(--safe-bottom, 0px));
+  margin: 0;
+  text-align: center;
+  font-family: 'Exo 2', 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  color: #8fd13a;
+  animation: splash-start-blink 1.6s ease-in-out infinite;
+}
+@keyframes splash-start-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.12;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-start {
+    animation-duration: 3.2s;
+  }
+}
+/* index.html's loading screen before the app runs: the Chinese line only in Chinese. */
+html[lang='en'] .zh-line {
+  display: none;
+}
 #root > .boot.splash {
   height: 100vh;
   display: flex;

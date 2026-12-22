@@ -976,4 +976,6 @@ export const EN: Record<string, string> = {
   "打開「我的任務」切換看板與表格檢視": "Open “My tasks” and switch between the kanban and table views",
   "在<b>資料庫</b>建立自己的類型與關聯": "Make your own types and properties in the <b>Library</b>",
   "所有資料都儲存在這台裝置上，離線也能使用。可在設定中匯出備份，並在另一台裝置合併匯入。": "All data is kept on this device and works offline. Export a backup in Settings and merge it on another device.",
+  "歡迎回來，{0}": "Welcome back, {0}",
+  "點按以開始": "Press Start",
 };

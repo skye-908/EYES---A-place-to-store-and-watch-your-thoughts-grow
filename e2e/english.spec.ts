@@ -48,3 +48,19 @@ test('English: a page, its block menu and the selection bar', async ({ page }) =
   await expect(bar).toContainText('1 selected');
   await expect(bar.getByRole('button', { name: 'Copy' })).toBeVisible();
 });
+
+test('the title screen in English: Welcome back, the space; -Press Start- blinking; a tap goes in', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('eyes.startScreen', 'on'));
+  await page.goto('/');
+  const title = page.getByRole('button', { name: 'Press Start' });
+  await expect(title).toBeVisible();
+  await expect(title.locator('.splash-welcome')).toHaveText('Welcome back, My space');
+  await expect(title.locator('.splash-start')).toHaveText('-Press Start-');
+  // Entering Vault… only once while loading (no Chinese line in English).
+  await expect(page.locator('.splash-text', { hasText: '正在進入系統' })).toHaveCount(0);
+  const blink = await title.locator('.splash-start').evaluate((el) => getComputedStyle(el).animationName);
+  expect(blink).toBe('splash-start-blink');
+  await title.click();
+  await expect(page.locator('.splash')).toHaveCount(0);
+  await expect(page.locator('.home')).toBeVisible();
+});
