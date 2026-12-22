@@ -1,50 +1,66 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// A file the fake plugin keeps in memory, written and read in pieces as on Android.
+// The app side (src-tauri/src/bigfile.rs) as a fake: one file, written in text
+// pieces and read back in byte pieces cut anywhere (whole characters handed back).
 let stored = new Uint8Array(0);
-let calls = 0;
+let readAt = 0;
+let rest = new Uint8Array(0);
+const pieces: string[] = [];
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: async (cmd: string, args: { data: number[] }) => {
-    expect(cmd).toBe('plugin:fs|write');
-    expect(Array.isArray(args.data)).toBe(true); // a plain list (what Android's IPC can carry)
-    expect(args.data.length).toBeLessThanOrEqual(512 * 1024);
-    calls++;
-    const next = new Uint8Array(stored.length + args.data.length);
-    next.set(stored);
-    next.set(args.data, stored.length);
-    stored = next;
-    return args.data.length;
-  },
-}));
-vi.mock('@tauri-apps/plugin-fs', () => ({
-  open: async (_path: string, opts: { write?: boolean }) => {
-    let at = 0;
-    if (opts.write) stored = new Uint8Array(0);
-    return {
-      rid: 1,
-      close: async () => undefined,
-      read: async (buf: Uint8Array) => {
-        const n = Math.min(buf.length, stored.length - at);
-        buf.set(stored.subarray(at, at + n));
-        at += n;
-        return n === 0 ? null : n;
-      },
-    };
+  invoke: async (cmd: string, args?: { text?: string }) => {
+    switch (cmd) {
+      case 'bigfile_open_write':
+        stored = new Uint8Array(0);
+        return null;
+      case 'bigfile_write': {
+        pieces.push(args!.text!);
+        // A JSON string over the bridge: a lone half of a surrogate pair would not survive.
+        expect(/[\ud800-\udbff]$|^[\udc00-\udfff]/.test(args!.text!)).toBe(false);
+        const add = new TextEncoder().encode(args!.text!);
+        const next = new Uint8Array(stored.length + add.length);
+        next.set(stored);
+        next.set(add, stored.length);
+        stored = next;
+        return null;
+      }
+      case 'bigfile_close_write':
+        return null;
+      case 'bigfile_open_read':
+        readAt = 0;
+        rest = new Uint8Array(0);
+        return null;
+      case 'bigfile_read': {
+        const n = Math.min(777_777, stored.length - readAt);
+        const buf = new Uint8Array(rest.length + n);
+        buf.set(rest);
+        buf.set(stored.subarray(readAt, readAt + n), rest.length);
+        readAt += n;
+        if (!buf.length) return null;
+        let valid = buf.length;
+        while (valid > 0 && (buf[valid - 1] & 0xc0) === 0x80) valid--; // continuation bytes
+        if (valid > 0 && buf[valid - 1] >= 0xc0) {
+          const need = buf[valid - 1] >= 0xf0 ? 4 : buf[valid - 1] >= 0xe0 ? 3 : 2;
+          if (buf.length - (valid - 1) < need) valid--;
+          else valid = buf.length;
+        } else valid = buf.length;
+        rest = buf.slice(valid);
+        return new TextDecoder().decode(buf.subarray(0, valid));
+      }
+    }
+    throw new Error(cmd);
   },
 }));
 
-describe('big files on Android, in pieces', () => {
-  it('writes and reads back a multi-MB backup exactly, Chinese text across piece borders included', async () => {
+describe('big files on Android, in text pieces', () => {
+  it('writes and reads back a multi-MB backup exactly: Chinese, emoji across piece borders', async () => {
     const { writeInChunks, readInChunks } = await import('../src/lib/platform');
-    const text = JSON.stringify({ pages: Array.from({ length: 30000 }, (_, i) => ({ name: `能力評估報告 ${i}`, body: '【無形之手·必死合約】'.repeat(5) })) });
-    const bytes = new TextEncoder().encode(text);
-    expect(bytes.length).toBeGreaterThan(2 * 1024 * 1024);
-    await writeInChunks('content://x', bytes);
-    expect(calls).toBe(Math.ceil(bytes.length / (512 * 1024)));
-    let diff = -1;
-    for (let i = 0; i < bytes.length && diff < 0; i++) if (stored[i] !== bytes[i]) diff = i;
-    expect(diff, `first difference at ${diff}: ${stored[diff]} vs ${bytes[diff]}`).toBe(-1);
-    expect(stored.length).toBe(bytes.length);
+    const text = JSON.stringify({ pages: Array.from({ length: 60000 }, (_, i) => ({ name: `能力評估報告 ${i} 😀`, body: '【無形之手·必死合約】🎲'.repeat(3) })) });
+    expect(text.length).toBeGreaterThan(3 * 1024 * 1024);
+    const seen: number[] = [];
+    await writeInChunks('content://x', text, (d) => seen.push(d));
+    expect(pieces.length).toBeGreaterThan(2);
+    expect(pieces.join('')).toBe(text);
+    expect(seen.at(-1)).toBe(1);
     expect(await readInChunks('content://x')).toBe(text);
   });
 });

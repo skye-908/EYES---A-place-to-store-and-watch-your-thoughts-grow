@@ -4,6 +4,7 @@
 //! Markdown export, and the two pieces of Google sign-in that a webview cannot
 //! do itself (see `oauth`).
 
+mod bigfile;
 mod oauth;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -13,7 +14,16 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![oauth::oauth_listen, oauth::google_token])
+        .manage(bigfile::BigFile::default())
+        .invoke_handler(tauri::generate_handler![
+            oauth::oauth_listen,
+            oauth::google_token,
+            bigfile::bigfile_open_write,
+            bigfile::bigfile_write,
+            bigfile::bigfile_close_write,
+            bigfile::bigfile_open_read,
+            bigfile::bigfile_read
+        ])
         .run(tauri::generate_context!())
         .expect("error while running EYES");
 }

@@ -2,7 +2,7 @@
 
 export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export async function saveTextFile(fileName: string, text: string, ext: 'json' | 'md'): Promise<boolean> {
+export async function saveTextFile(fileName: string, text: string, ext: 'json' | 'md', progress?: (done: number) => void): Promise<boolean> {
   if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
     const { writeTextFile } = await import('@tauri-apps/plugin-fs');
@@ -11,7 +11,7 @@ export async function saveTextFile(fileName: string, text: string, ext: 'json' |
       filters: [{ name: ext === 'json' ? 'EYES 備份' : 'Markdown', extensions: [ext] }],
     });
     if (!path) return false;
-    if (onAndroid()) await writeInChunks(path, new TextEncoder().encode(text));
+    if (onAndroid()) await writeInChunks(path, text, progress);
     else await writeTextFile(path, text);
     return true;
   }
@@ -122,45 +122,42 @@ export function safeFileName(name: string): string {
 
 const onAndroid = () => /android/i.test(navigator.userAgent);
 
-// On Android a call's data goes between the page and the app as a JSON list of
-// numbers, one per byte: a backup with its pictures (tens of MB) in one call is a
-// list too long for JavaScript ("Invalid array length"), and the file stayed empty.
-// So big files go in pieces there.
-const CHUNK = 512 * 1024;
+// On Android the page and the app talk through a JSON bridge where bytes go as a
+// list of numbers each: a backup with its pictures (tens of MB) in one call was
+// too big ("Invalid array length"), and in byte pieces far too slow. There the
+// text goes in pieces as text, to a file the app keeps open (src-tauri/src/bigfile.rs).
+const PIECE = 1024 * 1024; // characters
 
-export async function writeInChunks(path: string, bytes: Uint8Array): Promise<void> {
-  const { open } = await import('@tauri-apps/plugin-fs');
+/** Where to cut `text` near `at` without splitting a character (a surrogate pair). */
+function cutAt(text: string, at: number): number {
+  if (at >= text.length) return text.length;
+  const c = text.charCodeAt(at - 1);
+  return c >= 0xd800 && c <= 0xdbff ? at - 1 : at;
+}
+
+export async function writeInChunks(path: string, text: string, progress?: (done: number) => void): Promise<void> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const file = await open(path, { read: false, write: true, create: true, truncate: true });
+  await invoke('bigfile_open_write', { path });
   try {
-    for (let i = 0; i < bytes.length; i += CHUNK) {
-      const piece = bytes.subarray(i, i + CHUNK);
-      let done = 0;
-      while (done < piece.length) {
-        const n = await invoke<number>('plugin:fs|write', { rid: file.rid, data: Array.from(piece.subarray(done)) });
-        if (!n) throw new Error('寫入檔案時中斷');
-        done += n;
-      }
+    for (let i = 0; i < text.length; ) {
+      const end = cutAt(text, i + PIECE);
+      await invoke('bigfile_write', { text: text.slice(i, end) });
+      i = end;
+      progress?.(i / text.length);
     }
   } finally {
-    await file.close();
+    await invoke('bigfile_close_write');
   }
 }
 
 export async function readInChunks(path: string): Promise<string> {
-  const { open } = await import('@tauri-apps/plugin-fs');
-  const file = await open(path, { read: true });
-  const decoder = new TextDecoder();
-  let text = '';
-  try {
-    const buf = new Uint8Array(CHUNK);
-    for (;;) {
-      const n = await file.read(buf);
-      if (!n) break;
-      text += decoder.decode(buf.subarray(0, n), { stream: true });
-    }
-    return text + decoder.decode();
-  } finally {
-    await file.close();
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('bigfile_open_read', { path });
+  const parts: string[] = [];
+  for (;;) {
+    const piece = await invoke<string | null>('bigfile_read');
+    if (piece == null) break;
+    parts.push(piece);
   }
+  return parts.join('');
 }

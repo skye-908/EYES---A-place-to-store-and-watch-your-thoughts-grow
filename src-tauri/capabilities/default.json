@@ -17,9 +17,6 @@
     "fs:allow-read-text-file",
     "fs:allow-write-file",
     "fs:allow-read-file",
-    "fs:allow-open",
-    "fs:allow-write",
-    "fs:allow-read",
     {
       "identifier": "fs:scope",
       "allow": [

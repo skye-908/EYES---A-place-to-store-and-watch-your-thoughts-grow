@@ -620,10 +620,16 @@ export function Settings() {
   }, []);
 
   const doExport = async (all: boolean) => {
-    const data = await exportBackup(all ? undefined : space.space.id);
     const stamp = formatDate(Date.now()).replace(/\//g, '-');
     try {
-      const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}-${stamp}.json`, JSON.stringify(data), 'json');
+      showToast('正在準備備份…');
+      const data = await exportBackup(all ? undefined : space.space.id);
+      let shown = -1;
+      const ok = await saveTextFile(`EYES-${all ? '全部' : space.space.name}-${stamp}.json`, JSON.stringify(data), 'json', (done) => {
+        const pct = Math.floor(done * 10) * 10;
+        if (pct !== shown && pct < 100) showToast(`正在匯出備份… ${pct}%`);
+        shown = pct;
+      });
       if (ok) showToast('備份已匯出');
     } catch (e) {
       void appAlert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
