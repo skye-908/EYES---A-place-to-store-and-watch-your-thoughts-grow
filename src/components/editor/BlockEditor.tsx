@@ -102,6 +102,8 @@ export function BlockEditor({ obj, autoFocus }: { obj: EyesObject; autoFocus?: b
 
 /** The object whose blocks are being edited (relation blocks show its values). */
 const EditorObject = createContext<EyesObject | null>(null);
+/** A card block's own actions (select, move, delete), added to the card's long-press / right-click menu. */
+const CardBlockMenu = createContext<((blockId: string) => (MenuItem | 'sep')[]) | null>(null);
 
 /** Sanitize the inline HTML of blocks, including table cells and blocks inside columns. */
 function cleanBlocks(list: Block[]): Block[] {
@@ -1607,8 +1609,8 @@ function BlockList({
       { label: tx('在上方插入一行'), icon: '↑', onClick: () => insertLineAt(indexOf(b.id)) },
       { label: tx('在下方插入一行'), icon: '↓', onClick: () => insertLineAt(indexOf(b.id) + 1) },
       ...(!nested ? [{ label: tx('選取多個區塊…'), icon: '☑', onClick: () => startSelect(b.id) }] : []),
-      { label: tx('上移'), icon: 'back', onClick: () => i > 0 && moveBlock(b.id, blocks[i - 1].id, false) },
-      { label: tx('下移'), icon: 'forward', onClick: () => i < blocks.length - 1 && moveBlock(b.id, blocks[i + 1].id, true) },
+      { label: tx('上移'), icon: '↑', onClick: () => i > 0 && moveBlock(b.id, blocks[i - 1].id, false) },
+      { label: tx('下移'), icon: '↓', onClick: () => i < blocks.length - 1 && moveBlock(b.id, blocks[i + 1].id, true) },
       {
         label: tx('複製區塊'),
         icon: 'copy',
@@ -1643,6 +1645,18 @@ function BlockList({
     return items;
   };
 
+  /** A card block's actions for its long-press menu (phones hold a card to get them). */
+  const cardMenu = (id: string): (MenuItem | 'sep')[] => {
+    const i = indexOf(id);
+    const list = blocksRef.current;
+    return [
+      { label: tx('選取多個區塊…'), icon: '☑', onClick: () => startSelect(id) },
+      ...(i > 0 ? [{ label: tx('上移'), icon: '↑', onClick: () => moveBlock(id, list[i - 1].id, false) }] : []),
+      ...(i >= 0 && i < list.length - 1 ? [{ label: tx('下移'), icon: '↓', onClick: () => moveBlock(id, list[i + 1].id, true) }] : []),
+      { label: tx('刪除區塊'), icon: 'bin', danger: true, onClick: () => removeBlock(id) },
+    ];
+  };
+
   const onBlankClick = () => {
     const last = blocks[blocks.length - 1];
     if (last && last.type === 'text' && !htmlToText(last.text)) {
@@ -1652,6 +1666,7 @@ function BlockList({
   };
 
   return (
+    <CardBlockMenu.Provider value={nested ? null : cardMenu}>
     <div
       className={`editor${selected ? ' selecting' : ''}${readSelect ? ' read-select' : ''}`}
       ref={rootRef}
@@ -1923,8 +1938,8 @@ function BlockList({
                     { label: tx('上方插入'), icon: '↑', onClick: () => selectActions.insert('above') },
                     { label: tx('下方插入'), icon: '↓', onClick: () => selectActions.insert('below') },
                     'sep',
-                    { label: tx('上移'), icon: 'back', onClick: () => selectActions.move(-1) },
-                    { label: tx('下移'), icon: 'forward', onClick: () => selectActions.move(1) },
+                    { label: tx('上移'), icon: '↑', onClick: () => selectActions.move(-1) },
+                    { label: tx('下移'), icon: '↓', onClick: () => selectActions.move(1) },
                     'sep',
                     { label: tx('建立副本'), icon: 'copy', onClick: selectActions.duplicate },
                   ]}
@@ -1983,6 +1998,7 @@ function BlockList({
         }}
       />
     </div>
+    </CardBlockMenu.Provider>
   );
 
   function wrapCode() {
@@ -2093,9 +2109,9 @@ function BlockBody({
         </div>
       );
     case 'link':
-      return b.tile ? <TileCard targetId={b.targetId} /> : <LinkCard targetId={b.targetId} />;
+      return b.tile ? <TileCard targetId={b.targetId} blockId={b.id} /> : <LinkCard targetId={b.targetId} blockId={b.id} />;
     case 'set':
-      return b.tile ? <TileCard targetId={b.targetId} /> : <InlineSet block={b} patch={patch} />;
+      return b.tile ? <TileCard targetId={b.targetId} blockId={b.id} /> : <InlineSet block={b} patch={patch} />;
     case 'file':
       return <FileBlock block={b} patch={patch} onRemove={onRemove} />;
     case 'table':
@@ -2131,13 +2147,15 @@ function BlockBody({
   }
 }
 
-function LinkCard({ targetId }: { targetId?: string }) {
+function LinkCard({ targetId, blockId }: { targetId?: string; blockId?: string }) {
+  const cardMenu = useContext(CardBlockMenu);
+  const extra = cardMenu && blockId ? () => cardMenu(blockId) : undefined;
   const { objects, typeOf } = useSpace();
   const o = targetId ? objects.get(targetId) : undefined;
   if (!o) return <div className="link-card missing">{tx('已刪除的物件')}</div>;
   const type = typeOf(o);
   return (
-    <button className={`link-card ${o.isArchived ? 'archived' : ''}`} {...openProps(o.id)} contentEditable={false}>
+    <button className={`link-card ${o.isArchived ? 'archived' : ''}`} {...openProps(o.id, undefined, undefined, extra)} contentEditable={false}>
       <ObjIcon obj={o} type={type} size={22} />
       <span className="link-main">
         <span className="link-name">{o.name || tx('未命名')}</span>
@@ -2149,7 +2167,9 @@ function LinkCard({ targetId }: { targetId?: string }) {
 }
 
 /** A page or a set shown as a square: its cover, icon and name (and, for a set, how many it holds). */
-function TileCard({ targetId }: { targetId?: string }) {
+function TileCard({ targetId, blockId }: { targetId?: string; blockId?: string }) {
+  const cardMenu = useContext(CardBlockMenu);
+  const extra = cardMenu && blockId ? () => cardMenu(blockId) : undefined;
   const { objects, typeOf, all } = useSpace();
   const o = targetId ? objects.get(targetId) : undefined;
   if (!o) return <div className="tile-card missing">{tx('已刪除的物件')}</div>;
@@ -2157,7 +2177,7 @@ function TileCard({ targetId }: { targetId?: string }) {
   const isSet = type?.layout === 'set' || type?.layout === 'collection';
   const count = isSet ? sourceObjects(o, all).length : 0;
   return (
-    <button className={`tile-card ${o.isArchived ? 'archived' : ''} ${o.cover ? 'has-cover' : ''}`} {...openProps(o.id)} contentEditable={false} title={o.name || tx('未命名')}>
+    <button className={`tile-card ${o.isArchived ? 'archived' : ''} ${o.cover ? 'has-cover' : ''}`} {...openProps(o.id, undefined, undefined, extra)} contentEditable={false} title={o.name || tx('未命名')}>
       {o.cover && <Cover className="tile-cover" cover={o.cover} />}
       <span className="tile-icon">
         <ObjIcon obj={o} type={type} size={34} />

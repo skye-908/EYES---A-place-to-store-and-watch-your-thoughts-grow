@@ -9,13 +9,14 @@ import { removeFromCollection, updateObject } from '../db/repo';
 import { openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { openInNewTab } from '../state/tabs';
-import { MenuList, Popover } from './common';
+import { MenuList, Popover, type MenuItem } from './common';
 import { tx } from '../i18n';
 
-type At = { id: string; x: number; y: number; container?: string };
-const useObjMenu = create<{ at: At | null; show: (id: string, x: number, y: number, container?: string) => void; hide: () => void }>((set) => ({
+type Extra = () => (MenuItem | 'sep')[];
+type At = { id: string; x: number; y: number; container?: string; extra?: Extra };
+const useObjMenu = create<{ at: At | null; show: (id: string, x: number, y: number, container?: string, extra?: Extra) => void; hide: () => void }>((set) => ({
   at: null,
-  show: (id, x, y, container) => set({ at: { id, x, y, container } }),
+  show: (id, x, y, container, extra) => set({ at: { id, x, y, container, extra } }),
   hide: () => set({ at: null }),
 }));
 
@@ -27,7 +28,7 @@ let suppressClickUntil = 0;
  * Props for anything that opens an object. `before` runs first (e.g. closing a drawer).
  * `container`: the collection or set it is shown in (its menu can take it out of a collection).
  */
-export function openProps(id: string, before?: () => void, container?: string) {
+export function openProps(id: string, before?: () => void, container?: string, extra?: Extra) {
   return {
     onClick: (e: MouseEvent) => {
       if (Date.now() < suppressClickUntil) {
@@ -50,7 +51,7 @@ export function openProps(id: string, before?: () => void, container?: string) {
       e.preventDefault();
       e.stopPropagation();
       if (press?.fired) return; // the long-press already opened it
-      useObjMenu.getState().show(id, e.clientX, e.clientY, container);
+      useObjMenu.getState().show(id, e.clientX, e.clientY, container, extra);
     },
     onTouchStart: (e: TouchEvent) => {
       const t = e.touches[0];
@@ -61,7 +62,7 @@ export function openProps(id: string, before?: () => void, container?: string) {
         p.fired = true;
         suppressClickUntil = Date.now() + 700;
         navigator.vibrate?.(12);
-        useObjMenu.getState().show(id, p.x, p.y, container);
+        useObjMenu.getState().show(id, p.x, p.y, container, extra);
       }, LONG_PRESS_MS);
       press = p;
     },
@@ -100,6 +101,8 @@ export function ObjectContextMenu() {
           'sep',
           { label: o.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
           ...(inCollection && coll ? [{ label: tx('從收藏集移除'), icon: 'close', onClick: () => void removeFromCollection(coll.id, [o.id]) }] : []),
+          // A card that is a block of a page: the block's own actions too (select, move, delete).
+          ...(at.extra ? (['sep', ...at.extra()] as (MenuItem | 'sep')[]) : []),
         ]}
       />
     </Popover>

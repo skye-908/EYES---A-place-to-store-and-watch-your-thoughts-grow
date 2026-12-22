@@ -311,8 +311,8 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
               { label: tx('數量：6'), checked: w.limit === 6, onClick: () => void updateWidget(w.id, { limit: 6 }) },
               { label: tx('數量：12'), checked: w.limit === 12, onClick: () => void updateWidget(w.id, { limit: 12 }) },
               'sep',
-              ...(!first ? [{ label: tx('上移'), icon: 'back' as const, onClick: () => void moveWidget(ctx.space.id, w.id, -1) }] : []),
-              ...(!last ? [{ label: tx('下移'), icon: 'forward' as const, onClick: () => void moveWidget(ctx.space.id, w.id, 1) }] : []),
+              ...(!first ? [{ label: tx('上移'), icon: '↑', onClick: () => void moveWidget(ctx.space.id, w.id, -1) }] : []),
+              ...(!last ? [{ label: tx('下移'), icon: '↓', onClick: () => void moveWidget(ctx.space.id, w.id, 1) }] : []),
               { label: tx('移除小工具'), icon: 'close', danger: true, onClick: () => void removeWidget(w.id) },
             ]}
           />

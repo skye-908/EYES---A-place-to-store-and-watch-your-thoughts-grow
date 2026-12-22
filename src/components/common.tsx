@@ -355,7 +355,7 @@ export interface MenuItem {
  * symbols are drawn as the pixel pack's emoji that mean the same.
  */
 const PIXEL_FOR: Record<string, string> = {
-  copy: '📋', bin: '🗑️', restore: '♻️', export: '📤', pin: '📌', back: '⬆️', forward: '⬇️', widget: '🧩',
+  copy: '📋', bin: '🗑️', restore: '♻️', export: '📤', pin: '📌', back: '⬅️', forward: '➡️', widget: '🧩',
   template: '📑', close: '❌', tabs: '🗂️', star: '⭐', link: '🔗', plus: '➕', edit: '✏️', search: '🔍',
   settings: '⚙️', home: '🏠',
   '↑': '⬆️', '↓': '⬇️', '⇄': '🔄', '✕': '❌', '☑': '☑️', '▭': '➖', '▦': '🔲', '🗑': '🗑️', '↗': '↗️',
@@ -364,8 +364,9 @@ const PIXEL_FOR: Record<string, string> = {
 export function MenuIcon({ icon }: { icon: string }) {
   const style = useUI((s) => s.emojiStyle);
   const pixel = style === 'pixel' ? PIXEL_FOR[icon] : undefined;
-  if (pixel) return <span className="menu-emoji"><Emo e={pixel} /></span>;
-  return icon in ICONS ? <Icon name={icon as IconName} /> : <span className="menu-emoji"><Emo e={icon} /></span>;
+  // Decorative: the item's name is its label.
+  if (pixel) return <span className="menu-emoji" aria-hidden="true"><Emo e={pixel} /></span>;
+  return icon in ICONS ? <Icon name={icon as IconName} /> : <span className="menu-emoji" aria-hidden="true"><Emo e={icon} /></span>;
 }
 
 export function MenuList({ items, onClose }: { items: (MenuItem | 'sep')[]; onClose: () => void }) {

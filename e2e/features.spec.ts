@@ -1785,3 +1785,35 @@ test('phones: 跨區塊選取 lets a text selection go across blocks; a tap goes
   await page.locator('.page-title, .title-input').first().tap();
   await expect(page.locator('.editor .editable[contenteditable="false"]')).toHaveCount(0);
 });
+
+test('a page or object card in a page: its long-press menu also selects, moves and deletes the block', async ({ page }) => {
+  await newPageTitled(page, '卡片區塊');
+  await page.keyboard.type('上面一行');
+  await page.keyboard.press('Enter');
+  await slash(page, '連結到物件');
+  await page.locator('.palette-input input').fill('我的任務');
+  await page.locator('.palette-item').first().click();
+  await expect(page.locator('.editor .link-card')).toBeVisible();
+  await page.waitForTimeout(400);
+  const card = page.locator('.editor .link-card');
+  if (isMobile(page)) {
+    const b = (await card.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 40, y: b.y + b.height / 2 }] });
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else await card.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '開啟', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '上移' }).click();
+  await expect(page.locator('.editor .block-row').first().locator('.link-card')).toHaveCount(1);
+  // Again: 選取多個區塊… opens the selection bars with the card selected.
+  if (isMobile(page)) {
+    const b = (await card.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 40, y: b.y + b.height / 2 }] });
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else await card.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toContainText('已選取 1 個');
+});
