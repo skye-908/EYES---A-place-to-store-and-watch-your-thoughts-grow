@@ -6,6 +6,7 @@ import {
   createObject,
   deleteForever,
   duplicateObject,
+  importPureWriterBooks,
   pinToHome,
   setArchived,
   setAsDefaultTemplate,
@@ -28,6 +29,7 @@ import { RelationsPanel } from './RelationsPanel';
 import { ValueEditor } from './RelationValue';
 import { TopBar } from './TopBar';
 import { appAlert, appConfirm } from './dialogs';
+import { openBinaryFiles } from '../lib/platform';
 import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
@@ -455,6 +457,11 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
   ];
   if (!obj.isTemplate && type && type.layout !== 'set' && type.layout !== 'collection') {
     items.push({
+      label: '從純純寫作匯入…',
+      icon: 'restore',
+      onClick: () => void importPureWriterInto(obj, ui.showToast),
+    });
+    items.push({
       label: '另存為範本',
       icon: 'template',
       onClick: async () => {
@@ -570,4 +577,34 @@ function SwipePage({ id, children }: { id: string; children: React.ReactNode }) 
       <div className={enter ? `swipe-in ${enter}` : undefined}>{children}</div>
     </div>
   );
+}
+
+/** 純純寫作 backup (.pwb) → books, volumes and documents as pages under `obj`. */
+async function importPureWriterInto(obj: EyesObject, toast: (t: string) => void): Promise<void> {
+  const [file] = await openBinaryFiles('any');
+  if (!file) return;
+  try {
+    toast('正在讀取純純寫作備份…');
+    const { readPureWriter, countOf } = await import('../lib/pureWriter');
+    const books = await readPureWriter(new Uint8Array(file.data));
+    const n = countOf(books);
+    if (!n.books) {
+      void appAlert('這個備份裡沒有書。');
+      return;
+    }
+    const ok = await appConfirm(
+      `把 ${n.books} 本書、${n.volumes} 卷、${n.docs} 篇文件匯入到「${obj.name || '未命名'}」底下？每本書、每卷、每篇文件各是一個頁面；再匯入一次會更新同一批頁面，不會重複。`,
+      { ok: '匯入' },
+    );
+    if (!ok) return;
+    let shown = -1;
+    const r = await importPureWriterBooks(obj.id, books, (done, total) => {
+      const pct = Math.floor((done / total) * 10) * 10;
+      if (pct !== shown && pct < 100) toast(`正在匯入… ${pct}%`);
+      shown = pct;
+    });
+    toast(`匯入完成：新增 ${r.added}、更新 ${r.updated}、未變 ${r.kept}`);
+  } catch (e) {
+    void appAlert(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
+  }
 }

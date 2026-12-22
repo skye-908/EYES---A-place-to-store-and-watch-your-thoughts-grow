@@ -1390,3 +1390,38 @@ test('a new page offers its templates at the top, those of other types too', asy
   await bar.getByRole('button', { name: '不用範本' }).click();
   await expect(bar).toHaveCount(0);
 });
+
+test('a 純純寫作 backup comes in under a page: books, volumes and documents as linked pages', async ({ page }) => {
+  await newPageTitled(page, '隨行寫作備份');
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: '更多', exact: true }).first().click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: '從純純寫作匯入…' }).click();
+  await (await chooser).setFiles('tests/fixtures/pureWriter.pwb');
+  // The trash, the deleted book, volume and document stay out.
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('2 本書、2 卷、5 篇文件', { timeout: 20000 });
+  await confirm.getByRole('button', { name: '匯入' }).click();
+  await expect(page.locator('.toast', { hasText: '匯入完成：新增 9' })).toBeVisible();
+  const cards = page.locator('.editor .link-card');
+  await expect(cards).toHaveText([/海上的燈塔/, /靈感雜記/]);
+  await cards.filter({ hasText: '海上的燈塔' }).click();
+  await expect(page.locator('.title-input')).toHaveText('海上的燈塔');
+  await expect(page.locator('.editor .link-card')).toHaveText([/序章/, /第一卷 啟程/, /第二卷 風暴/]);
+  await page.locator('.editor .link-card', { hasText: '第一卷 啟程' }).click();
+  await expect(page.locator('.editor .link-card')).toHaveText([/第一章 守望者/, /第二章 霧/]);
+  await page.locator('.editor .link-card', { hasText: '第二章 霧' }).click();
+  await expect(page.locator('.editor .editable')).toHaveText(['霧從海面升起。', '她數著燈光。']);
+  // Importing again adds nothing.
+  await page.goBack();
+  await page.goBack();
+  await page.goBack();
+  await expect(page.locator('.title-input')).toHaveText('隨行寫作備份');
+  await page.getByRole('button', { name: '更多', exact: true }).first().click();
+  const again = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: '從純純寫作匯入…' }).click();
+  await (await again).setFiles('tests/fixtures/pureWriter.pwb');
+  await page.getByRole('alertdialog').getByRole('button', { name: '匯入' }).click();
+  await expect(page.locator('.toast', { hasText: '新增 0' })).toBeVisible();
+  await expect(page.locator('.editor .link-card')).toHaveCount(2);
+});

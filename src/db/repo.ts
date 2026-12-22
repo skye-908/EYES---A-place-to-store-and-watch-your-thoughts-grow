@@ -21,7 +21,7 @@ import type {
   Widget,
 } from './schema';
 import { OPTION_COLORS } from './schema';
-import { blankObject, buildSpace, defaultView, relId } from './seed';
+import { blankObject, buildSpace, defaultView, relId, typeId } from './seed';
 
 let deviceId: string | null = null;
 export async function getDeviceId(): Promise<string> {
@@ -824,4 +824,139 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && pending.size) void flushActivity();
   });
+}
+
+// ---------------------------------------------------------------- 純純寫作
+
+/**
+ * Pages from a 純純寫作 backup, under the page `parentId`: each book a page linked
+ * from it, each volume a page linked from its book, each document a page linked
+ * from its volume (or its book), its paragraphs as blocks. Pages keep ids made
+ * from 純純寫作's, so importing again updates them instead of adding copies: a
+ * document is replaced only when 純純寫作 has a newer version than the page (one
+ * edited in EYES since stays), and links already there are not added twice.
+ */
+export async function importPureWriterBooks(
+  parentId: Id,
+  books: import('../lib/pureWriter').PwBook[],
+  onProgress: (done: number, total: number) => void = () => {},
+): Promise<{ added: number; updated: number; kept: number }> {
+  const parent = await db.objects.get(parentId);
+  if (!parent) throw new Error('找不到要放進去的頁面。');
+  const spaceId = parent.spaceId;
+  const pageType = (await db.types.get(typeId(spaceId, 'page'))) ?? (await db.types.get(parent.typeId));
+  if (!pageType) throw new Error('找不到「頁面」類型。');
+  const rels = await relationMap(spaceId);
+  const dev = await getDeviceId();
+  const t = now();
+  const stats = { added: 0, updated: 0, kept: 0 };
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const link = (target: Id): Block => ({ id: newId('b'), type: 'link', text: '', targetId: target });
+  const out: EyesObject[] = [];
+  const existing = new Map<Id, EyesObject>();
+  const ids: Id[] = [];
+  for (const b of books) {
+    ids.push(`pw_${b.id}`);
+    for (const it of b.items) {
+      if (it.kind === 'doc') ids.push(`pw_${it.doc.id}`);
+      else ids.push(`pw_${it.volume.id}`, ...it.volume.docs.map((d) => `pw_${d.id}`));
+    }
+  }
+  for (const o of await db.objects.bulkGet(ids)) if (o && !o.deletedAt) existing.set(o.id, o);
+  const total = ids.length + 1;
+  let done = 0;
+  const tick = () => onProgress(++done, total);
+
+  const page = (id: Id, name: string, blocks: Block[], created: number, updated: number): EyesObject => {
+    const o: EyesObject = { ...blankObject(spaceId, pageType, updated), id, name, blocks, createdAt: created, updatedAt: updated, device: dev };
+    o.links = computeLinks(o, rels);
+    return o;
+  };
+  /** A book or volume page: its links, keeping what was added to it in EYES. */
+  const holder = (id: Id, name: string, description: string, children: Id[], created: number) => {
+    const cur = existing.get(id);
+    if (cur) {
+      const linked = new Set(allBlocks(cur.blocks).flatMap((x) => (x.type === 'link' && x.targetId ? [x.targetId] : [])));
+      const add = children.filter((c) => !linked.has(c)).map(link);
+      if (!add.length) {
+        stats.kept++;
+        return;
+      }
+      const empty = cur.blocks.length === 1 && cur.blocks[0].type === 'text' && !cur.blocks[0].text.trim();
+      const next: EyesObject = { ...cur, blocks: [...(empty ? [] : cur.blocks), ...add], updatedAt: t, device: dev };
+      next.clock = stampChanges(cur, next, t);
+      next.links = computeLinks(next, rels);
+      out.push(next);
+      stats.updated++;
+      return;
+    }
+    const blocks: Block[] = [
+      ...(description ? paragraphsOfText(description).map((p): Block => ({ id: newId('b'), type: 'text', text: esc(p) })) : []),
+      ...children.map(link),
+    ];
+    out.push(page(id, name, blocks.length ? blocks : [{ id: newId('b'), type: 'text', text: '' }], created || t, t));
+    stats.added++;
+  };
+  const doc = (d: import('../lib/pureWriter').PwDoc) => {
+    const id = `pw_${d.id}`;
+    const cur = existing.get(id);
+    const blocks: Block[] = d.paragraphs.length
+      ? d.paragraphs.map((p): Block => ({ id: newId('b'), type: 'text', text: esc(p) }))
+      : [{ id: newId('b'), type: 'text', text: '' }];
+    if (cur) {
+      if (d.updated <= cur.updatedAt) {
+        stats.kept++;
+        return;
+      }
+      const next: EyesObject = { ...cur, name: d.title, blocks, updatedAt: d.updated, device: dev };
+      next.clock = stampChanges(cur, next, d.updated);
+      next.links = computeLinks(next, rels);
+      out.push(next);
+      stats.updated++;
+      return;
+    }
+    out.push(page(id, d.title, blocks, d.created || d.updated || t, d.updated || t));
+    stats.added++;
+  };
+
+  for (const b of books) {
+    holder(
+      `pw_${b.id}`,
+      b.name,
+      b.description,
+      b.items.map((it) => `pw_${it.kind === 'doc' ? it.doc.id : it.volume.id}`),
+      b.created,
+    );
+    tick();
+    for (const it of b.items) {
+      if (it.kind === 'doc') {
+        doc(it.doc);
+        tick();
+        continue;
+      }
+      const v = it.volume;
+      holder(`pw_${v.id}`, v.name, v.description, v.docs.map((d) => `pw_${d.id}`), b.created);
+      tick();
+      for (const d of v.docs) {
+        doc(d);
+        tick();
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i += 200) await db.objects.bulkPut(out.slice(i, i + 200));
+  // The books, linked from the page (those not linked yet).
+  const fresh = (await db.objects.get(parentId))!;
+  const linked = new Set(allBlocks(fresh.blocks).flatMap((x) => (x.type === 'link' && x.targetId ? [x.targetId] : [])));
+  const add = books.map((b) => `pw_${b.id}`).filter((id) => !linked.has(id));
+  if (add.length) {
+    const empty = fresh.blocks.length === 1 && fresh.blocks[0].type === 'text' && !fresh.blocks[0].text.trim();
+    const blocks = empty ? [] : fresh.blocks;
+    await updateObject(parentId, { blocks: [...blocks, ...add.map(link)] });
+  }
+  tick();
+  return stats;
+}
+
+function paragraphsOfText(s: string): string[] {
+  return s.split(/\r?\n/).filter((l) => l.trim());
 }

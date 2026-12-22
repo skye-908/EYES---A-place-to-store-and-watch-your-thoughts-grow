@@ -20,6 +20,7 @@
     "@tauri-apps/plugin-fs": "^2.8.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "7z-wasm": "^1.2.0",
     "dexie": "^4.4.0",
     "dexie-react-hooks": "^4.4.0",
     "fflate": "^0.8.4",
@@ -27,6 +28,7 @@
     "mermaid": "^13.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sql.js": "^1.13.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -34,6 +36,7 @@
     "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^6.3.1",
     "emojibase-data": "^18.0.0",
     "fake-indexeddb": "^6.2.9",

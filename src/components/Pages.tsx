@@ -849,6 +849,7 @@ export function Settings() {
           <p className="muted small center">EYES {__APP_VERSION__} · A place to store and watch your thoughts grow.</p>
           <p className="muted small center credits">
             像素表情符號：Pixymoji（spicygame，CC0）；其餘由 Noto Emoji（Google，Apache License 2.0）縮成像素風格。
+            純純寫作匯入使用 7-Zip（Igor Pavlov，GNU LGPL + unRAR 限制，經 7z-wasm 編譯）與 SQLite（公有領域，經 sql.js，MIT）。
           </p>
         </div>
       </div>

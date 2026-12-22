@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://www.googleapis.com; font-src 'self' data: blob:; media-src 'self' blob: https:; frame-src https:"
+      "csp": "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost https://www.googleapis.com; font-src 'self' data: blob:; media-src 'self' blob: https:; frame-src https:"
     }
   },
   "bundle": {
