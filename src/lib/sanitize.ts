@@ -12,7 +12,7 @@ const ALLOWED: Record<string, string[]> = {
   CODE: [],
   KBD: [],
   A: ['href'],
-  SPAN: ['data-mention', 'class', 'data-color', 'data-bg'],
+  SPAN: ['data-mention', 'data-smart', 'class', 'data-color', 'data-bg'],
   BR: [],
 };
 
@@ -59,11 +59,16 @@ function cleanNode(node: Node, out: Document): Node | null {
       if (v === 'mention') copy.setAttribute('class', 'mention');
     } else if (attr === 'data-mention') {
       if (/^[\w:-]+$/.test(v)) copy.setAttribute('data-mention', v);
+    } else if (attr === 'data-smart') {
+      // 自動連結: the word itself (its main page is the space's to look up).
+      const w = v.trim();
+      if (w && w.length <= 40 && !/[<>\n]/.test(w)) copy.setAttribute('data-smart', w);
     } else if (attr === 'data-color' || attr === 'data-bg') {
       if (COLORS.has(v)) copy.setAttribute(attr, v);
     }
   }
-  const isMention = tag === 'SPAN' && copy.hasAttribute('data-mention');
+  if (tag === 'SPAN' && copy.hasAttribute('data-smart')) copy.setAttribute('class', 'smart');
+  const isMention = tag === 'SPAN' && (copy.hasAttribute('data-mention') || copy.hasAttribute('data-smart'));
   if (isMention) {
     copy.removeAttribute('data-color');
     copy.removeAttribute('data-bg');

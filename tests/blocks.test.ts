@@ -131,3 +131,13 @@ describe('inline block views', () => {
     expect(block.views).toHaveLength(1);
   });
 });
+
+import { sanitizeInline as sanitizeSmart } from '../src/lib/sanitize';
+import { describe as describeSmart, expect as expectSmart, it as itSmart } from 'vitest';
+describeSmart('自動連結 in the text', () => {
+  itSmart('keeps the linked word (not an object id: no backlink), and nothing else on it', () => {
+    expectSmart(sanitizeSmart('見到<span class="x" data-smart="賽琳" onclick="x()">賽琳</span>了')).toBe('見到<span data-smart="賽琳" class="smart" contenteditable="false">賽琳</span>了');
+    // A word too long or with markup is not a link (its text stays).
+    expectSmart(sanitizeSmart(`<span data-smart="${'字'.repeat(41)}">很長</span>`)).toBe('很長');
+  });
+});

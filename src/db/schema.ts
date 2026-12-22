@@ -12,6 +12,12 @@ export interface Space {
   greetings?: string[];
   /** The home page's cover for each of those times ("file:<id>"); unset ones use the home page's own cover. */
   greetingCovers?: string[];
+  /**
+   * 自動連結: a word's main page (word → object id). Wherever the word appears in a
+   * page it shows as a link there (drawn over the text, which is not changed: no
+   * backlinks), except on its main page and on pages that switched it off.
+   */
+  smartLinks?: Record<string, Id>;
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
@@ -298,6 +304,8 @@ export interface EyesObject {
   spaceId: Id;
   typeId: Id;
   name: string;
+  /** 自動連結 words not linked on this page (在此頁取消連結). */
+  smartOff?: string[];
   icon: string;
   cover: string;
   description: string;

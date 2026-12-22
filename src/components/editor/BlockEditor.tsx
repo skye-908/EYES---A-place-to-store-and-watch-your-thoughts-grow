@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
-import { addRelationToObject, createObject, createRelation, pinToHome, setBlocks, updateObject } from '../../db/repo';
+import { addRelationToObject, createObject, createRelation, pinToHome, setBlocks, setSmartLink, updateObject } from '../../db/repo';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
@@ -1077,6 +1077,173 @@ function BlockList({
     document.addEventListener('touchcancel', end);
   };
 
+  // ---- 自動連結: a word with a main page shows as a link wherever it appears, drawn over
+  // the text (CSS highlights) without changing it, so it is no backlink and editing,
+  // copying and sync see plain text. Not on its main page, nor where a page switched it off.
+
+  /** The word's main page, if it still exists. */
+  const smartTarget = (word: string): EyesObject | undefined => {
+    const id = space.space.smartLinks?.[word];
+    const o = id ? space.objects.get(id) : undefined;
+    return o && !o.isArchived ? o : undefined;
+  };
+  /** The words linked on this page, longest first (a longer word wins where they overlap). */
+  const smartWords = useMemo(() => {
+    if (nested || !editorObj || editorObj.isTemplate) return [] as string[];
+    const off = new Set(editorObj.smartOff ?? []);
+    return Object.entries(space.space.smartLinks ?? {})
+      .filter(([w, id]) => id !== editorObj.id && !off.has(w) && space.objects.get(id) && !space.objects.get(id)!.isArchived)
+      .map(([w]) => w)
+      .sort((a, b) => b.length - a.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nested, editorObj?.id, editorObj?.isTemplate, editorObj?.smartOff?.join('\u0001'), space.space.smartLinks, space.objects]);
+  const smartRanges = useRef<{ range: Range; word: string }[]>([]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (nested || !root) return;
+    const registry = typeof CSS !== 'undefined' && 'highlights' in CSS ? CSS.highlights : null;
+    let timer = 0;
+    const compute = () => {
+      const found: { range: Range; word: string }[] = [];
+      if (smartWords.length)
+        for (const ed of root.querySelectorAll<HTMLElement>('.editable')) {
+          if (ed.classList.contains('b-code')) continue;
+          const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+          let n: Node | null;
+          while ((n = walker.nextNode())) {
+            if (n.parentElement?.closest('[data-mention], [data-smart], a, code')) continue;
+            const text = n.textContent ?? '';
+            let at = 0;
+            for (;;) {
+              let best = -1;
+              let word = '';
+              for (const w of smartWords) {
+                const k = text.indexOf(w, at);
+                if (k >= 0 && (best < 0 || k < best)) {
+                  best = k;
+                  word = w;
+                }
+              }
+              if (best < 0) break;
+              const r = document.createRange();
+              r.setStart(n, best);
+              r.setEnd(n, best + word.length);
+              found.push({ range: r, word });
+              at = best + word.length;
+            }
+          }
+        }
+      smartRanges.current = found;
+      if (registry) {
+        if (found.length) registry.set('eyes-smart', new Highlight(...found.map((f) => f.range)));
+        else registry.delete('eyes-smart');
+      }
+    };
+    compute();
+    const mo = new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(compute, 150);
+    });
+    mo.observe(root, { subtree: true, childList: true, characterData: true });
+    return () => {
+      mo.disconnect();
+      clearTimeout(timer);
+      registry?.delete('eyes-smart');
+      smartRanges.current = [];
+    };
+  }, [nested, smartWords]);
+  /** The linked word at a point on the screen (a tap), if any. */
+  const smartWordAt = (x: number, y: number): string | null => {
+    for (const { range, word } of smartRanges.current)
+      for (const r of range.getClientRects()) if (x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 2 && y <= r.bottom + 2) return word;
+    return null;
+  };
+
+  /** Choose a word's main page among the pages that mention it (first linked, or 更換主頁面). */
+  const pickMainPage = async (word: string): Promise<EyesObject | undefined> => {
+    const hits: { o: EyesObject; score: number; hint: string }[] = [];
+    for (const o of space.all) {
+      if (o.isArchived || o.isTemplate) continue;
+      const name = o.name || '';
+      const body = allBlocks(o.blocks).map((b) => htmlToText(b.text)).join('\n');
+      const n = body.split(word).length - 1;
+      const here = o.id === editorObj?.id ? '這一頁・' : '';
+      if (name === word) hits.push({ o, score: 1e6 + n, hint: here + (n ? `標題・內文 ${n} 處` : '標題') });
+      else if (name.includes(word)) hits.push({ o, score: 1e5 + n, hint: here + (n ? `標題・內文 ${n} 處` : '標題') });
+      else if (n) hits.push({ o, score: n, hint: here + `內文 ${n} 處` });
+    }
+    if (!hits.length) {
+      void appAlert(`沒有頁面提到「${word}」，先建立它的頁面再連結。`);
+      return undefined;
+    }
+    hits.sort((a, b) => b.score - a.score);
+    const pick = await appChoose(
+      `「${word}」的主頁面`,
+      hits.slice(0, 60).map((h) => ({ value: h.o.id, label: h.o.name || '未命名', icon: h.o.icon || '📄', hint: h.hint })),
+      '這些頁面提到了它。選一個作為主頁面：所有頁面裡的「' + word + '」都會連到那裡。',
+    );
+    if (!pick) return undefined;
+    await setSmartLink(space.space.id, word, pick);
+    return space.objects.get(pick) ?? hits.find((h) => h.o.id === pick)?.o;
+  };
+
+  /** Tapped a linked word: to its main page (chosen now, if it has none). */
+  const openSmart = async (word: string) => {
+    const target = smartTarget(word) ?? (await pickMainPage(word));
+    if (target) openObject(target.id);
+  };
+
+  /** 自動連結 on the selected word: its main page chosen, or, already linked, its choices. */
+  const smartLink = async () => {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0).cloneRange();
+    const node = range.commonAncestorContainer;
+    const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+    const host = el?.closest<HTMLElement>('.editable');
+    if (!host || !rootRef.current?.contains(host)) return;
+    // The word: what is selected, or the linked word the caret is in.
+    const span = el?.closest<HTMLElement>('[data-smart]') ?? [...host.querySelectorAll<HTMLElement>('[data-smart]')].find((x) => range.intersectsNode(x));
+    let word = span?.dataset.smart ?? range.toString().trim();
+    if (!word) {
+      const hit = smartRanges.current.find((r) => r.range.isPointInRange(range.startContainer, range.startOffset));
+      word = hit?.word ?? '';
+    }
+    if (!word) {
+      showToast('先選取要連結的字');
+      return;
+    }
+    if (word.length > 40 || /\n/.test(word)) {
+      void appAlert('自動連結的字要在一行裡，最多 40 個字。');
+      return;
+    }
+    const target = smartTarget(word);
+    if (!target) {
+      const chosen = await pickMainPage(word);
+      if (chosen) showToast(`「${word}」已連結到「${chosen.name || '未命名'}」`);
+      return;
+    }
+    const off = editorObj?.smartOff ?? [];
+    const isOff = off.includes(word);
+    const pick = await appChoose(`「${word}」`, [
+      { value: 'open', label: `前往「${target.name || '未命名'}」`, icon: target.icon || '📄' },
+      ...(editorObj && editorObj.id !== target.id
+        ? [isOff ? { value: 'on', label: '在此頁恢復連結', icon: '⇢' } : { value: 'off', label: '在此頁取消連結', icon: '✕' }]
+        : []),
+      { value: 'change', label: '更換主頁面…', icon: '⇄' },
+      { value: 'forget', label: `不再自動連結「${word}」`, icon: '🗑' },
+    ]);
+    if (pick === 'open') openObject(target.id);
+    else if (pick === 'change') await pickMainPage(word);
+    else if ((pick === 'off' || pick === 'on') && editorObj) {
+      const next = pick === 'off' ? [...off, word] : off.filter((w) => w !== word);
+      await updateObject(editorObj.id, { smartOff: next.length ? next : undefined });
+      showToast(pick === 'off' ? `此頁的「${word}」不再連結` : `此頁的「${word}」恢復連結`);
+    } else if (pick === 'forget' && (await appConfirm(`所有頁面的「${word}」都不再連結到「${target.name || '未命名'}」？`, { ok: '不再連結' }))) {
+      await setSmartLink(space.space.id, word, null);
+    }
+  };
+
   /** 稍後回來...: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
   const editTodoDialog = async (b: Block) => {
     flush();
@@ -1403,7 +1570,7 @@ function BlockList({
         : []),
       ...(editorObj && !editorObj.isHome && !editorObj.isTemplate
         ? [
-            { label: b.editTodo ? '修改稍後回來...' : '稍後回來...', icon: '📝', onClick: () => void editTodoDialog(b) },
+            { label: b.editTodo ? '修改稍後回來...' : '稍後回來...', icon: '🔖', onClick: () => void editTodoDialog(b) },
             ...(b.editTodo ? [{ label: '移除稍後回來', icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
           ]
         : []),
@@ -1439,6 +1606,13 @@ function BlockList({
       onCompositionStart={() => (composing.current = true)}
       onCompositionEnd={() => (composing.current = false)}
       onClick={(e) => {
+        const sm = (e.target as HTMLElement).closest<HTMLElement>('[data-smart]');
+        const word = sm?.dataset.smart ?? (window.getSelection()?.isCollapsed !== false ? smartWordAt(e.clientX, e.clientY) : null);
+        if (word && !selected) {
+          e.preventDefault();
+          void openSmart(word);
+          return;
+        }
         const m = (e.target as HTMLElement).closest<HTMLElement>('[data-mention]');
         if (m?.dataset.mention) openObject(m.dataset.mention);
       }}
@@ -1545,7 +1719,7 @@ function BlockList({
             />
             {b.editTodo && (
               <button className="edit-todo-mark" contentEditable={false} title={`稍後回來：${b.editTodo.name}${b.editTodo.note ? `\n${b.editTodo.note}` : ''}`} aria-label="稍後回來" onClick={() => void editTodoDialog(b)}>
-                📝
+                🔖
               </button>
             )}
           </div>
@@ -1698,9 +1872,10 @@ function BlockList({
           </div>,
           document.body,
         )}
-      <FormatBar root={rootRef} />
+      <FormatBar root={rootRef} onSmart={() => void smartLink()} />
       <MobileBar
         root={rootRef}
+        onSmart={() => void smartLink()}
         onSlash={() => {
           const fid = liveFocus();
           if (!fid) return;
@@ -2311,7 +2486,7 @@ function paintSelection(attr: 'data-color' | 'data-bg', c: OptionColor | null): 
   return true;
 }
 
-function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
+function FormatBar({ root, onSmart }: { root: React.RefObject<HTMLDivElement | null>; onSmart: () => void }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
@@ -2375,6 +2550,7 @@ function FormatBar({ root }: { root: React.RefObject<HTMLDivElement | null> }) {
           host.dispatchEvent(new Event('input', { bubbles: true }));
         });
       })}
+      {btn('⇢', '自動連結：前往這個字的主頁面', onSmart, 'smart-btn')}
       {btn('A', '文字顏色與背景', () => setPaletteOpen((v) => !v), 'color')}
       {btn('✕', '清除格式', () => run('removeFormat'))}
       {paletteOpen && (
@@ -2435,7 +2611,10 @@ function MobileBar({
   onMention,
   onMenu,
   onBlockColor,
+  onSmart,
 }: {
+  /** 自動連結 (text selected) or a linked word's choices (caret in it). */
+  onSmart: () => void;
   /** Colour the whole block (when no text is selected). */
   onBlockColor: (k: 'color' | 'bg', c: OptionColor | null) => void;
   root: React.RefObject<HTMLDivElement | null>;
@@ -2450,6 +2629,22 @@ function MobileBar({
   const [bottom, setBottom] = useState(0);
   const tools = useToolbar((s) => s.tools);
   const [palette, setPalette] = useState<'data-color' | 'data-bg' | null>(null);
+  // Text selected, or the caret in a linked word: the 自動連結 button shows.
+  const [smart, setSmart] = useState<'' | 'sel' | 'in'>('');
+  useEffect(() => {
+    const onSel = () => {
+      const sel = window.getSelection();
+      const n = sel?.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
+      const el = n ? (n.nodeType === 1 ? (n as Element) : n.parentElement) : null;
+      if (!el?.closest('.editable') || !root.current?.contains(el)) return setSmart('');
+      const r = sel!.getRangeAt(0);
+      const host = el.closest('.editable')!;
+      if (el.closest('[data-smart]') || (!r.collapsed && [...host.querySelectorAll('[data-smart]')].some((x) => r.intersectsNode(x)))) return setSmart('in');
+      setSmart(sel && !sel.isCollapsed && sel.toString().trim() ? 'sel' : '');
+    };
+    document.addEventListener('selectionchange', onSel);
+    return () => document.removeEventListener('selectionchange', onSel);
+  }, [root]);
   // The bars above it (previous / next) sit on its top edge, measured: its
   // height depends on the font size and the space for the system's navigation.
   const barRef = useRef<HTMLDivElement>(null);
@@ -2562,6 +2757,11 @@ function MobileBar({
         </div>
       )}
       <div className="mobile-kbd-bar" ref={barRef} style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
+        {smart && (
+          <button className="kbd-smart" aria-label={smart === 'in' ? '連結選項' : '自動連結'} {...tapProps(onSmart)}>
+            ⇢ {smart === 'in' ? '連結選項' : '自動連結'}
+          </button>
+        )}
         {tools.map((id) => btn(id, act[id], (id === 'color' && palette === 'data-color') || (id === 'bg' && palette === 'data-bg')))}
       </div>
     </>

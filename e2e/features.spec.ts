@@ -232,7 +232,7 @@ test('稍後回來: mark a block, named after its headings; listed in 繼續編�
 
   await page.goto('/');
   const section = page.getByRole('region', { name: '繼續編輯...' });
-  await expect(section.locator('.edit-todos-title')).toHaveText('📝 繼續編輯...');
+  await expect(section.locator('.edit-todos-title')).toHaveText('🔖 繼續編輯...');
   await expect(section.locator('.edit-todo-name')).toHaveText('報告A › 背景 › 家庭');
   await expect(section.locator('.edit-todo-note')).toHaveText('補上時間線');
   await expect(section.locator('.edit-todo-in')).toHaveCount(0); // the name already says 報告A
@@ -1647,4 +1647,74 @@ test('across blocks, like Anytype: a text selection dragged out of its block sel
   });
   await expect(bar).toContainText('已選取 4 個');
   await expect(page.locator('.editor .block-row.selected')).toHaveText(['甲行', '乙行', '丙行', '丁行']);
+});
+
+test('自動連結: once a word has a main page it is a link wherever it appears (not a backlink); off on one page', async ({ page }) => {
+  await newPageTitled(page, '賽琳');
+  await page.keyboard.type('掌控企業的上司。');
+  await page.waitForTimeout(400);
+  await newPageTitled(page, '戰鬥紀錄');
+  await page.keyboard.type('今天見到賽琳和她的下屬。');
+  await page.waitForTimeout(400);
+  const battleUrl = page.url();
+  const selectWord = (word: string) =>
+    page.evaluate((w) => {
+      const el = [...document.querySelectorAll<HTMLElement>('.editor .editable')].find((e) => e.textContent?.includes(w))!;
+      el.focus();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let n: Node | null;
+      while ((n = walker.nextNode())) {
+        const i = n.textContent!.indexOf(w);
+        if (i >= 0) {
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + w.length);
+          getSelection()!.removeAllRanges();
+          getSelection()!.addRange(r);
+          return;
+        }
+      }
+    }, word);
+  const press = async () => {
+    const b = isMobile(page) ? page.locator('.mobile-kbd-bar .kbd-smart') : page.locator('.format-bar .smart-btn');
+    await expect(b).toBeVisible();
+    if (isMobile(page)) await b.tap();
+    else await b.dispatchEvent('mousedown');
+  };
+  /** The words drawn as links on the page. */
+  const linked = () => page.evaluate(() => [...((CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart') ?? [])].map((r) => r.toString()));
+  await selectWord('賽琳');
+  await press();
+  const dlg = page.getByRole('alertdialog', { name: '「賽琳」的主頁面' });
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole('option', { name: /賽琳/ }).first().click();
+  await expect.poll(linked).toEqual(['賽琳']);
+  // The text itself is unchanged.
+  await expect(page.locator('.editor .smart')).toHaveCount(0);
+  // Another page, written later: linked too, without asking.
+  await newPageTitled(page, '下屬日記');
+  await page.keyboard.type('賽琳今天又加班了，賽琳真可怕。');
+  await page.locator('.title-input').click();
+  await expect.poll(linked).toEqual(['賽琳', '賽琳']);
+  // A tap on it: the main page; no backlink there.
+  const pos = await page.evaluate(() => {
+    const r = [...(CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart')!][0].getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  if (isMobile(page)) await page.touchscreen.tap(pos.x, pos.y);
+  else await page.mouse.click(pos.x, pos.y);
+  await expect(page.locator('.title-input')).toHaveText('賽琳');
+  await expect(page.locator('.backlinks')).toHaveCount(0);
+  // Not on its own main page.
+  await expect.poll(linked).toEqual([]);
+  // Off on one page only.
+  await page.goBack();
+  await expect(page.locator('.title-input')).toHaveText('下屬日記');
+  await selectWord('賽琳');
+  await press();
+  await page.getByRole('alertdialog').getByRole('option', { name: '在此頁取消連結' }).click();
+  await expect.poll(linked).toEqual([]);
+  await page.goto(battleUrl);
+  await expect(page.locator('.title-input')).toHaveText('戰鬥紀錄');
+  await expect.poll(linked).toEqual(['賽琳']);
 });

@@ -81,6 +81,18 @@ export async function setGreeting(spaceId: Id, slot: number, text: string): Prom
 }
 
 /** The home cover for one of the four times of day ('' for none: the home page's own cover). */
+/** A word's main page for 自動連結 (null: forget it). */
+export async function setSmartLink(spaceId: Id, word: string, objectId: Id | null): Promise<void> {
+  await db.transaction('rw', db.spaces, async () => {
+    const s = await db.spaces.get(spaceId);
+    if (!s) return;
+    const next = { ...(s.smartLinks ?? {}) };
+    if (objectId) next[word] = objectId;
+    else delete next[word];
+    await db.spaces.update(spaceId, { smartLinks: Object.keys(next).length ? next : undefined, updatedAt: now() });
+  });
+}
+
 export async function setGreetingCover(spaceId: Id, slot: number, cover: string): Promise<void> {
   await db.transaction('rw', db.spaces, async () => {
     const s = await db.spaces.get(spaceId);

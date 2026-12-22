@@ -192,7 +192,7 @@ export function EditTodosSection() {
     <section className="edit-todos-section" aria-label="繼續編輯...">
       <div className="edit-todos-head">
         <button className="edit-todos-title" onClick={openContinue} title="打開繼續編輯">
-          📝 繼續編輯...
+          🔖 繼續編輯...
         </button>
         <span className="edit-todos-count">{all.length}</span>
         <span className="grow" />
@@ -258,7 +258,7 @@ export function ContinueEditing() {
       <TopBar title="繼續編輯..." />
       <div className="page-scroll">
         <div className="page-inner narrow continue-page">
-          <h1 className="page-title">📝 繼續編輯...</h1>
+          <h1 className="page-title">🔖 繼續編輯...</h1>
           <div className="continue-stats" role="group" aria-label="統計">
             <div className="continue-stat main">
               <b>{all.length}</b>

@@ -37,7 +37,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'toc', label: '目錄', hint: '列出標題', icon: '☰', keywords: 'toc table of contents mulu', group: '版面', make: () => mkBlock('toc') },
   { id: 'progress', action: 'progressRelation', label: '數字條', hint: '數字條屬性（上下限在屬性設定）', icon: '▰', keywords: 'progress number bar meter shuzi bili', group: '物件' },
   { id: 'recent', label: '最近編輯', hint: '最近修改的物件', icon: '🕘', keywords: 'recent edited zuijin bianji', group: '物件', make: () => mkBlock('recent', '', { limit: 8 }) },
-  { id: 'editTodos', label: '繼續編輯...', hint: '稍後回來的條目', icon: '📝', keywords: 'continue later todo jixu bianji shaohou', group: '物件', make: () => mkBlock('editTodos') },
+  { id: 'editTodos', label: '繼續編輯...', hint: '稍後回來的條目', icon: '🔖', keywords: 'continue later todo jixu bianji shaohou', group: '物件', make: () => mkBlock('editTodos') },
   { id: 'activity', label: '編輯紀錄', hint: '每日編輯條目與字數', icon: '🗓️', keywords: 'activity heatmap calendar bianji jilu tongji', group: '物件', make: () => mkBlock('activity') },
   { id: 'favorites', label: '我的最愛', hint: '加入最愛的物件', icon: '⭐', keywords: 'favorites star zuiai', group: '物件', make: () => mkBlock('favorites', '', { limit: 8 }) },
   { id: 'image', label: '圖片', hint: '上傳或網址', icon: '🖼', keywords: 'image picture photo tupian', group: '媒體', make: () => mkBlock('file', '', { processor: 'image' }) },

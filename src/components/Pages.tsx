@@ -390,7 +390,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
     if (b.type === 'favorites') return { icon: '⭐', text: '我的最愛' };
     if (b.type === 'recent') return { icon: '🕘', text: '最近編輯' };
     if (b.type === 'activity') return { icon: '🗓️', text: '編輯紀錄' };
-    if (b.type === 'editTodos') return { icon: '📝', text: '繼續編輯...' };
+    if (b.type === 'editTodos') return { icon: '🔖', text: '繼續編輯...' };
     if (b.type === 'set' || b.type === 'link') {
       const o = b.targetId ? space.objects.get(b.targetId) : undefined;
       return { icon: b.type === 'set' ? '▦' : '↗', text: o ? o.name || '未命名' : '已刪除的物件' };
@@ -458,7 +458,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
               ...Object.entries(HOME_FIXED)
                 .filter(([k]) => hidden.includes(k))
                 .map(([k, f]) => ({ label: f.label, icon: f.icon, onClick: () => setHidden(hidden.filter((x) => x !== k)) })),
-              ...(blocks.some((b) => b.type === 'editTodos') ? [] : [{ label: '繼續編輯...', icon: '📝', onClick: () => add({ id: newId('b'), type: 'editTodos', text: '' }) }]),
+              ...(blocks.some((b) => b.type === 'editTodos') ? [] : [{ label: '繼續編輯...', icon: '🔖', onClick: () => add({ id: newId('b'), type: 'editTodos', text: '' }) }]),
               { label: '我的最愛', icon: '⭐', onClick: () => add({ id: newId('b'), type: 'favorites', text: '', limit: 8 }) },
               { label: '最近編輯', icon: '🕘', onClick: () => add({ id: newId('b'), type: 'recent', text: '', limit: 8 }) },
               { label: '編輯紀錄', icon: '🗓️', onClick: () => add({ id: newId('b'), type: 'activity', text: '' }) },

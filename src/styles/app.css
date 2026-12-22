@@ -5832,3 +5832,30 @@ html:not(.font-ready) .splash-text {
     max-width: 100%;
   }
 }
+
+/* 自動連結: a word with a main page, wherever it appears (drawn over the text). */
+::highlight(eyes-smart) {
+  color: var(--accent);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+/* 自動連結: a word linked to its main page (a tap goes there). */
+.smart {
+  color: var(--accent);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.fmt-btn.smart-btn {
+  font-weight: 700;
+}
+.kbd-smart {
+  flex: none;
+  padding: 0 10px;
+  margin-right: 4px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
