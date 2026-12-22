@@ -7,6 +7,7 @@ import { convertAnytype, type Converted, type ImportReport } from './anytype';
 import { readExportSync, type InputFile } from './anytypeZip';
 import type { MergeStats } from '../db/backup';
 import type { Space } from '../db/schema';
+import { tx } from '../i18n';
 
 export type WorkerIn = { type: 'prepare'; files: InputFile[]; fallbackName?: string } | { type: 'write' };
 export type WorkerOut =
@@ -37,7 +38,7 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
       entries = []; // the unzipped export is no longer needed
       post({ type: 'ready', space: converted.space, report: converted.report });
     } else if (e.data.type === 'write') {
-      if (!converted) throw new Error('沒有可匯入的資料');
+      if (!converted) throw new Error(tx('沒有可匯入的資料'));
       const stats = await writeConverted(converted, reporter('write'));
       converted = null;
       post({ type: 'written', stats });

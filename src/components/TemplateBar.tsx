@@ -9,6 +9,7 @@ import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
 import { Emo, Icon } from './common';
 import { appChoose } from './dialogs';
+import { tx } from '../i18n';
 
 /** Nothing written yet: only empty text lines / headings. */
 export function isEmptyPage(blocks: Block[]): boolean {
@@ -31,17 +32,17 @@ export function TemplateBar({ obj }: { obj: EyesObject }) {
   const typeName = (t: EyesObject) => space.typeOf(t)?.name ?? '';
   const use = async (t: EyesObject) => {
     await applyTemplate(obj.id, t.id);
-    useUI.getState().showToast(`已套用範本「${t.name || '未命名範本'}」`);
+    useUI.getState().showToast(tx('已套用範本「{0}」', t.name || '未命名範本'));
   };
   return (
-    <div className="template-bar" role="group" aria-label="選擇範本">
-      <span className="template-bar-label">選擇範本</span>
+    <div className="template-bar" role="group" aria-label={tx('選擇範本')}>
+      <span className="template-bar-label">{tx('選擇範本')}</span>
       <div className="template-bar-list">
         {own.map((t) => (
           <button key={t.id} className="template-chip" onClick={() => void use(t)}>
             <Emo e={t.icon || '📄'} />
-            <span className="ellipsis">{t.name || '未命名範本'}</span>
-            {t.relations.__defaultTemplate === true && <span className="muted small">預設</span>}
+            <span className="ellipsis">{t.name || tx('未命名範本')}</span>
+            {t.relations.__defaultTemplate === true && <span className="muted small">{tx('預設')}</span>}
           </button>
         ))}
         {others.length > 0 && (
@@ -49,24 +50,24 @@ export function TemplateBar({ obj }: { obj: EyesObject }) {
             className="template-chip more"
             onClick={async () => {
               const pick = await appChoose(
-                '其他類型的範本',
+                tx('其他類型的範本'),
                 others
                   .sort((a, b) => typeName(a).localeCompare(typeName(b)) || (a.name || '').localeCompare(b.name || ''))
-                  .map((t) => ({ value: t.id, label: t.name || '未命名範本', icon: t.icon || '📄', hint: typeName(t) })),
-                '套用後，這個頁面會變成該範本的類型。',
+                  .map((t) => ({ value: t.id, label: t.name || tx('未命名範本'), icon: t.icon || '📄', hint: typeName(t) })),
+                tx('套用後，這個頁面會變成該範本的類型。'),
               );
               const t = others.find((x) => x.id === pick);
               if (t) await use(t);
             }}
           >
-            {own.length ? '其他範本…' : '從範本開始…'}
+            {own.length ? tx('其他範本…') : tx('從範本開始…')}
           </button>
         )}
       </div>
       <button
         className="icon-btn"
-        aria-label="不用範本"
-        title="不用範本"
+        aria-label={tx('不用範本')}
+        title={tx('不用範本')}
         onClick={() => {
           closed.add(obj.id);
           redraw((n) => n + 1);

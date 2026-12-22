@@ -5,6 +5,7 @@ import { htmlToText } from '../lib/sanitize';
 import { mergeObject, sameObject } from '../lib/merge';
 import { computeLinks } from '../lib/query';
 import { saveVersion, versionSig } from './versions';
+import { tx } from '../i18n';
 
 export const BACKUP_FORMAT = 'eyes-backup';
 export const BACKUP_VERSION = 1;
@@ -95,13 +96,13 @@ export function parseBackup(text: string): Backup {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error('檔案不是有效的 JSON。');
+    throw new Error(tx('檔案不是有效的 JSON。'));
   }
   const b = data as Partial<Backup>;
-  if (b?.format !== BACKUP_FORMAT) throw new Error('這不是 EYES 備份檔。');
-  if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) throw new Error('備份檔版本較新，請先更新 App。');
+  if (b?.format !== BACKUP_FORMAT) throw new Error(tx('這不是 EYES 備份檔。'));
+  if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) throw new Error(tx('備份檔版本較新，請先更新 App。'));
   for (const k of ['spaces', 'types', 'relations', 'objects', 'widgets'] as const) {
-    if (!Array.isArray(b[k])) throw new Error(`備份檔缺少 ${k}。`);
+    if (!Array.isArray(b[k])) throw new Error(tx('備份檔缺少 {0}。', k));
   }
   return b as Backup;
 }
@@ -316,7 +317,7 @@ export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string
         lines.push(`$$\n${htmlToText(b.text)}\n$$`);
         break;
       case 'file': {
-        const name = (b.fileId && fileName(b.fileId)) || b.url || '附件';
+        const name = (b.fileId && fileName(b.fileId)) || b.url || tx('附件');
         const caption = t || name;
         if (b.url && b.processor === 'image') lines.push(`![${caption}](${b.url})`);
         else if (b.url) lines.push(`[${caption}](${b.url})`);
@@ -337,7 +338,7 @@ export function blocksToMarkdown(blocks: Block[], nameOf: (id: string) => string
       case 'editTodos':
         break;
       case 'progress':
-        lines.push(`${t ? `${t}：` : ''}${b.value ?? b.min ?? 0} / ${b.max ?? 100}`);
+        lines.push(`${t ? tx('{0}：', t) : ''}${b.value ?? b.min ?? 0} / ${b.max ?? 100}`);
         break;
       default:
         lines.push(t);

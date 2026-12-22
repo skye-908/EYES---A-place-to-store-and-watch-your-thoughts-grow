@@ -6,6 +6,7 @@ import { getClient, setClient, signIn, signOut } from '../sync/google';
 import { syncNow, useSync } from '../sync/controller';
 import { relativeTime } from './common';
 import { appAlert, appConfirm } from './dialogs';
+import { tx } from '../i18n';
 
 export function SyncCard() {
   const s = useSync();
@@ -24,8 +25,8 @@ export function SyncCard() {
   if (!isTauri()) {
     return (
       <section className="settings-card">
-        <h2>Google 雲端硬碟同步</h2>
-        <p className="muted">只能在電腦版與 Android App 中使用。</p>
+        <h2>{tx('Google 雲端硬碟同步')}</h2>
+        <p className="muted">{tx('只能在電腦版與 Android App 中使用。')}</p>
       </section>
     );
   }
@@ -37,7 +38,7 @@ export function SyncCard() {
       useSync.setState({ account, state: 'idle', message: '' });
       void syncNow();
     } catch (e) {
-      void appAlert(e instanceof Error ? e.message : String(e), '無法登入');
+      void appAlert(e instanceof Error ? e.message : String(e), tx('無法登入'));
     } finally {
       setBusy(false);
     }
@@ -45,21 +46,21 @@ export function SyncCard() {
 
   return (
     <section className="settings-card sync-card">
-      <h2>Google 雲端硬碟同步</h2>
+      <h2>{tx('Google 雲端硬碟同步')}</h2>
       <p>
-        讓電腦版與手機版自動同步：變更存在你 Google 雲端硬碟中 EYES 專用的隱藏資料夾，App 看不到你的其他檔案。兩台裝置都改過的內容會逐欄合併，不會互相覆蓋。
+        {tx('讓電腦版與手機版自動同步：變更存在你 Google 雲端硬碟中 EYES 專用的隱藏資料夾，App 看不到你的其他檔案。兩台裝置都改過的內容會逐欄合併，不會互相覆蓋。')}
       </p>
       {!s.account && (
         <>
           <label className="field">
-            <span>用戶端 ID</span>
-            <input className="input" value={clientId} aria-label="用戶端 ID" placeholder="xxxxxxxx.apps.googleusercontent.com" onChange={(e) => setClientId(e.target.value.trim())} />
+            <span>{tx('用戶端 ID')}</span>
+            <input className="input" value={clientId} aria-label={tx('用戶端 ID')} placeholder="xxxxxxxx.apps.googleusercontent.com" onChange={(e) => setClientId(e.target.value.trim())} />
           </label>
           <label className="field">
-            <span>用戶端密鑰</span>
-            <input className="input" value={secret} aria-label="用戶端密鑰" placeholder="GOCSPX-…" onChange={(e) => setSecret(e.target.value.trim())} />
+            <span>{tx('用戶端密鑰')}</span>
+            <input className="input" value={secret} aria-label={tx('用戶端密鑰')} placeholder="GOCSPX-…" onChange={(e) => setSecret(e.target.value.trim())} />
           </label>
-          <p className="muted small">在 Google Cloud 建立「電腦版應用程式」類型的 OAuth 用戶端後取得（步驟見說明文件）。電腦和手機填同一組。</p>
+          <p className="muted small">{tx('在 Google Cloud 建立「電腦版應用程式」類型的 OAuth 用戶端後取得（步驟見說明文件）。電腦和手機填同一組。')}</p>
           <div className="row gap wrap">
             <button
               className="btn primary"
@@ -70,46 +71,46 @@ export function SyncCard() {
                 await login();
               }}
             >
-              {busy ? '等待瀏覽器登入…' : '用 Google 登入'}
+              {busy ? tx('等待瀏覽器登入…') : tx('用 Google 登入')}
             </button>
           </div>
-          {busy && <p className="muted small">瀏覽器已開啟 Google 登入頁；登入並允許後，回到 EYES。</p>}
+          {busy && <p className="muted small">{tx('瀏覽器已開啟 Google 登入頁；登入並允許後，回到 EYES。')}</p>}
         </>
       )}
       {s.account && (
         <>
           <p>
-            已登入：<b>{s.account}</b>
+            {tx('已登入：')}<b>{s.account}</b>
           </p>
           <p className={`small ${s.state === 'error' ? 'danger-text' : 'muted'}`} role="status">
             {s.state === 'syncing'
-              ? `同步中… ${s.progress}`
+              ? tx('同步中… {0}', s.progress)
               : s.state === 'error'
-                ? `同步失敗：${s.message}`
+                ? tx('同步失敗：{0}', s.message)
                 : s.lastSync
-                  ? `上次同步：${relativeTime(s.lastSync)}${s.last && s.last.pulled + s.last.pushed + s.last.filesUp + s.last.filesDown ? `（下載 ${s.last.pulled} 批、上傳 ${s.last.pushed} 筆、附件 ↑${s.last.filesUp} ↓${s.last.filesDown}）` : ''}`
-                  : s.message || '尚未同步'}
+                  ? tx('上次同步：{0}', relativeTime(s.lastSync)) + `${s.last && s.last.pulled + s.last.pushed + s.last.filesUp + s.last.filesDown ? tx('（下載 {0} 批、上傳 {1} 筆、附件 ↑{2} ↓{3}）', s.last.pulled, s.last.pushed, s.last.filesUp, s.last.filesDown) : ''}`
+                  : s.message || tx('尚未同步')}
           </p>
           <div className="row gap wrap">
             <button className="btn primary" disabled={s.state === 'syncing'} onClick={() => void syncNow()}>
-              立即同步
+              {tx('立即同步')}
             </button>
             <button
               className="btn"
               onClick={async () => {
-                if (!(await appConfirm('登出 Google？這台裝置的資料會保留，只是不再同步。', { ok: '登出' }))) return;
+                if (!(await appConfirm(tx('登出 Google？這台裝置的資料會保留，只是不再同步。'), { ok: tx('登出') }))) return;
                 await signOut();
                 await resetSyncState();
                 useSync.setState({ account: null, state: 'off', lastSync: null, last: null });
               }}
             >
-              登出
+              {tx('登出')}
             </button>
           </div>
-          <p className="muted small">開啟 App、每分鐘、回到 App 及離開 App 時都會自動同步。第一次同步會上傳所有資料與附件，可能需要幾分鐘。</p>
+          <p className="muted small">{tx('開啟 App、每分鐘、回到 App 及離開 App 時都會自動同步。第一次同步會上傳所有資料與附件，可能需要幾分鐘。')}</p>
         </>
       )}
-      {!s.account && hasClient && <p className="muted small">已儲存用戶端設定。</p>}
+      {!s.account && hasClient && <p className="muted small">{tx('已儲存用戶端設定。')}</p>}
     </section>
   );
 }

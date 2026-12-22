@@ -11,6 +11,7 @@ import { sourceObjects, applyView } from '../lib/query';
 import { appPrompt } from './dialogs';
 import { createWithTemplate } from './newObject';
 import { EditTodoList, useEditTodoGroups } from './EditTodos';
+import { tx } from '../i18n';
 
 export function Sidebar() {
   const space = useSpace();
@@ -33,32 +34,32 @@ export function Sidebar() {
   const pageType = `${space.space.id}:type:page`;
 
   return (
-    <aside className="sidebar" aria-label="側欄">
+    <aside className="sidebar" aria-label={tx('側欄')}>
       <div className="sidebar-top">
         <button className="space-btn" onClick={spacePop.open}>
           <SpaceAvatar icon={space.space.icon} />
           <span className="ellipsis">{space.space.name}</span>
           <Icon name="down" size={14} />
         </button>
-        <button className="icon-btn" aria-label="收合側欄" onClick={() => setSidebar(false)}>
+        <button className="icon-btn" aria-label={tx('收合側欄')} onClick={() => setSidebar(false)}>
           <Icon name="back" />
         </button>
       </div>
 
       <div className="sidebar-actions">
         <button className="side-action" onClick={() => go(openSearch)}>
-          <Icon name="search" /> 搜尋 <span className="kbd hide-mobile">Ctrl K</span>
+          <Icon name="search" /> {tx('搜尋')} <span className="kbd hide-mobile">Ctrl K</span>
         </button>
         <div className="split-btn">
           <button className="side-action grow" onClick={() => void createOfType(pageType)}>
-            <Icon name="plus" /> 新增物件
+            <Icon name="plus" /> {tx('新增物件')}
           </button>
-          <button className="side-action narrow" aria-label="選擇類型" onClick={newPop.open}>
+          <button className="side-action narrow" aria-label={tx('選擇類型')} onClick={newPop.open}>
             <Icon name="down" size={14} />
           </button>
         </div>
         <button className={`side-action ${route.name === 'home' ? 'active' : ''}`} onClick={() => go(() => navigate({ name: 'home' }))}>
-          <Icon name="home" /> 首頁
+          <Icon name="home" /> {tx('首頁')}
         </button>
       </div>
 
@@ -67,29 +68,29 @@ export function Sidebar() {
           <WidgetBox key={w.id} w={w} first={i === 0} last={i === space.widgets.length - 1} onNavigate={go} />
         ))}
         <button className="add-widget" onClick={widgetPop.open}>
-          <Icon name="plus" size={14} /> 新增小工具
+          <Icon name="plus" size={14} /> {tx('新增小工具')}
         </button>
       </div>
 
       <nav className="sidebar-bottom">
         <button className={`side-action ${route.name === 'library' || route.name === 'type' ? 'active' : ''}`} onClick={() => go(() => navigate({ name: 'library', tab: 'types' }))}>
-          <Icon name="library" /> 資料庫
+          <Icon name="library" /> {tx('資料庫')}
         </button>
         <button className={`side-action ${route.name === 'graph' ? 'active' : ''}`} onClick={() => go(() => navigate({ name: 'graph' }))}>
-          <Icon name="graph" /> 關係圖
+          <Icon name="graph" /> {tx('關係圖')}
         </button>
         <button className={`side-action ${route.name === 'bin' ? 'active' : ''}`} onClick={() => go(() => navigate({ name: 'bin' }))}>
-          <Icon name="bin" /> 垃圾桶
+          <Icon name="bin" /> {tx('垃圾桶')}
         </button>
         <button className={`side-action ${route.name === 'settings' ? 'active' : ''}`} onClick={() => go(() => navigate({ name: 'settings' }))}>
-          <Icon name="settings" /> 設定
+          <Icon name="settings" /> {tx('設定')}
         </button>
       </nav>
 
       {spacePop.anchor && (
         <Popover anchor={spacePop.anchor} onClose={spacePop.close} width={260}>
           <div className="menu">
-            <div className="menu-header">空間</div>
+            <div className="menu-header">{tx('空間')}</div>
             {space.spaces.map((s) => (
               <button
                 key={s.id}
@@ -114,16 +115,16 @@ export function Sidebar() {
               className="menu-item"
               onClick={async () => {
                 spacePop.close();
-                const name = await appPrompt('新空間名稱', '新空間', { ok: '建立' });
+                const name = await appPrompt(tx('新空間名稱'), tx('新空間'), { ok: tx('建立') });
                 if (!name) return;
-                const s = await createSpace(name.trim() || '新空間', '');
+                const s = await createSpace(name.trim() || tx('新空間'), '');
                 go(() => {
                   setSpace(s.id);
                   navigate({ name: 'home' });
                 });
               }}
             >
-              <Icon name="plus" /> 建立空間
+              <Icon name="plus" /> {tx('建立空間')}
             </button>
             <button
               className="menu-item"
@@ -132,7 +133,7 @@ export function Sidebar() {
                 go(() => navigate({ name: 'settings' }));
               }}
             >
-              <Icon name="settings" /> 空間設定
+              <Icon name="settings" /> {tx('空間設定')}
             </button>
           </div>
         </Popover>
@@ -150,15 +151,15 @@ export function Sidebar() {
           <MenuList
             onClose={widgetPop.close}
             items={[
-              { label: '我的最愛', icon: '⭐', onClick: () => void addWidget(space.space.id, 'favorites') },
-              { label: '最近編輯', icon: '🕘', onClick: () => void addWidget(space.space.id, 'recent') },
-              { label: '繼續編輯...', icon: '🔖', onClick: () => void addWidget(space.space.id, 'editTodos') },
-              { label: '集合查詢', icon: '🔎', onClick: () => void addWidget(space.space.id, 'sets') },
-              { label: '收藏集', icon: '🗂️', onClick: () => void addWidget(space.space.id, 'collections') },
+              { label: tx('我的最愛'), icon: '⭐', onClick: () => void addWidget(space.space.id, 'favorites') },
+              { label: tx('最近編輯'), icon: '🕘', onClick: () => void addWidget(space.space.id, 'recent') },
+              { label: tx('繼續編輯...'), icon: '🔖', onClick: () => void addWidget(space.space.id, 'editTodos') },
+              { label: tx('集合查詢'), icon: '🔎', onClick: () => void addWidget(space.space.id, 'sets') },
+              { label: tx('收藏集'), icon: '🗂️', onClick: () => void addWidget(space.space.id, 'collections') },
               'sep',
               ...space.typeList
                 .filter((t) => t.layout !== 'set' && t.layout !== 'collection')
-                .map<MenuItem>((t) => ({ label: `類型：${t.pluralName}`, icon: t.icon, onClick: () => void addWidget(space.space.id, 'type', t.id) })),
+                .map<MenuItem>((t) => ({ label: tx('類型：{0}', t.pluralName), icon: t.icon, onClick: () => void addWidget(space.space.id, 'type', t.id) })),
             ]}
           />
         </Popover>
@@ -170,22 +171,22 @@ export function Sidebar() {
 function widgetTitle(w: Widget, ctx: ReturnType<typeof useSpace>): { title: string; icon: string; target?: EyesObject } {
   switch (w.kind) {
     case 'favorites':
-      return { title: '我的最愛', icon: '⭐' };
+      return { title: tx('我的最愛'), icon: '⭐' };
     case 'recent':
-      return { title: '最近編輯', icon: '🕘' };
+      return { title: tx('最近編輯'), icon: '🕘' };
     case 'editTodos':
-      return { title: '繼續編輯...', icon: '🔖' };
+      return { title: tx('繼續編輯...'), icon: '🔖' };
     case 'sets':
-      return { title: '集合查詢', icon: '🔎' };
+      return { title: tx('集合查詢'), icon: '🔎' };
     case 'collections':
-      return { title: '收藏集', icon: '🗂️' };
+      return { title: tx('收藏集'), icon: '🗂️' };
     case 'type': {
       const t = w.targetId ? ctx.types.get(w.targetId) : undefined;
-      return { title: t?.pluralName ?? '已刪除的類型', icon: t?.icon ?? '❔' };
+      return { title: t?.pluralName ?? tx('已刪除的類型'), icon: t?.icon ?? '❔' };
     }
     case 'object': {
       const o = w.targetId ? ctx.objects.get(w.targetId) : undefined;
-      return { title: o ? displayName(o, ctx.typeOf(o)?.layout) : '已刪除的物件', icon: o ? textIcon(o, ctx.typeOf(o)) : '❔', target: o };
+      return { title: o ? displayName(o, ctx.typeOf(o)?.layout) : tx('已刪除的物件'), icon: o ? textIcon(o, ctx.typeOf(o)) : '❔', target: o };
     }
   }
 }
@@ -243,7 +244,7 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
           {w.layout === 'tree' && (
             <button
               className={`tree-toggle ${open ? 'open' : ''} ${children.length ? '' : 'invisible'}`}
-              aria-label="展開"
+              aria-label={tx('展開')}
               onClick={() => {
                 const next = new Set(expanded);
                 if (open) next.delete(o.id);
@@ -267,14 +268,14 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
   return (
     <section className="widget">
       <div className="widget-head">
-        <button className="widget-collapse" aria-label={w.collapsed ? '展開' : '收合'} onClick={() => void updateWidget(w.id, { collapsed: !w.collapsed })}>
+        <button className="widget-collapse" aria-label={w.collapsed ? tx('展開') : tx('收合')} onClick={() => void updateWidget(w.id, { collapsed: !w.collapsed })}>
           <Icon name={w.collapsed ? 'chevron' : 'down'} size={12} />
         </button>
         <button className="widget-title" onClick={openHeader}>
           <span>{typeof icon === 'string' ? <Emo e={icon} /> : icon}</span> <span className="ellipsis">{title}</span>
         </button>
         <span className="widget-count">{w.kind === 'editTodos' ? todoCount || '' : w.layout === 'link' ? '' : items.length || ''}</span>
-        <button className="icon-btn tiny widget-menu" aria-label="小工具選單" onClick={menu.open}>
+        <button className="icon-btn tiny widget-menu" aria-label={tx('小工具選單')} onClick={menu.open}>
           <Icon name="more" size={14} />
         </button>
       </div>
@@ -285,11 +286,11 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
       )}
       {!w.collapsed && w.layout !== 'link' && w.kind !== 'editTodos' && (
         <div className={`widget-body layout-${w.layout}`}>
-          {shown.length === 0 && <div className="widget-empty">{w.kind === 'favorites' ? '用 ☆ 把物件加入最愛' : '沒有物件'}</div>}
+          {shown.length === 0 && <div className="widget-empty">{w.kind === 'favorites' ? tx('用 ☆ 把物件加入最愛') : tx('沒有物件')}</div>}
           {shown.map((o) => renderItem(o, 0, new Set([w.targetId ?? ''])))}
           {items.length > w.limit && (
             <button className="widget-more" onClick={() => void updateWidget(w.id, { limit: w.limit + 6 })}>
-              顯示更多（{items.length - w.limit}）
+              {tx('顯示更多（')}{items.length - w.limit}{tx('）')}
             </button>
           )}
         </div>
@@ -299,20 +300,20 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
           <MenuList
             onClose={menu.close}
             items={[
-              { label: '清單', checked: w.layout === 'list', onClick: () => void updateWidget(w.id, { layout: 'list' }) },
-              { label: '精簡', checked: w.layout === 'compact', onClick: () => void updateWidget(w.id, { layout: 'compact' }) },
-              { label: '樹狀（展開連結）', checked: w.layout === 'tree', onClick: () => void updateWidget(w.id, { layout: 'tree' }) },
+              { label: tx('清單'), checked: w.layout === 'list', onClick: () => void updateWidget(w.id, { layout: 'list' }) },
+              { label: tx('精簡'), checked: w.layout === 'compact', onClick: () => void updateWidget(w.id, { layout: 'compact' }) },
+              { label: tx('樹狀（展開連結）'), checked: w.layout === 'tree', onClick: () => void updateWidget(w.id, { layout: 'tree' }) },
               ...(w.kind === 'object' || w.kind === 'type'
-                ? [{ label: '只顯示連結', checked: w.layout === 'link', onClick: () => void updateWidget(w.id, { layout: 'link' }) }]
+                ? [{ label: tx('只顯示連結'), checked: w.layout === 'link', onClick: () => void updateWidget(w.id, { layout: 'link' }) }]
                 : []),
               'sep',
-              { label: '數量：4', checked: w.limit === 4, onClick: () => void updateWidget(w.id, { limit: 4 }) },
-              { label: '數量：6', checked: w.limit === 6, onClick: () => void updateWidget(w.id, { limit: 6 }) },
-              { label: '數量：12', checked: w.limit === 12, onClick: () => void updateWidget(w.id, { limit: 12 }) },
+              { label: tx('數量：4'), checked: w.limit === 4, onClick: () => void updateWidget(w.id, { limit: 4 }) },
+              { label: tx('數量：6'), checked: w.limit === 6, onClick: () => void updateWidget(w.id, { limit: 6 }) },
+              { label: tx('數量：12'), checked: w.limit === 12, onClick: () => void updateWidget(w.id, { limit: 12 }) },
               'sep',
-              ...(!first ? [{ label: '上移', icon: 'back' as const, onClick: () => void moveWidget(ctx.space.id, w.id, -1) }] : []),
-              ...(!last ? [{ label: '下移', icon: 'forward' as const, onClick: () => void moveWidget(ctx.space.id, w.id, 1) }] : []),
-              { label: '移除小工具', icon: 'close', danger: true, onClick: () => void removeWidget(w.id) },
+              ...(!first ? [{ label: tx('上移'), icon: 'back' as const, onClick: () => void moveWidget(ctx.space.id, w.id, -1) }] : []),
+              ...(!last ? [{ label: tx('下移'), icon: 'forward' as const, onClick: () => void moveWidget(ctx.space.id, w.id, 1) }] : []),
+              { label: tx('移除小工具'), icon: 'close', danger: true, onClick: () => void removeWidget(w.id) },
             ]}
           />
         </Popover>

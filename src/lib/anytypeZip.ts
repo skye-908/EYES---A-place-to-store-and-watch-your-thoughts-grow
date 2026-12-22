@@ -1,6 +1,7 @@
 // Unzip an Anytype export, reporting progress as the bytes are read.
 import { Unzip, UnzipInflate } from 'fflate';
 import type { ZipEntry } from './anytype';
+import { tx } from '../i18n';
 
 export interface InputFile {
   name: string;
@@ -41,7 +42,7 @@ function unzipBytes(bytes: Uint8Array, name: string, onBytes: (n: number) => voi
   for (let i = 0; i < bytes.length; i += CHUNK) {
     uz.push(bytes.subarray(i, Math.min(bytes.length, i + CHUNK)), i + CHUNK >= bytes.length);
     onBytes(Math.min(bytes.length, i + CHUNK));
-    if (error) throw new Error(`無法解壓縮 ${name}：${(error as Error).message}`);
+    if (error) throw new Error(tx('無法解壓縮 {0}：{1}', name, (error as Error).message));
   }
   return out;
 }

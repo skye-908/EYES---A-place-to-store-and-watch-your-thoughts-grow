@@ -2,6 +2,7 @@
 // the frame to move it, its corners to resize it (any shape), then 完成.
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from './common';
+import { tx } from '../i18n';
 
 type Rect = { x: number; y: number; w: number; h: number }; // 0–1 of the image
 type Grip = 'move' | 'nw' | 'ne' | 'sw' | 'se';
@@ -12,7 +13,7 @@ export function ImageCropper({
   file,
   maxW = 1600,
   aspect,
-  title = '裁切封面',
+  title = tx('裁切封面'),
   onDone,
   onClose,
 }: {
@@ -121,29 +122,29 @@ export function ImageCropper({
   return (
     <Modal title={title} onClose={onClose} wide>
       <div className="cropper" role="group" aria-label={title}>
-        <p className="muted small">{aspect ? '拖曳框框選擇範圍，拖曳四個角調整大小（形狀與首頁封面相同）。' : '拖曳框框移動位置，拖曳四個角調整大小（任何比例都可以）。'}</p>
+        <p className="muted small">{aspect ? tx('拖曳框框選擇範圍，拖曳四個角調整大小（形狀與首頁封面相同）。') : tx('拖曳框框移動位置，拖曳四個角調整大小（任何比例都可以）。')}</p>
         <div className="cropper-stage">
           <img ref={imgRef} src={url} alt="" draggable={false} onLoad={() => aspect && setRect(fullRect())} />
           <div
             className="cropper-frame"
-            aria-label="裁切範圍"
+            aria-label={tx('裁切範圍')}
             style={{ left: pct(rect.x), top: pct(rect.y), width: pct(rect.w), height: pct(rect.h) }}
             onPointerDown={startDrag('move')}
           >
             {(['nw', 'ne', 'sw', 'se'] as const).map((g) => (
-              <span key={g} className={`cropper-grip ${g}`} aria-label={`調整 ${g}`} onPointerDown={startDrag(g)} />
+              <span key={g} className={`cropper-grip ${g}`} aria-label={tx('調整 {0}', g)} onPointerDown={startDrag(g)} />
             ))}
           </div>
         </div>
         <div className="row gap end">
           <button className="btn ghost" onClick={() => setRect(fullRect())}>
-            {aspect ? '最大範圍' : '整張圖片'}
+            {aspect ? tx('最大範圍') : tx('整張圖片')}
           </button>
           <button className="btn" onClick={onClose}>
-            取消
+            {tx('取消')}
           </button>
           <button className="btn primary" disabled={busy} onClick={() => void done()}>
-            完成
+            {tx('完成')}
           </button>
         </div>
       </div>

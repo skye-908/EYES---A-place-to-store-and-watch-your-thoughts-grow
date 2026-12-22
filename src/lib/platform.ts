@@ -1,3 +1,4 @@
+import { tx } from '../i18n';
 // Small bridge between the web build and the Tauri (Windows / Android) shell.
 
 export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -8,7 +9,7 @@ export async function saveTextFile(fileName: string, text: string, ext: 'json' |
     const { writeTextFile } = await import('@tauri-apps/plugin-fs');
     const path = await save({
       defaultPath: fileName,
-      filters: [{ name: ext === 'json' ? 'EYES 備份' : 'Markdown', extensions: [ext] }],
+      filters: [{ name: ext === 'json' ? tx('EYES 備份') : 'Markdown', extensions: [ext] }],
     });
     if (!path) return false;
     if (onAndroid()) await writeInChunks(path, text, progress);
@@ -31,7 +32,7 @@ export async function openTextFile(ext: 'json'): Promise<string | null> {
   if (isTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const { readTextFile } = await import('@tauri-apps/plugin-fs');
-    const path = await open({ multiple: false, filters: [{ name: 'EYES 備份', extensions: [ext] }] });
+    const path = await open({ multiple: false, filters: [{ name: tx('EYES 備份'), extensions: [ext] }] });
     if (!path || Array.isArray(path)) return null;
     return onAndroid() ? readInChunks(path) : readTextFile(path);
   }
@@ -117,7 +118,7 @@ export async function saveBinaryFile(fileName: string, data: ArrayBuffer, mime: 
 }
 
 export function safeFileName(name: string): string {
-  return (name || '未命名').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
+  return (name || tx('未命名')).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
 }
 
 const onAndroid = () => /android/i.test(navigator.userAgent);

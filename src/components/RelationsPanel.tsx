@@ -7,6 +7,7 @@ import { Icon, Popover, usePopover } from './common';
 import { RelationEditor } from './RelationEditor';
 import { navigate } from '../state/router';
 import { FORMAT_ICON, FORMAT_LABEL, ValueEditor } from './RelationValue';
+import { tx } from '../i18n';
 
 export function objectRelationKeys(obj: EyesObject, typeKeys: string[]): string[] {
   const keys = ['type', ...typeKeys, ...obj.extraRelationKeys];
@@ -34,7 +35,7 @@ export function RelationsPanel({ obj }: { obj: EyesObject }) {
   const row = (rel: Relation, removable: 'type' | 'object' | null) => (
     <div className="rel-row" key={rel.key}>
       <div className="rel-name">
-        <button className="rel-name-btn grow" title="編輯屬性" aria-label={`編輯屬性 ${rel.name}`} onClick={(e) => {
+        <button className="rel-name-btn grow" title={tx('編輯屬性')} aria-label={tx('編輯屬性 {0}', rel.name)} onClick={(e) => {
             setEditKey(rel.key);
             editPop.open(e);
           }}>
@@ -43,22 +44,22 @@ export function RelationsPanel({ obj }: { obj: EyesObject }) {
         </button>
         <button
           className={`icon-btn tiny ${obj.featuredKeys.includes(rel.key) ? 'on' : ''}`}
-          title={obj.featuredKeys.includes(rel.key) ? '從標題下方移除' : '顯示在標題下方'}
-          aria-label="顯示在標題下方"
+          title={obj.featuredKeys.includes(rel.key) ? tx('從標題下方移除') : tx('顯示在標題下方')}
+          aria-label={tx('顯示在標題下方')}
           onClick={() => toggleFeatured(rel.key)}
         >
           <Icon name="star" size={12} />
         </button>
         {removable === 'object' && (
-          <button className="icon-btn tiny" title="從此物件移除" aria-label="移除關聯" onClick={() => void removeRelationFromObject(obj.id, rel.key)}>
+          <button className="icon-btn tiny" title={tx('從此物件移除')} aria-label={tx('移除關聯')} onClick={() => void removeRelationFromObject(obj.id, rel.key)}>
             <Icon name="close" size={12} />
           </button>
         )}
         {removable === 'type' && type && !rel.readonly && (
           <button
             className="icon-btn tiny"
-            title={`從類型「${type.name}」移除`}
-            aria-label="從類型移除"
+            title={tx('從類型「{0}」移除', type.name)}
+            aria-label={tx('從類型移除')}
             onClick={() => void updateType(type.id, { relationKeys: type.relationKeys.filter((k) => k !== rel.key) })}
           >
             <Icon name="close" size={12} />
@@ -72,27 +73,27 @@ export function RelationsPanel({ obj }: { obj: EyesObject }) {
   );
 
   return (
-    <aside className="side-panel" aria-label="關聯">
+    <aside className="side-panel" aria-label={tx('關聯')}>
       <div className="side-head">
-        <h3>關聯</h3>
-        <button className="icon-btn" onClick={close} aria-label="關閉關聯面板">
+        <h3>{tx('關聯')}</h3>
+        <button className="icon-btn" onClick={close} aria-label={tx('關閉關聯面板')}>
           <Icon name="close" />
         </button>
       </div>
       <div className="side-body">
         <div className="side-section-label row between">
-          <span>{type ? `${type.icon} ${type.name} 的關聯` : '關聯'}</span>
+          <span>{type ? tx('{0} {1} 的關聯', type.icon, type.name) : tx('關聯')}</span>
           {type && (
             <button className="btn ghost small" onClick={() => navigate({ name: 'type', id: type.id })}>
-              <Icon name="settings" size={13} /> 編輯類型的屬性
+              <Icon name="settings" size={13} /> {tx('編輯類型的屬性')}
             </button>
           )}
         </div>
         {rels.map((r) => row(r, r.key === 'type' ? null : obj.extraRelationKeys.includes(r.key) ? 'object' : 'type'))}
         <button className="btn ghost full" onClick={addPop.open}>
-          <Icon name="plus" /> 新增關聯
+          <Icon name="plus" /> {tx('新增關聯')}
         </button>
-        <div className="side-section-label">系統</div>
+        <div className="side-section-label">{tx('系統')}</div>
         {system.map((r) => row(r, null))}
       </div>
       {editPop.anchor && editKey && (
@@ -138,7 +139,7 @@ export function RelationPicker({
   if (creating) {
     return (
       <div className="menu">
-        <div className="menu-header">「{q.trim()}」的格式</div>
+        <div className="menu-header">{tx('「')}{q.trim()}{tx('」的格式')}</div>
         {(Object.keys(FORMAT_LABEL) as RelationFormat[]).map((f) => (
           <button
             key={f}
@@ -158,11 +159,11 @@ export function RelationPicker({
 
   return (
     <div className="options-editor">
-      <input className="input" autoFocus placeholder="搜尋或建立關聯…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input" autoFocus placeholder={tx('搜尋或建立關聯…')} value={q} onChange={(e) => setQ(e.target.value)} />
       {typeName && (
         <label className="check-line">
           <input type="checkbox" checked={toType} onChange={(e) => setToType(e.target.checked)} />
-          加到類型「{typeName}」的所有物件
+          {tx('加到類型「')}{typeName}{tx('」的所有物件')}
         </label>
       )}
       <div className="menu">
@@ -175,10 +176,10 @@ export function RelationPicker({
         ))}
         {q.trim() && (
           <button className="menu-item" onClick={() => setCreating(true)}>
-            <Icon name="plus" /> 建立關聯「{q.trim()}」
+            <Icon name="plus" /> {tx('建立關聯「')}{q.trim()}{tx('」')}
           </button>
         )}
-        {!q.trim() && list.length === 0 && <div className="menu-empty">輸入名稱以建立新關聯</div>}
+        {!q.trim() && list.length === 0 && <div className="menu-empty">{tx('輸入名稱以建立新關聯')}</div>}
       </div>
     </div>
   );

@@ -24,6 +24,7 @@ import { Emo, Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type Ico
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, IconOnlyKeys, ValueEditor, ValueView } from '../RelationValue';
+import { tx } from '../../i18n';
 
 /** Opening an object from a view remembers the view's objects, for previous / next on its page. */
 const BrowseFrom = createContext<(() => void) | undefined>(undefined);
@@ -31,38 +32,38 @@ const BrowseFrom = createContext<(() => void) | undefined>(undefined);
 const VIEW_ICON: Record<View['type'], IconName> = { grid: 'grid', list: 'list', gallery: 'gallery', kanban: 'kanban' };
 
 const OPS: Record<FilterOp, string> = {
-  eq: '等於',
-  neq: '不等於',
-  contains: '包含',
-  notContains: '不包含',
-  empty: '為空',
-  notEmpty: '不為空',
-  gt: '大於',
-  lt: '小於',
-  gte: '大於或等於',
-  lte: '小於或等於',
-  checked: '已勾選',
-  unchecked: '未勾選',
+  eq: tx('等於'),
+  neq: tx('不等於'),
+  contains: tx('包含'),
+  notContains: tx('不包含'),
+  empty: tx('為空'),
+  notEmpty: tx('不為空'),
+  gt: tx('大於'),
+  lt: tx('小於'),
+  gte: tx('大於或等於'),
+  lte: tx('小於或等於'),
+  checked: tx('已勾選'),
+  unchecked: tx('未勾選'),
 };
 
-const DATE_OPS: Partial<Record<FilterOp, string>> = { eq: '是', neq: '不是', gt: '晚於', gte: '晚於或當天', lt: '早於', lte: '早於或當天' };
+const DATE_OPS: Partial<Record<FilterOp, string>> = { eq: tx('是'), neq: tx('不是'), gt: tx('晚於'), gte: tx('晚於或當天'), lt: tx('早於'), lte: tx('早於或當天') };
 const opLabel = (op: FilterOp, rel: Relation) => (rel.format === 'date' && DATE_OPS[op]) || OPS[op];
 
 /** Relative dates offered by date filters. */
 const REL_DATES: [RelDate | '', string][] = [
-  ['', '指定日期'],
-  ['today', '今天'],
-  ['yesterday', '昨天'],
-  ['tomorrow', '明天'],
-  ['thisWeek', '本週'],
-  ['lastWeek', '上週'],
-  ['nextWeek', '下週'],
-  ['thisMonth', '本月'],
-  ['lastMonth', '上個月'],
-  ['nextMonth', '下個月'],
-  ['thisYear', '今年'],
-  ['daysAgo', '過去幾天'],
-  ['daysAhead', '未來幾天'],
+  ['', tx('指定日期')],
+  ['today', tx('今天')],
+  ['yesterday', tx('昨天')],
+  ['tomorrow', tx('明天')],
+  ['thisWeek', tx('本週')],
+  ['lastWeek', tx('上週')],
+  ['nextWeek', tx('下週')],
+  ['thisMonth', tx('本月')],
+  ['lastMonth', tx('上個月')],
+  ['nextMonth', tx('下個月')],
+  ['thisYear', tx('今年')],
+  ['daysAgo', tx('過去幾天')],
+  ['daysAhead', tx('未來幾天')],
 ];
 
 /** Embedded views show this many objects before "show all", unless the view says otherwise. */
@@ -186,23 +187,23 @@ export function SetView({
               className={`view-tab ${v.id === view.id ? 'active' : ''}${tabDrag.tabClass(v.id)}`}
               onPointerDown={tabDrag.onPointerDown(v.id)}
               onClick={() => store.setActive(v.id)}
-              title={views.length > 1 ? '拖曳可調整順序' : undefined}
+              title={views.length > 1 ? tx('拖曳可調整順序') : undefined}
             >
               <Icon name={VIEW_ICON[v.type]} size={14} /> {v.name}
             </button>
           ))}
-          <button className="icon-btn small" aria-label="新增檢視" onClick={addViewPop.open}>
+          <button className="icon-btn small" aria-label={tx('新增檢視')} onClick={addViewPop.open}>
             <Icon name="plus" size={14} />
           </button>
         </div>
         <div className="set-actions">
           {!embedded && (
-            <input className="input search-mini" placeholder="搜尋…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="在檢視中搜尋" />
+            <input className="input search-mini" placeholder={tx('搜尋…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx('在檢視中搜尋')} />
           )}
           <button
             className={`icon-btn ${view.filters.length ? 'on' : ''}`}
-            aria-label="篩選"
-            title="篩選"
+            aria-label={tx('篩選')}
+            title={tx('篩選')}
             onClick={(e) => {
               setSettingsTab('filter');
               settings.open(e);
@@ -213,8 +214,8 @@ export function SetView({
           </button>
           <button
             className={`icon-btn ${view.sorts.length ? 'on' : ''}`}
-            aria-label="排序"
-            title="排序"
+            aria-label={tx('排序')}
+            title={tx('排序')}
             onClick={(e) => {
               setSettingsTab('sort');
               settings.open(e);
@@ -224,8 +225,8 @@ export function SetView({
           </button>
           <button
             className="icon-btn"
-            aria-label="檢視設定"
-            title="檢視設定"
+            aria-label={tx('檢視設定')}
+            title={tx('檢視設定')}
             onClick={(e) => {
               setSettingsTab('view');
               settings.open(e);
@@ -237,16 +238,16 @@ export function SetView({
           {isCollection ? (
             <button
               className="btn small"
-              onClick={() => pickObject('加入收藏集', (id) => void addToCollection(obj.id, [id]))}
+              onClick={() => pickObject(tx('加入收藏集'), (id) => void addToCollection(obj.id, [id]))}
             >
-              <Icon name="link" size={14} /> 加入
+              <Icon name="link" size={14} /> {tx('加入')}
             </button>
           ) : null}
           <span className="split-btn">
             <button className="btn primary small" onClick={() => void newObjectInView()}>
-              <Icon name="plus" size={14} /> 新增
+              <Icon name="plus" size={14} /> {tx('新增')}
             </button>
-            <button className="btn primary small split-more" aria-label="選擇範本" title="選擇範本" onClick={tplPop.open}>
+            <button className="btn primary small split-more" aria-label={tx('選擇範本')} title={tx('選擇範本')} onClick={tplPop.open}>
               <Icon name="down" size={12} />
             </button>
           </span>
@@ -255,20 +256,20 @@ export function SetView({
 
       {!embedded && !isCollection && (
         <div className="set-source">
-          <span className="muted">來源：</span>
+          <span className="muted">{tx('來源：')}</span>
           <button className="chip" onClick={sourcePop.open}>
-            {setOfNames.length ? setOfNames.join('、') : '所有物件'} <Icon name="down" size={12} />
+            {setOfNames.length ? setOfNames.join(tx('、')) : tx('所有物件')} <Icon name="down" size={12} />
           </button>
-          <span className="muted">· {rows.length} 個物件</span>
+          <span className="muted">· {rows.length} {tx('個物件')}</span>
         </div>
       )}
-      {!embedded && isCollection && <div className="set-source muted">{rows.length} 個物件 · 手動排序</div>}
+      {!embedded && isCollection && <div className="set-source muted">{rows.length} {tx('個物件 · 手動排序')}</div>}
 
       {rows.length === 0 && view.type !== 'kanban' ? (
         <div className="set-empty">
-          <p>這個檢視沒有物件。</p>
+          <p>{tx('這個檢視沒有物件。')}</p>
           <button className="btn" onClick={() => void newObjectInView()}>
-            <Icon name="plus" /> 建立物件
+            <Icon name="plus" /> {tx('建立物件')}
           </button>
         </div>
       ) : (
@@ -280,12 +281,12 @@ export function SetView({
           {view.type === 'kanban' && <KanbanView rows={rows} columns={columns} view={view} obj={obj} onCreate={newObjectInView} cap={expanded ? 0 : cap} />}
           {view.type !== 'kanban' && cap > 0 && rows.length > cap && (
             <button className="btn ghost full show-more" onClick={() => setExpanded(!expanded)}>
-              {folded ? `顯示全部（還有 ${rows.length - cap} 個）` : '收合'}
+              {folded ? tx('顯示全部（還有 {0} 個）', rows.length - cap) : tx('收合')}
             </button>
           )}
           {view.type === 'kanban' && cap > 0 && rows.length > cap && (
             <button className="btn ghost full show-more" onClick={() => setExpanded(!expanded)}>
-              {expanded ? '收合' : '每欄顯示全部'}
+              {expanded ? tx('收合') : tx('每欄顯示全部')}
             </button>
           )}
         </div>
@@ -298,15 +299,15 @@ export function SetView({
             onClose={tplPop.close}
             items={[
               ...templates.map((t) => ({
-                label: t.name || '未命名範本',
+                label: t.name || tx('未命名範本'),
                 icon: t.icon || '📄',
-                hint: t.id === view.newTemplateId ? '此檢視預設' : !view.newTemplateId && t.relations.__defaultTemplate === true ? '預設' : undefined,
+                hint: t.id === view.newTemplateId ? tx('此檢視預設') : !view.newTemplateId && t.relations.__defaultTemplate === true ? tx('預設') : undefined,
                 onClick: () => void newObjectInView({}, t.id),
               })),
-              { label: '空白', icon: '▫️', onClick: () => void newObjectInView({}, null) },
+              { label: tx('空白'), icon: '▫️', onClick: () => void newObjectInView({}, null) },
               'sep' as const,
               {
-                label: '管理範本…',
+                label: tx('管理範本…'),
                 icon: 'template' as const,
                 onClick: () => {
                   setSettingsTab('view');
@@ -323,7 +324,7 @@ export function SetView({
           <MenuList
             onClose={addViewPop.close}
             items={(['grid', 'list', 'gallery', 'kanban'] as const).map((t) => ({
-              label: { grid: '表格', list: '清單', gallery: '圖庫', kanban: '看板' }[t],
+              label: { grid: tx('表格'), list: tx('清單'), gallery: tx('圖庫'), kanban: tx('看板') }[t],
               icon: VIEW_ICON[t],
               onClick: () => store.add(t),
             }))}
@@ -333,7 +334,7 @@ export function SetView({
       {sourcePop.anchor && (
         <Popover anchor={sourcePop.anchor} onClose={sourcePop.close} width={260}>
           <div className="menu">
-            <div className="menu-header">顯示這些類型的物件</div>
+            <div className="menu-header">{tx('顯示這些類型的物件')}</div>
             {ctx.typeList
               .filter((t) => t.layout !== 'set' && t.layout !== 'collection')
               .map((t) => {
@@ -400,7 +401,7 @@ function ViewSettings({
   const all = ctx.relationList.filter((r) => !r.key.startsWith('__') && r.key !== 'backlinks' && r.key !== 'links');
   const own = all.filter((r) => relevant.has(r.key));
   const usable = showAll ? all : own;
-  const more = all.length > own.length ? { label: showAll ? '只顯示此集合的關聯' : `顯示所有關聯（${all.length}）`, onClick: () => setShowAll(!showAll) } : undefined;
+  const more = all.length > own.length ? { label: showAll ? tx('只顯示此集合的關聯') : tx('顯示所有關聯（{0}）', all.length), onClick: () => setShowAll(!showAll) } : undefined;
   const groupable = usable.filter((r) => ['select', 'tag', 'checkbox'].includes(r.format));
   const relOption = (r: Relation) => ({ value: r.key, label: r.name, icon: <span className="rel-icon">{FORMAT_ICON[r.format]}</span> });
 
@@ -409,10 +410,10 @@ function ViewSettings({
       <div className="seg">
         {(
           [
-            ['view', '檢視'],
-            ['fields', '欄位'],
-            ['filter', '篩選'],
-            ['sort', '排序'],
+            ['view', tx('檢視')],
+            ['fields', tx('欄位')],
+            ['filter', tx('篩選')],
+            ['sort', tx('排序')],
           ] as const
         ).map(([k, label]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
@@ -424,11 +425,11 @@ function ViewSettings({
       {tab === 'view' && (
         <div className="vs-body">
           <label className="field">
-            <span>名稱</span>
+            <span>{tx('名稱')}</span>
             <input className="input" defaultValue={view.name} onBlur={(e) => e.target.value.trim() && patch({ name: e.target.value.trim() })} />
           </label>
           <div className="field">
-            <span>版面</span>
+            <span>{tx('版面')}</span>
             <div className="seg small">
               {(['grid', 'list', 'gallery', 'kanban'] as const).map((t) => (
                 <button key={t} className={view.type === t ? 'on' : ''} onClick={() => patch({ type: t, groupBy: t === 'kanban' ? view.groupBy ?? groupable[0]?.key : view.groupBy })}>
@@ -439,17 +440,17 @@ function ViewSettings({
           </div>
           {view.type === 'kanban' && (
             <label className="field">
-              <span>分組依據</span>
-              <Select ariaLabel="分組依據" value={view.groupBy} options={groupable.map(relOption)} onChange={(k) => patch({ groupBy: k })} footer={more} />
+              <span>{tx('分組依據')}</span>
+              <Select ariaLabel={tx('分組依據')} value={view.groupBy} options={groupable.map(relOption)} onChange={(k) => patch({ groupBy: k })} footer={more} />
             </label>
           )}
           {view.type === 'gallery' && (
             <label className="check-line">
-              <input type="checkbox" checked={view.showCover !== false} onChange={(e) => patch({ showCover: e.target.checked })} /> 顯示封面
+              <input type="checkbox" checked={view.showCover !== false} onChange={(e) => patch({ showCover: e.target.checked })} /> {tx('顯示封面')}
             </label>
           )}
           <label className="field">
-            <span>顯示上限</span>
+            <span>{tx('顯示上限')}</span>
             <span className="row gap">
               <input
                 key={`${view.id}-${view.limit}`}
@@ -457,7 +458,7 @@ function ViewSettings({
                 type="number"
                 min={0}
                 inputMode="numeric"
-                aria-label="顯示上限"
+                aria-label={tx('顯示上限')}
                 defaultValue={view.limit ?? (embedded ? EMBED_LIMIT : 0)}
                 onBlur={(e) => {
                   const n = Math.max(0, Math.round(Number(e.target.value) || 0));
@@ -465,7 +466,7 @@ function ViewSettings({
                 }}
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               />
-              <span className="muted small">超過這個數目就折疊；0 = 全部顯示</span>
+              <span className="muted small">{tx('超過這個數目就折疊；0 = 全部顯示')}</span>
             </span>
           </label>
           <NewObjectSettings view={view} obj={obj} patch={patch} onClose={onClose} />
@@ -477,7 +478,7 @@ function ViewSettings({
                 store.remove(view.id);
               }}
             >
-              <Icon name="bin" /> 刪除此檢視
+              <Icon name="bin" /> {tx('刪除此檢視')}
             </button>
           )}
         </div>
@@ -504,20 +505,20 @@ function ViewSettings({
                     <button
                       className={`chip small icon-only-toggle ${view.iconOnly?.includes(r.key) ? 'on' : ''}`}
                       aria-pressed={!!view.iconOnly?.includes(r.key)}
-                      aria-label={`${r.name} 只顯示圖示`}
-                      title="只顯示選項的圖示，不顯示文字（沒有圖示的選項仍顯示文字）"
+                      aria-label={tx('{0} 只顯示圖示', r.name)}
+                      title={tx('只顯示選項的圖示，不顯示文字（沒有圖示的選項仍顯示文字）')}
                       onClick={() => {
                         const cur = view.iconOnly ?? [];
                         patch({ iconOnly: cur.includes(r.key) ? cur.filter((k) => k !== r.key) : [...cur, r.key] });
                       }}
                     >
-                      只顯示圖示
+                      {tx('只顯示圖示')}
                     </button>
                   )}
                   {on && i > 0 && (
                     <button
                       className="icon-btn tiny"
-                      aria-label="往前"
+                      aria-label={tx('往前')}
                       onClick={() => {
                         const c = [...view.columns];
                         [c[i - 1], c[i]] = [c[i], c[i - 1]];
@@ -540,7 +541,7 @@ function ViewSettings({
 
       {tab === 'filter' && (
         <div className="vs-body">
-          {view.filters.length === 0 && <div className="menu-empty">尚無篩選條件</div>}
+          {view.filters.length === 0 && <div className="menu-empty">{tx('尚無篩選條件')}</div>}
           {view.filters.map((f) => (
             <FilterRow
               key={f.id}
@@ -559,39 +560,39 @@ function ViewSettings({
               patch({ filters: [...view.filters, { id: newId('f'), key: rel.key, op: 'contains', value: '' }] });
             }}
           >
-            <Icon name="plus" /> 新增篩選
+            <Icon name="plus" /> {tx('新增篩選')}
           </button>
         </div>
       )}
 
       {tab === 'sort' && (
         <div className="vs-body">
-          {view.sorts.length === 0 && <div className="menu-empty">尚無排序（收藏集依手動順序）</div>}
+          {view.sorts.length === 0 && <div className="menu-empty">{tx('尚無排序（收藏集依手動順序）')}</div>}
           {view.sorts.map((s, i) => (
             <div key={i} className="filter-row">
               <Select
-                ariaLabel="排序依據"
+                ariaLabel={tx('排序依據')}
                 value={s.key}
                 options={withCurrent(usable, all, s.key).map(relOption)}
                 footer={more}
                 onChange={(k) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, key: k } : x)) })}
               />
               <Select
-                ariaLabel="排序方向"
+                ariaLabel={tx('排序方向')}
                 value={s.dir}
                 options={[
-                  { value: 'asc', label: '遞增' },
-                  { value: 'desc', label: '遞減' },
+                  { value: 'asc', label: tx('遞增') },
+                  { value: 'desc', label: tx('遞減') },
                 ]}
                 onChange={(d) => patch({ sorts: view.sorts.map((x, j) => (j === i ? { ...x, dir: d } : x)) })}
               />
-              <button className="icon-btn tiny" aria-label="移除排序" onClick={() => patch({ sorts: view.sorts.filter((_, j) => j !== i) })}>
+              <button className="icon-btn tiny" aria-label={tx('移除排序')} onClick={() => patch({ sorts: view.sorts.filter((_, j) => j !== i) })}>
                 <Icon name="close" size={12} />
               </button>
             </div>
           ))}
           <button className="btn ghost full" onClick={() => patch({ sorts: [...view.sorts, { key: 'name', dir: 'asc' }] })}>
-            <Icon name="plus" /> 新增排序
+            <Icon name="plus" /> {tx('新增排序')}
           </button>
         </div>
       )}
@@ -609,29 +610,29 @@ function NewObjectSettings({ view, obj, patch, onClose }: { view: View; obj: Eye
   return (
     <div className="new-obj-settings">
       <label className="field">
-        <span>新物件類型</span>
+        <span>{tx('新物件類型')}</span>
         <Select
-          ariaLabel="新物件類型"
+          ariaLabel={tx('新物件類型')}
           value={typeId}
           options={ctx.typeList.filter((t) => t.layout !== 'set' && t.layout !== 'collection').map((t) => ({ value: t.id, label: t.name, icon: <span className="menu-emoji">{t.icon}</span> }))}
           onChange={(id) => patch({ newTypeId: id, newTemplateId: undefined })}
         />
       </label>
       <label className="field">
-        <span>新物件範本</span>
+        <span>{tx('新物件範本')}</span>
         <Select
-          ariaLabel="新物件範本"
+          ariaLabel={tx('新物件範本')}
           value={tplValue}
           options={[
-            { value: '__default', label: '類型的預設範本' },
-            ...templates.map((t) => ({ value: t.id, label: t.name || '未命名範本', icon: <span className="menu-emoji">{t.icon || '📄'}</span> })),
-            { value: '__blank', label: '空白' },
+            { value: '__default', label: tx('類型的預設範本') },
+            ...templates.map((t) => ({ value: t.id, label: t.name || tx('未命名範本'), icon: <span className="menu-emoji">{t.icon || '📄'}</span> })),
+            { value: '__blank', label: tx('空白') },
           ]}
           onChange={(v) => patch({ newTemplateId: v === '__default' ? undefined : v === '__blank' ? '' : v })}
         />
       </label>
       <div className="field">
-        <span>{type?.name ?? ''}範本</span>
+        <span>{type?.name ?? ''}{tx('範本')}</span>
         <div className="tpl-list">
           {templates.map((t) => (
             <button
@@ -643,22 +644,22 @@ function NewObjectSettings({ view, obj, patch, onClose }: { view: View; obj: Eye
               }}
             >
               <span className="menu-emoji"><Emo e={t.icon || '📄'} /></span>
-              <span className="grow ellipsis">{t.name || '未命名範本'}</span>
-              <span className="hint">編輯</span>
+              <span className="grow ellipsis">{t.name || tx('未命名範本')}</span>
+              <span className="hint">{tx('編輯')}</span>
             </button>
           ))}
           <button
             className="menu-item muted"
             onClick={async () => {
               if (!type) return;
-              const name = await appPrompt('範本名稱', `${type.name}範本`, { ok: '建立' });
+              const name = await appPrompt(tx('範本名稱'), tx('{0}範本', type.name), { ok: tx('建立') });
               if (name === null) return;
-              const t = await createObject(ctx.space.id, type.id, { isTemplate: true, name: name.trim() || `${type.name}範本` });
+              const t = await createObject(ctx.space.id, type.id, { isTemplate: true, name: name.trim() || tx('{0}範本', type.name) });
               onClose();
               openObject(t.id);
             }}
           >
-            <Icon name="plus" /> 新增範本
+            <Icon name="plus" /> {tx('新增範本')}
           </button>
         </div>
       </div>
@@ -700,7 +701,7 @@ function FilterRow({
   return (
     <div className="filter-row">
       <Select
-        ariaLabel="篩選關聯"
+        ariaLabel={tx('篩選關聯')}
         value={f.key}
         footer={more}
         options={choices.map((r) => ({ value: r.key, label: r.name, icon: <span className="rel-icon">{FORMAT_ICON[r.format]}</span> }))}
@@ -709,11 +710,11 @@ function FilterRow({
           onChange({ ...f, key: r.key, op: opsFor(r)[0], value: undefined });
         }}
       />
-      <Select ariaLabel="條件" value={f.op} options={ops.map((o) => ({ value: o, label: opLabel(o, rel) }))} onChange={(op) => onChange({ ...f, op })} />
+      <Select ariaLabel={tx('條件')} value={f.op} options={ops.map((o) => ({ value: o, label: opLabel(o, rel) }))} onChange={(op) => onChange({ ...f, op })} />
       {needsValue &&
         (rel.format === 'select' || rel.format === 'tag' ? (
           <Select
-            ariaLabel="值"
+            ariaLabel={tx('值')}
             value={Array.isArray(f.value) ? String(f.value[0] ?? '') : String(f.value ?? '')}
             options={[{ value: '', label: '—' }, ...rel.options.map((o) => ({ value: o.id, label: o.label, icon: <span className={`tag-dot c-${o.color}`} /> }))]}
             onChange={(v) => onChange({ ...f, value: v || undefined })}
@@ -721,7 +722,7 @@ function FilterRow({
         ) : rel.format === 'date' ? (
           <>
             <Select
-              ariaLabel="日期"
+              ariaLabel={tx('日期')}
               value={f.date ?? ''}
               options={REL_DATES.map(([v, label]) => ({ value: v, label }))}
               onChange={(v) => {
@@ -733,7 +734,7 @@ function FilterRow({
               <input
                 className="input"
                 type="date"
-                aria-label="指定日期"
+                aria-label={tx('指定日期')}
                 value={typeof f.value === 'number' ? isoDay(f.value) : ''}
                 onChange={(e) => {
                   const [y, m, d] = e.target.value.split('-').map(Number);
@@ -747,7 +748,7 @@ function FilterRow({
                 type="number"
                 min={1}
                 inputMode="numeric"
-                aria-label="天數"
+                aria-label={tx('天數')}
                 defaultValue={Number(f.value) || 7}
                 onBlur={(e) => onChange({ ...f, value: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -757,14 +758,14 @@ function FilterRow({
         ) : (
           <input
             className="input"
-            placeholder="值"
+            placeholder={tx('值')}
             type={rel.format === 'number' || rel.format === 'progress' ? 'number' : 'text'}
             defaultValue={f.value == null ? '' : String(f.value)}
             onBlur={(e) => onChange({ ...f, value: rel.format === 'number' || rel.format === 'progress' ? Number(e.target.value) : e.target.value })}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
         ))}
-      <button className="icon-btn tiny" aria-label="移除篩選" onClick={onRemove}>
+      <button className="icon-btn tiny" aria-label={tx('移除篩選')} onClick={onRemove}>
         <Icon name="close" size={12} />
       </button>
     </div>
@@ -779,7 +780,7 @@ function RowMenu({ o, container }: { o: EyesObject; container: EyesObject }) {
     <>
       <button
         className="icon-btn tiny row-menu"
-        aria-label="物件選單"
+        aria-label={tx('物件選單')}
         onClick={(e) => {
           e.stopPropagation();
           pop.open(e);
@@ -792,14 +793,14 @@ function RowMenu({ o, container }: { o: EyesObject; container: EyesObject }) {
           <MenuList
             onClose={pop.close}
             items={[
-              { label: '開啟', icon: 'forward', onClick: () => openObject(o.id) },
-              { label: '在新分頁開啟', icon: 'tabs', onClick: () => openInNewTab(o.id) },
-              { label: o.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
+              { label: tx('開啟'), icon: 'forward', onClick: () => openObject(o.id) },
+              { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id) },
+              { label: o.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
               ...(container.items
-                ? [{ label: '從收藏集移除', icon: 'close' as const, onClick: () => void removeFromCollection(container.id, [o.id]) }]
+                ? [{ label: tx('從收藏集移除'), icon: 'close' as const, onClick: () => void removeFromCollection(container.id, [o.id]) }]
                 : []),
               'sep',
-              { label: '移到垃圾桶', icon: 'bin', danger: true, onClick: () => void setArchived([o.id], true) },
+              { label: tx('移到垃圾桶'), icon: 'bin', danger: true, onClick: () => void setArchived([o.id], true) },
             ]}
           />
         </Popover>
@@ -840,7 +841,7 @@ export function displayName(o: EyesObject, layout?: string): string {
     const first = o.blocks.map((b) => htmlToText(b.text)).find((t) => t.trim());
     if (first) return first.slice(0, 80);
   }
-  return '未命名';
+  return tx('未命名');
 }
 
 // ---------------------------------------------------------------- grid
@@ -857,7 +858,7 @@ function GridView({ rows, columns, view, obj, store }: { rows: EyesObject[]; col
         <thead>
           <tr>
             <th className="col-name" onClick={() => toggleSort('name')}>
-              <span className="rel-icon">Aa</span> 名稱 {view.sorts[0]?.key === 'name' ? (view.sorts[0].dir === 'asc' ? '↑' : '↓') : ''}
+              <span className="rel-icon">Aa</span> {tx('名稱')} {view.sorts[0]?.key === 'name' ? (view.sorts[0].dir === 'asc' ? '↑' : '↓') : ''}
             </th>
             {columns.map((c) => (
               <th key={c.key} onClick={() => toggleSort(c.key)}>
@@ -1049,9 +1050,9 @@ function KanbanView({
                 </div>
               );
             })}
-            {cap > 0 && g.objects.length > cap && <div className="muted small kanban-more">還有 {g.objects.length - cap} 個</div>}
+            {cap > 0 && g.objects.length > cap && <div className="muted small kanban-more">{tx('還有')} {g.objects.length - cap} {tx('個')}</div>}
             <button className="kanban-add" onClick={() => onCreate(rel ? { [key]: valueFor(g.id) } : {})}>
-              <Icon name="plus" size={14} /> 新增
+              <Icon name="plus" size={14} /> {tx('新增')}
             </button>
           </div>
         </div>

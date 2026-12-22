@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Emo, Modal } from './common';
+import { tx } from '../i18n';
 
 interface Dialog {
   id: number;
@@ -46,11 +47,11 @@ const close = (d: Dialog, v: unknown) => {
   d.resolve(v);
 };
 
-export const appAlert = (message: string, title = '提示'): Promise<void> => open<void>({ kind: 'alert', title, message, ok: '好' });
+export const appAlert = (message: string, title = tx('提示')): Promise<void> => open<void>({ kind: 'alert', title, message, ok: tx('好') });
 export const appConfirm = (message: string, opts: { title?: string; ok?: string; danger?: boolean } = {}): Promise<boolean> =>
-  open<boolean>({ kind: 'confirm', title: opts.title ?? '確認', message, ok: opts.ok ?? '確定', danger: opts.danger });
+  open<boolean>({ kind: 'confirm', title: opts.title ?? tx('確認'), message, ok: opts.ok ?? tx('確定'), danger: opts.danger });
 export const appPrompt = (message: string, value = '', opts: { title?: string; ok?: string } = {}): Promise<string | null> =>
-  open<string | null>({ kind: 'prompt', title: opts.title ?? message, message: opts.title ? message : '', value, ok: opts.ok ?? '確定' });
+  open<string | null>({ kind: 'prompt', title: opts.title ?? message, message: opts.title ? message : '', value, ok: opts.ok ?? tx('確定') });
 
 /** Pick one of several choices; null when cancelled. */
 export const appChoose = (title: string, choices: Choice[], message = ''): Promise<string | null> =>
@@ -63,7 +64,7 @@ export const appPair = (
   value2: string,
   opts: { labels: [string, string]; ok?: string; when?: { label: string; value: string }; check?: { label: string; value: boolean; disabled?: string } },
 ): Promise<{ value: string; value2: string; when: string; check: boolean } | null> =>
-  open<{ value: string; value2: string; when: string; check: boolean } | null>({ kind: 'pair', title, message: '', value, value2, labels: opts.labels, ok: opts.ok ?? '確定', when: opts.when, check: opts.check });
+  open<{ value: string; value2: string; when: string; check: boolean } | null>({ kind: 'pair', title, message: '', value, value2, labels: opts.labels, ok: opts.ok ?? tx('確定'), when: opts.when, check: opts.check });
 
 /** Shows the open dialogs; rendered once in the app. */
 export function DialogHost() {
@@ -117,7 +118,7 @@ function DialogView({ d }: { d: Dialog }) {
                   <input className="input grow" type="datetime-local" value={when} aria-label={d.when.label} onChange={(e) => setWhen(e.target.value)} />
                   {when && (
                     <button className="btn small ghost" type="button" onClick={() => setWhen('')}>
-                      清除
+                      {tx('清除')}
                     </button>
                   )}
                 </span>
@@ -146,7 +147,7 @@ function DialogView({ d }: { d: Dialog }) {
         <div className="row gap end dialog-actions">
           {d.kind !== 'alert' && (
             <button className="btn" onClick={cancel}>
-              取消
+              {tx('取消')}
             </button>
           )}
           {d.kind !== 'choose' && (

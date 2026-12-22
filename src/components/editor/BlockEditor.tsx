@@ -47,6 +47,7 @@ import { TOOLS, useToolbar, type ToolId } from './toolbar';
 import { EditTodosSection, FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 import { cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
+import { tx } from '../../i18n';
 
 // ---------------------------------------------------------------- editor
 
@@ -404,10 +405,10 @@ function BlockList({
     }
     switch (item.action) {
       case 'link':
-        pickObject('連結到物件', (target) => replaceOrInsert(mkBlock('link', '', { targetId: target })));
+        pickObject(tx('連結到物件'), (target) => replaceOrInsert(mkBlock('link', '', { targetId: target })));
         break;
       case 'inlineSet':
-        pickObject('選擇集合查詢或收藏集', (target) => replaceOrInsert(mkBlock('set', '', { targetId: target })));
+        pickObject(tx('選擇集合查詢或收藏集'), (target) => replaceOrInsert(mkBlock('set', '', { targetId: target })));
         break;
       case 'newCollection':
       case 'newSet': {
@@ -439,14 +440,14 @@ function BlockList({
         void (async () => {
           let key: string | null = null;
           if (existing.length) {
-            key = await appChoose('數字條屬性', [
+            key = await appChoose(tx('數字條屬性'), [
               ...existing.map((r) => ({ value: r.key, label: r.name, icon: FORMAT_ICON.progress, hint: `${r.min ?? 0}–${r.max ?? 100}` })),
-              { value: '__new', label: '新增數字條屬性…', icon: '＋' },
+              { value: '__new', label: tx('新增數字條屬性…'), icon: tx('＋') },
             ]);
             if (key === null) return;
           }
           if (!key || key === '__new') {
-            const name = await appPrompt('數字條屬性名稱', '進度', { ok: '建立' });
+            const name = await appPrompt(tx('數字條屬性名稱'), tx('進度'), { ok: tx('建立') });
             if (!name?.trim()) return;
             key = (await createRelation(space.space.id, name.trim(), 'progress')).key;
           }
@@ -483,12 +484,12 @@ function BlockList({
   };
 
   const startMention = (blockId: string, offset: number, removeAt: boolean) => {
-    pickObject('提及物件', (target) => {
+    pickObject(tx('提及物件'), (target) => {
       const el = elOf(blockId);
       if (!el) return;
       placeCaret(el, offset);
       if (removeAt) deleteBeforeCaret(el, 1);
-      const name = space.objects.get(target)?.name || '未命名';
+      const name = space.objects.get(target)?.name || tx('未命名');
       insertHtmlAtCaret(`<span data-mention="${target}" contenteditable="false">${escapeHtml(name)}</span>&nbsp;`);
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
@@ -831,7 +832,7 @@ function BlockList({
       else list.splice(at + 1, 0, ...added);
       commit(list);
     } catch (e) {
-      void appAlert(`無法加入檔案：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(tx('無法加入檔案：{0}', e instanceof Error ? e.message : String(e)));
     }
   };
 
@@ -1167,20 +1168,20 @@ function BlockList({
       const name = o.name || '';
       const body = allBlocks(o.blocks).map((b) => htmlToText(b.text)).join('\n');
       const n = body.split(word).length - 1;
-      const here = o.id === editorObj?.id ? '這一頁・' : '';
-      if (name === word) hits.push({ o, score: 1e6 + n, hint: here + (n ? `標題・內文 ${n} 處` : '標題') });
-      else if (name.includes(word)) hits.push({ o, score: 1e5 + n, hint: here + (n ? `標題・內文 ${n} 處` : '標題') });
-      else if (n) hits.push({ o, score: n, hint: here + `內文 ${n} 處` });
+      const here = o.id === editorObj?.id ? tx('這一頁・') : '';
+      if (name === word) hits.push({ o, score: 1e6 + n, hint: here + (n ? tx('標題・內文 {0} 處', n) : tx('標題')) });
+      else if (name.includes(word)) hits.push({ o, score: 1e5 + n, hint: here + (n ? tx('標題・內文 {0} 處', n) : tx('標題')) });
+      else if (n) hits.push({ o, score: n, hint: here + tx('內文 {0} 處', n) });
     }
     if (!hits.length) {
-      void appAlert(`沒有頁面提到「${word}」，先建立它的頁面再連結。`);
+      void appAlert(tx('沒有頁面提到「{0}」，先建立它的頁面再連結。', word));
       return undefined;
     }
     hits.sort((a, b) => b.score - a.score);
     const pick = await appChoose(
-      `「${word}」的主頁面`,
-      hits.slice(0, 60).map((h) => ({ value: h.o.id, label: h.o.name || '未命名', icon: h.o.icon || '📄', hint: h.hint })),
-      '這些頁面提到了它。選一個作為主頁面：所有頁面裡的「' + word + '」都會連到那裡。',
+      tx('「{0}」的主頁面', word),
+      hits.slice(0, 60).map((h) => ({ value: h.o.id, label: h.o.name || tx('未命名'), icon: h.o.icon || '📄', hint: h.hint })),
+      tx('這些頁面提到了它。選一個作為主頁面：所有頁面裡的「') + word + tx('」都會連到那裡。'),
     );
     if (!pick) return undefined;
     await setSmartLink(space.space.id, word, pick);
@@ -1210,36 +1211,36 @@ function BlockList({
       word = hit?.word ?? '';
     }
     if (!word) {
-      showToast('先選取要連結的字');
+      showToast(tx('先選取要連結的字'));
       return;
     }
     if (word.length > 40 || /\n/.test(word)) {
-      void appAlert('自動連結的字要在一行裡，最多 40 個字。');
+      void appAlert(tx('自動連結的字要在一行裡，最多 40 個字。'));
       return;
     }
     const target = smartTarget(word);
     if (!target) {
       const chosen = await pickMainPage(word);
-      if (chosen) showToast(`「${word}」已連結到「${chosen.name || '未命名'}」`);
+      if (chosen) showToast(tx('「{0}」已連結到「{1}」', word, chosen.name || '未命名'));
       return;
     }
     const off = editorObj?.smartOff ?? [];
     const isOff = off.includes(word);
-    const pick = await appChoose(`「${word}」`, [
-      { value: 'open', label: `前往「${target.name || '未命名'}」`, icon: target.icon || '📄' },
+    const pick = await appChoose(tx('「{0}」', word), [
+      { value: 'open', label: tx('前往「{0}」', target.name || '未命名'), icon: target.icon || '📄' },
       ...(editorObj && editorObj.id !== target.id
-        ? [isOff ? { value: 'on', label: '在此頁恢復連結', icon: '⇢' } : { value: 'off', label: '在此頁取消連結', icon: '✕' }]
+        ? [isOff ? { value: 'on', label: tx('在此頁恢復連結'), icon: '⇢' } : { value: 'off', label: tx('在此頁取消連結'), icon: '✕' }]
         : []),
-      { value: 'change', label: '更換主頁面…', icon: '⇄' },
-      { value: 'forget', label: `不再自動連結「${word}」`, icon: '🗑' },
+      { value: 'change', label: tx('更換主頁面…'), icon: '⇄' },
+      { value: 'forget', label: tx('不再自動連結「{0}」', word), icon: '🗑' },
     ]);
     if (pick === 'open') openObject(target.id);
     else if (pick === 'change') await pickMainPage(word);
     else if ((pick === 'off' || pick === 'on') && editorObj) {
       const next = pick === 'off' ? [...off, word] : off.filter((w) => w !== word);
       await updateObject(editorObj.id, { smartOff: next.length ? next : undefined });
-      showToast(pick === 'off' ? `此頁的「${word}」不再連結` : `此頁的「${word}」恢復連結`);
-    } else if (pick === 'forget' && (await appConfirm(`所有頁面的「${word}」都不再連結到「${target.name || '未命名'}」？`, { ok: '不再連結' }))) {
+      showToast(pick === 'off' ? tx('此頁的「{0}」不再連結', word) : tx('此頁的「{0}」恢復連結', word));
+    } else if (pick === 'forget' && (await appConfirm(tx('所有頁面的「{0}」都不再連結到「{1}」？', word, target.name || '未命名'), { ok: tx('不再連結') }))) {
       await setSmartLink(space.space.id, word, null);
     }
   };
@@ -1247,7 +1248,7 @@ function BlockList({
   /** 稍後回來...: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
   const editTodoDialog = async (b: Block) => {
     flush();
-    const page = editorObj ? editorObj.name || '未命名' : '';
+    const page = editorObj ? editorObj.name || tx('未命名') : '';
     // The whole page's blocks: this list, or, inside a column, the page's (just saved).
     const pageBlocks = !nested ? blocksRef.current : (editorObj?.blocks ?? blocksRef.current);
     const cur = b.editTodo;
@@ -1255,11 +1256,11 @@ function BlockList({
     const pinnedIn = (bs: Block[]) => editTodos(bs).filter((x) => x.editTodo!.pinned && x.id !== b.id).length;
     const pinnedElsewhere =
       pinnedIn(pageBlocks) + space.all.filter((o) => o.id !== editorObj?.id && !o.isArchived && !o.isTemplate).reduce((n, o) => n + pinnedIn(o.blocks), 0);
-    const r = await appPair(cur ? '修改稍後回來' : '稍後回來...', cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
-      labels: ['條目名稱', '內容'],
-      ok: cur ? '儲存' : '加入',
-      when: { label: '提醒時間（選填）', value: cur?.remindAt ? localInput(cur.remindAt) : '' },
-      check: { label: '釘選在上方', value: !!cur?.pinned, disabled: pinnedElsewhere >= MAX_PINNED ? `已釘選 ${MAX_PINNED} 個（上限）` : undefined },
+    const r = await appPair(cur ? tx('修改稍後回來') : tx('稍後回來...'), cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
+      labels: [tx('條目名稱'), tx('內容')],
+      ok: cur ? tx('儲存') : tx('加入'),
+      when: { label: tx('提醒時間（選填）'), value: cur?.remindAt ? localInput(cur.remindAt) : '' },
+      check: { label: tx('釘選在上方'), value: !!cur?.pinned, disabled: pinnedElsewhere >= MAX_PINNED ? tx('已釘選 {0} 個（上限）', MAX_PINNED) : undefined },
     });
     if (!r) return;
     const remindAt = r.when ? new Date(r.when).getTime() : undefined;
@@ -1273,7 +1274,7 @@ function BlockList({
       },
     });
     if (remindAt) void ensureNotifyPermission();
-    if (!cur) showToast('已加入繼續編輯');
+    if (!cur) showToast(tx('已加入繼續編輯'));
   };
 
   // ---- selection mode: several blocks at once (copy, cut, paste, delete)
@@ -1305,7 +1306,7 @@ function BlockList({
       if (!list.length) return;
       await copyBlocks(list);
       setSelected(null);
-      showToast(`已複製 ${list.length} 個區塊`);
+      showToast(tx('已複製 {0} 個區塊', list.length));
     },
     cut: async () => {
       const list = selectedBlocks();
@@ -1313,14 +1314,14 @@ function BlockList({
       await copyBlocks(list);
       dropSelected(new Set(list.map((b) => b.id)));
       setSelected(null);
-      showToast(`已剪下 ${list.length} 個區塊`);
+      showToast(tx('已剪下 {0} 個區塊', list.length));
     },
     remove: () => {
       const list = selectedBlocks();
       if (!list.length) return;
       dropSelected(new Set(list.map((b) => b.id)));
       setSelected(null);
-      showToast(`已刪除 ${list.length} 個區塊`);
+      showToast(tx('已刪除 {0} 個區塊', list.length));
     },
     /** The selected blocks one step up or down (together). */
     move: (dir: -1 | 1) => {
@@ -1371,7 +1372,7 @@ function BlockList({
       next.splice(next.findIndex((b) => b.id === after) + 1, 0, ...list.map(cloneBlock));
       commit(next);
       setSelected(null);
-      showToast(`已建立 ${list.length} 個副本`);
+      showToast(tx('已建立 {0} 個副本', list.length));
     },
     /** After the last selected block (or at the end). */
     paste: () => {
@@ -1383,7 +1384,7 @@ function BlockList({
       next.splice(at, 0, ...clip.blocks.map(cloneBlock));
       commit(next);
       setSelected(null);
-      showToast(`已貼上 ${clip.blocks.length} 個區塊`);
+      showToast(tx('已貼上 {0} 個區塊', clip.blocks.length));
     },
     all: () => setSelected((cur) => (cur && cur.size === blocksRef.current.length ? new Set() : new Set(blocksRef.current.map((b) => b.id)))),
   };
@@ -1552,41 +1553,41 @@ function BlockList({
       items.push('sep');
     }
     items.push(
-      { label: '在上方插入一行', icon: '↑', onClick: () => insertLineAt(indexOf(b.id)) },
-      { label: '在下方插入一行', icon: '↓', onClick: () => insertLineAt(indexOf(b.id) + 1) },
-      ...(!nested ? [{ label: '選取多個區塊…', icon: '☑', onClick: () => startSelect(b.id) }] : []),
-      { label: '上移', icon: 'back', onClick: () => i > 0 && moveBlock(b.id, blocks[i - 1].id, false) },
-      { label: '下移', icon: 'forward', onClick: () => i < blocks.length - 1 && moveBlock(b.id, blocks[i + 1].id, true) },
+      { label: tx('在上方插入一行'), icon: '↑', onClick: () => insertLineAt(indexOf(b.id)) },
+      { label: tx('在下方插入一行'), icon: '↓', onClick: () => insertLineAt(indexOf(b.id) + 1) },
+      ...(!nested ? [{ label: tx('選取多個區塊…'), icon: '☑', onClick: () => startSelect(b.id) }] : []),
+      { label: tx('上移'), icon: 'back', onClick: () => i > 0 && moveBlock(b.id, blocks[i - 1].id, false) },
+      { label: tx('下移'), icon: 'forward', onClick: () => i < blocks.length - 1 && moveBlock(b.id, blocks[i + 1].id, true) },
       {
-        label: '複製區塊',
+        label: tx('複製區塊'),
         icon: 'copy',
         onClick: () => insertAfter(b.id, { ...b, id: mkBlock().id }, null),
       },
       ...(b.type === 'link' || b.type === 'set'
         ? [
-            { label: '以一行顯示', icon: '▭', checked: !b.tile, onClick: () => patchBlock(b.id, { tile: undefined }) },
-            { label: '以方塊顯示', icon: '▦', checked: !!b.tile, onClick: () => patchBlock(b.id, { tile: true }) },
+            { label: tx('以一行顯示'), icon: '▭', checked: !b.tile, onClick: () => patchBlock(b.id, { tile: undefined }) },
+            { label: tx('以方塊顯示'), icon: '▦', checked: !!b.tile, onClick: () => patchBlock(b.id, { tile: true }) },
           ]
         : []),
       ...(editorObj && !editorObj.isHome && !editorObj.isTemplate
         ? [
-            { label: b.editTodo ? '修改稍後回來...' : '稍後回來...', icon: '🔖', onClick: () => void editTodoDialog(b) },
-            ...(b.editTodo ? [{ label: '移除稍後回來', icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
+            { label: b.editTodo ? tx('修改稍後回來...') : tx('稍後回來...'), icon: '🔖', onClick: () => void editTodoDialog(b) },
+            ...(b.editTodo ? [{ label: tx('移除稍後回來'), icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
           ]
         : []),
       ...(editorObj && !editorObj.isHome
         ? [
             {
-              label: '釘選到首頁',
+              label: tx('釘選到首頁'),
               icon: 'pin',
               onClick: () => {
                 flush();
-                void pinToHome(space.space.id, blocksRef.current.find((x) => x.id === b.id) ?? b).then(() => showToast('已釘選到首頁'));
+                void pinToHome(space.space.id, blocksRef.current.find((x) => x.id === b.id) ?? b).then(() => showToast(tx('已釘選到首頁')));
               },
             },
           ]
         : []),
-      { label: '刪除', icon: 'bin', danger: true, onClick: () => removeBlock(b.id) },
+      { label: tx('刪除'), icon: 'bin', danger: true, onClick: () => removeBlock(b.id) },
     );
     return items;
   };
@@ -1667,8 +1668,8 @@ function BlockList({
             <div className="block-handles">
               <button
                 className="handle-btn"
-                title="新增區塊"
-                aria-label="新增區塊"
+                title={tx('新增區塊')}
+                aria-label={tx('新增區塊')}
                 onClick={() => {
                   const fresh = mkBlock();
                   insertAfter(b.id, fresh);
@@ -1679,8 +1680,8 @@ function BlockList({
               </button>
               <button
                 className="handle-btn"
-                title="拖曳移動，點擊開啟選單"
-                aria-label="區塊選單"
+                title={tx('拖曳移動，點擊開啟選單')}
+                aria-label={tx('區塊選單')}
                 draggable
                 onDragStart={(e) => {
                   setDragId(b.id);
@@ -1718,7 +1719,7 @@ function BlockList({
               onRemove={() => removeBlock(b.id)}
             />
             {b.editTodo && (
-              <button className="edit-todo-mark" contentEditable={false} title={`稍後回來：${b.editTodo.name}${b.editTodo.note ? `\n${b.editTodo.note}` : ''}`} aria-label="稍後回來" onClick={() => void editTodoDialog(b)}>
+              <button className="edit-todo-mark" contentEditable={false} title={tx('稍後回來：{0}', b.editTodo.name) + (b.editTodo.note ? `\n${b.editTodo.note}` : '')} aria-label={tx('稍後回來')} onClick={() => void editTodoDialog(b)}>
                 🔖
               </button>
             )}
@@ -1746,7 +1747,7 @@ function BlockList({
       )}
       {relPick && (
         <Popover anchor={relPick.anchor} onClose={() => setRelPick(null)} width={260}>
-          <div className="menu-header">在頁面中顯示的關聯</div>
+          <div className="menu-header">{tx('在頁面中顯示的關聯')}</div>
           <MenuList
             onClose={() => setRelPick(null)}
             items={space.relationList
@@ -1771,68 +1772,68 @@ function BlockList({
           around it must not carry it off screen. */}
       {selected &&
         createPortal(
-          <div className="select-bars" role="toolbar" aria-label="已選取的區塊">
+          <div className="select-bars" role="toolbar" aria-label={tx('已選取的區塊')}>
             <div className="select-top">
               <button className="select-top-btn" onClick={selectActions.all}>
-                {selected.size === blocks.length ? '全不選' : '全選'}
+                {selected.size === blocks.length ? tx('全不選') : tx('全選')}
               </button>
-              <span className="select-count">{selected.size ? `已選取 ${selected.size} 個` : '點選區塊來選取'}</span>
-              <button className="select-top-btn done" aria-label="結束選取" onClick={() => setSelected(null)}>
-                完成
+              <span className="select-count">{selected.size ? tx('已選取 {0} 個', selected.size) : tx('點選區塊來選取')}</span>
+              <button className="select-top-btn done" aria-label={tx('結束選取')} onClick={() => setSelected(null)}>
+                {tx('完成')}
               </button>
             </div>
             <div className="select-bottom">
               {/* Computers: one wide bar, with select all, the count and done in it too. */}
               <button className="select-top-btn desk-only" onClick={selectActions.all}>
-                {selected.size === blocks.length ? '全不選' : '全選'}
+                {selected.size === blocks.length ? tx('全不選') : tx('全選')}
               </button>
-              <span className="select-count desk-only">{selected.size ? `已選取 ${selected.size} 個` : '點選區塊來選取'}</span>
+              <span className="select-count desk-only">{selected.size ? tx('已選取 {0} 個', selected.size) : tx('點選區塊來選取')}</span>
               <span className="select-sep desk-only" />
               <button className="select-act danger" disabled={!selected.size} onClick={selectActions.remove}>
                 <Icon name="bin" size={20} />
-                <span>刪除</span>
+                <span>{tx('刪除')}</span>
               </button>
               <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.copy()}>
                 <Icon name="copy" size={20} />
-                <span>複製</span>
+                <span>{tx('複製')}</span>
               </button>
               <button className="select-act" disabled={!selected.size} onClick={() => void selectActions.cut()}>
                 <span className="select-glyph">✂</span>
-                <span>剪下</span>
+                <span>{tx('剪下')}</span>
               </button>
               <button className="select-act" disabled={!readBlockClip()?.blocks.length} onClick={selectActions.paste}>
                 <span className="select-glyph">📋</span>
-                <span>貼上</span>
+                <span>{tx('貼上')}</span>
               </button>
               <button className="select-act desk-only" disabled={!selected.size} onClick={selectActions.duplicate}>
                 <span className="select-glyph">⧉</span>
-                <span>建立副本</span>
+                <span>{tx('建立副本')}</span>
               </button>
               <button className="select-act desk-only" disabled={!selected.size} onClick={() => selectActions.insert('above')}>
                 <span className="select-glyph">↑</span>
-                <span>上方插入</span>
+                <span>{tx('上方插入')}</span>
               </button>
               <button className="select-act desk-only" disabled={!selected.size} onClick={() => selectActions.insert('below')}>
                 <span className="select-glyph">↓</span>
-                <span>下方插入</span>
+                <span>{tx('下方插入')}</span>
               </button>
               <button className="select-act" disabled={!selectedBlocks().some((b) => TEXTLIKE.includes(b.type))} onClick={stylePop.open}>
                 <span className="select-glyph">Aa</span>
-                <span>樣式</span>
+                <span>{tx('樣式')}</span>
               </button>
               {/* Phones: the rest under 更多 (computers drag blocks to move them). */}
               <button className="select-act phone-only" disabled={!selected.size} onClick={morePop.open}>
                 <Icon name="more" size={20} />
-                <span>更多</span>
+                <span>{tx('更多')}</span>
               </button>
               <span className="select-sep desk-only" />
-              <button className="select-top-btn done desk-only" aria-label="結束選取" onClick={() => setSelected(null)}>
-                完成
+              <button className="select-top-btn done desk-only" aria-label={tx('結束選取')} onClick={() => setSelected(null)}>
+                {tx('完成')}
               </button>
             </div>
             {stylePop.anchor && (
               <Popover anchor={stylePop.anchor} onClose={stylePop.close} width={300}>
-                <div className="menu-header">轉換為</div>
+                <div className="menu-header">{tx('轉換為')}</div>
                 <div className="select-types">
                   {SLASH_ITEMS.filter((x) => x.type && TEXTLIKE.includes(x.type)).map((it) => (
                     <button key={it.id} className="select-type" onClick={() => selectActions.style({ type: it.type! })}>
@@ -1858,13 +1859,13 @@ function BlockList({
                 <MenuList
                   onClose={morePop.close}
                   items={[
-                    { label: '上方插入', icon: '↑', onClick: () => selectActions.insert('above') },
-                    { label: '下方插入', icon: '↓', onClick: () => selectActions.insert('below') },
+                    { label: tx('上方插入'), icon: '↑', onClick: () => selectActions.insert('above') },
+                    { label: tx('下方插入'), icon: '↓', onClick: () => selectActions.insert('below') },
                     'sep',
-                    { label: '上移', icon: 'back', onClick: () => selectActions.move(-1) },
-                    { label: '下移', icon: 'forward', onClick: () => selectActions.move(1) },
+                    { label: tx('上移'), icon: 'back', onClick: () => selectActions.move(-1) },
+                    { label: tx('下移'), icon: 'forward', onClick: () => selectActions.move(1) },
                     'sep',
-                    { label: '建立副本', icon: 'copy', onClick: selectActions.duplicate },
+                    { label: tx('建立副本'), icon: 'copy', onClick: selectActions.duplicate },
                   ]}
                 />
               </Popover>
@@ -1961,7 +1962,7 @@ function BlockBody({
   onRemove: () => void;
 }) {
   const patch: Patch = (p) => patchBlock(b.id, p);
-  const placeholder = PLACEHOLDER[b.type] ?? (focused ? '輸入 / 叫出指令，@ 提及物件' : '');
+  const placeholder = PLACEHOLDER[b.type] ?? (focused ? tx('輸入 / 叫出指令，@ 提及物件') : '');
   const editable = (cls = '') => (
     <Editable
       html={b.text}
@@ -2006,7 +2007,7 @@ function BlockBody({
     case 'toggle':
       return (
         <div className="block-line">
-          <button className={`marker toggle-btn ${b.collapsed ? '' : 'open'}`} onClick={() => patchBlock(b.id, { collapsed: !b.collapsed })} aria-label="展開/收合">
+          <button className={`marker toggle-btn ${b.collapsed ? '' : 'open'}`} onClick={() => patchBlock(b.id, { collapsed: !b.collapsed })} aria-label={tx('展開/收合')}>
             <Icon name="chevron" size={14} />
           </button>
           {editable()}
@@ -2062,7 +2063,7 @@ function BlockBody({
       return <RelationBlock relKey={b.relationKey} />;
     case 'columns':
       // Columns never nest: a nested list shows their contents as plain blocks.
-      return nested ? <div className="muted small">（多欄）</div> : <ColumnsBlock block={b} patch={patch} onUnwrap={onUnwrap} onRemove={onRemove} />;
+      return nested ? <div className="muted small">{tx('（多欄）')}</div> : <ColumnsBlock block={b} patch={patch} onUnwrap={onUnwrap} onRemove={onRemove} />;
     default:
       return editable();
   }
@@ -2071,13 +2072,13 @@ function BlockBody({
 function LinkCard({ targetId }: { targetId?: string }) {
   const { objects, typeOf } = useSpace();
   const o = targetId ? objects.get(targetId) : undefined;
-  if (!o) return <div className="link-card missing">已刪除的物件</div>;
+  if (!o) return <div className="link-card missing">{tx('已刪除的物件')}</div>;
   const type = typeOf(o);
   return (
     <button className={`link-card ${o.isArchived ? 'archived' : ''}`} {...openProps(o.id)} contentEditable={false}>
       <ObjIcon obj={o} type={type} size={22} />
       <span className="link-main">
-        <span className="link-name">{o.name || '未命名'}</span>
+        <span className="link-name">{o.name || tx('未命名')}</span>
         {o.description && <span className="link-desc">{o.description}</span>}
       </span>
       <span className="link-type">{type?.name}</span>
@@ -2089,18 +2090,18 @@ function LinkCard({ targetId }: { targetId?: string }) {
 function TileCard({ targetId }: { targetId?: string }) {
   const { objects, typeOf, all } = useSpace();
   const o = targetId ? objects.get(targetId) : undefined;
-  if (!o) return <div className="tile-card missing">已刪除的物件</div>;
+  if (!o) return <div className="tile-card missing">{tx('已刪除的物件')}</div>;
   const type = typeOf(o);
   const isSet = type?.layout === 'set' || type?.layout === 'collection';
   const count = isSet ? sourceObjects(o, all).length : 0;
   return (
-    <button className={`tile-card ${o.isArchived ? 'archived' : ''} ${o.cover ? 'has-cover' : ''}`} {...openProps(o.id)} contentEditable={false} title={o.name || '未命名'}>
+    <button className={`tile-card ${o.isArchived ? 'archived' : ''} ${o.cover ? 'has-cover' : ''}`} {...openProps(o.id)} contentEditable={false} title={o.name || tx('未命名')}>
       {o.cover && <Cover className="tile-cover" cover={o.cover} />}
       <span className="tile-icon">
         <ObjIcon obj={o} type={type} size={34} />
       </span>
-      <span className="tile-name">{o.name || '未命名'}</span>
-      <span className="tile-meta">{isSet ? `${count} 個物件` : type?.name}</span>
+      <span className="tile-name">{o.name || tx('未命名')}</span>
+      <span className="tile-meta">{isSet ? tx('{0} 個物件', count) : type?.name}</span>
     </button>
   );
 }
@@ -2116,12 +2117,12 @@ function InlineSet({ block: b, patch }: { block: Block; patch: Patch }) {
   const toggle = (
     <button
       className={`icon-btn ${own ? 'on' : ''}`}
-      aria-label={own ? '改用來源的檢視' : '此區塊使用獨立檢視'}
-      title={own ? '獨立檢視：篩選與檢視只屬於這個區塊（點擊改用來源的檢視）' : '使用來源的檢視（點擊讓這個區塊有自己的檢視）'}
+      aria-label={own ? tx('改用來源的檢視') : tx('此區塊使用獨立檢視')}
+      title={own ? tx('獨立檢視：篩選與檢視只屬於這個區塊（點擊改用來源的檢視）') : tx('使用來源的檢視（點擊讓這個區塊有自己的檢視）')}
       aria-pressed={own}
       onClick={() => {
         if (own) {
-          void appConfirm('改用來源集合的檢視？這個區塊自己的檢視與篩選會被移除。', { ok: '改用', danger: true }).then((yes) => yes && patch({ views: undefined, activeViewId: undefined }));
+          void appConfirm(tx('改用來源集合的檢視？這個區塊自己的檢視與篩選會被移除。'), { ok: tx('改用'), danger: true }).then((yes) => yes && patch({ views: undefined, activeViewId: undefined }));
         } else patch(copyViews(o.views ?? [], o.activeViewId));
       }}
     >
@@ -2132,9 +2133,9 @@ function InlineSet({ block: b, patch }: { block: Block; patch: Patch }) {
     <div className="inline-set" contentEditable={false}>
       <div className="inline-set-title">
         <ObjIcon obj={o} type={typeOf(o)} />
-        <InlineSetName id={o.id} name={o.name} placeholder={typeOf(o)?.layout === 'set' ? '未命名集合查詢' : '未命名收藏集'} />
-        {own && <span className="chip small">獨立檢視</span>}
-        <button className="icon-btn small" aria-label="開啟完整頁面" title="開啟完整頁面" {...openProps(o.id)}>
+        <InlineSetName id={o.id} name={o.name} placeholder={typeOf(o)?.layout === 'set' ? tx('未命名集合查詢') : tx('未命名收藏集')} />
+        {own && <span className="chip small">{tx('獨立檢視')}</span>}
+        <button className="icon-btn small" aria-label={tx('開啟完整頁面')} title={tx('開啟完整頁面')} {...openProps(o.id)}>
           <Icon name="open" size={15} />
         </button>
       </div>
@@ -2159,7 +2160,7 @@ function InlineSetName({ id, name, placeholder }: { id: string; name: string; pl
       className="inline-set-name"
       value={v}
       placeholder={placeholder}
-      aria-label="內嵌集合名稱"
+      aria-label={tx('內嵌集合名稱')}
       onFocus={() => (editing.current = true)}
       onChange={(e) => setV(e.target.value)}
       onBlur={save}
@@ -2206,7 +2207,7 @@ function RelationBlock({ relKey }: { relKey?: string }) {
   const obj = useContext(EditorObject);
   const space = useSpace();
   const rel = relKey ? space.relations.get(relKey) : undefined;
-  if (!obj || !rel || rel.deletedAt) return <div className="rel-block missing">已刪除的關聯</div>;
+  if (!obj || !rel || rel.deletedAt) return <div className="rel-block missing">{tx('已刪除的關聯')}</div>;
   if (rel.format === 'progress')
     return (
       <div contentEditable={false}>
@@ -2268,15 +2269,15 @@ function ColumnsBlock({ block: b, patch, onUnwrap, onRemove }: { block: Block; p
         {cols.length < 5 && (
           <button
             className="chip small"
-            title="新增一欄"
+            title={tx('新增一欄')}
             onClick={() => patch((cur) => ({ columns: [...curCols(cur), [mkBlock()]], widths: undefined }))}
           >
-            +欄
+            {tx('+欄')}
           </button>
         )}
         <button
           className="chip small"
-          title="移除最後一欄，內容併入前一欄"
+          title={tx('移除最後一欄，內容併入前一欄')}
           onClick={() =>
             patch((cur) => {
               const c = curCols(cur);
@@ -2287,12 +2288,12 @@ function ColumnsBlock({ block: b, patch, onUnwrap, onRemove }: { block: Block; p
           }
           disabled={cols.length <= 2}
         >
-          −欄
+          {tx('−欄')}
         </button>
-        <button className="chip small" title="取消分欄，內容依序排成單欄" onClick={onUnwrap}>
-          取消分欄
+        <button className="chip small" title={tx('取消分欄，內容依序排成單欄')} onClick={onUnwrap}>
+          {tx('取消分欄')}
         </button>
-        <button className="icon-btn small" aria-label="刪除多欄區塊" title="刪除多欄區塊與其內容" onClick={() => void appConfirm('刪除這個多欄區塊和裡面的所有內容？', { ok: '刪除', danger: true }).then((yes) => yes && onRemove())}>
+        <button className="icon-btn small" aria-label={tx('刪除多欄區塊')} title={tx('刪除多欄區塊與其內容')} onClick={() => void appConfirm(tx('刪除這個多欄區塊和裡面的所有內容？'), { ok: tx('刪除'), danger: true }).then((yes) => yes && onRemove())}>
           <Icon name="bin" size={14} />
         </button>
       </div>
@@ -2320,28 +2321,28 @@ const template = (widths: number[]) => widths.map((w) => `minmax(0, ${w}fr)`).jo
 const STYLABLE: BlockType[] = ['text', 'h1', 'h2', 'h3', 'quote', 'callout', 'bullet', 'numbered', 'todo', 'toggle', 'table', 'latex', 'file', 'bookmark', 'toc'];
 
 const COLOR_NAME: Record<OptionColor, string> = {
-  grey: '灰',
-  yellow: '黃',
-  orange: '橙',
-  red: '紅',
-  pink: '粉',
-  purple: '紫',
-  blue: '藍',
-  ice: '冰藍',
-  teal: '青',
-  lime: '萊姆',
+  grey: tx('灰'),
+  yellow: tx('黃'),
+  orange: tx('橙'),
+  red: tx('紅'),
+  pink: tx('粉'),
+  purple: tx('紫'),
+  blue: tx('藍'),
+  ice: tx('冰藍'),
+  teal: tx('青'),
+  lime: tx('萊姆'),
 };
 
 function BlockStyle({ block: b, patch }: { block: Block; patch: (p: Partial<Block>) => void }) {
   const swatches = (key: 'color' | 'bg') => (
     <div className="swatches">
-      <button className={`swatch none ${!b[key] ? 'on' : ''}`} title="預設" aria-label="預設" onClick={() => patch({ [key]: undefined })} />
+      <button className={`swatch none ${!b[key] ? 'on' : ''}`} title={tx('預設')} aria-label={tx('預設')} onClick={() => patch({ [key]: undefined })} />
       {OPTION_COLORS.map((c) => (
         <button
           key={c}
           className={`swatch ${key === 'color' ? 'fg' : 'bg'} c-${c} ${b[key] === c ? 'on' : ''}`}
           title={COLOR_NAME[c]}
-          aria-label={`${key === 'color' ? '文字' : '背景'}${COLOR_NAME[c]}`}
+          aria-label={`${key === 'color' ? tx('文字') : tx('背景')}${COLOR_NAME[c]}`}
           onClick={() => patch({ [key]: c })}
         >
           {key === 'color' ? 'A' : ''}
@@ -2352,17 +2353,17 @@ function BlockStyle({ block: b, patch }: { block: Block; patch: (p: Partial<Bloc
   return (
     <div className="block-style">
       <div className="menu-sep" />
-      <div className="menu-header">文字顏色</div>
+      <div className="menu-header">{tx('文字顏色')}</div>
       {swatches('color')}
-      <div className="menu-header">背景</div>
+      <div className="menu-header">{tx('背景')}</div>
       {swatches('bg')}
-      <div className="menu-header">對齊</div>
+      <div className="menu-header">{tx('對齊')}</div>
       <div className="seg small">
         {(
           [
-            ['left', '靠左'],
-            ['center', '置中'],
-            ['right', '靠右'],
+            ['left', tx('靠左')],
+            ['center', tx('置中')],
+            ['right', tx('靠右')],
           ] as [BlockAlign, string][]
         ).map(([a, label]) => (
           <button key={a} className={(b.align ?? 'left') === a ? 'on' : ''} onClick={() => patch({ align: a === 'left' ? undefined : a })}>
@@ -2386,11 +2387,11 @@ interface SuggestState {
 function SuggestMenu({ state, onPick, onHover, onClose }: { state: SuggestState; onPick: (s: Suggestion) => void; onHover: (i: number) => void; onClose: () => void }) {
   return (
     <Popover anchor={state.anchor} onClose={onClose} width={300} className="suggest" backClose={false}>
-      <div className="menu" role="listbox" aria-label="智慧填寫建議" onMouseDown={(e) => e.preventDefault()}>
+      <div className="menu" role="listbox" aria-label={tx('智慧填寫建議')} onMouseDown={(e) => e.preventDefault()}>
         <div className="menu-header">
-          <span>智慧填寫</span>
-          <span className="hint desktop-only">Tab 填入 · Esc 略過</span>
-          <span className="hint mobile-only">點選填入</span>
+          <span>{tx('智慧填寫')}</span>
+          <span className="hint desktop-only">{tx('Tab 填入 · Esc 略過')}</span>
+          <span className="hint mobile-only">{tx('點選填入')}</span>
         </div>
         {state.items.map((it, i) => (
           <button
@@ -2402,7 +2403,7 @@ function SuggestMenu({ state, onPick, onHover, onClose }: { state: SuggestState;
             onClick={() => onPick(it)}
           >
             <span className="grow ellipsis">{it.text}</span>
-            {it.count > 1 && <span className="hint">{it.count} 頁</span>}
+            {it.count > 1 && <span className="hint">{it.count} {tx('頁')}</span>}
           </button>
         ))}
       </div>
@@ -2525,22 +2526,22 @@ function FormatBar({ root, onSmart }: { root: React.RefObject<HTMLDivElement | n
   );
   return (
     <div className="format-bar" style={{ left: Math.max(8, Math.min(pos.x - 120, window.innerWidth - 248)), top: Math.max(8, pos.y - 46) }}>
-      {btn('B', '粗體 Ctrl+B', () => run('bold'), 'b')}
-      {btn('I', '斜體 Ctrl+I', () => run('italic'), 'i')}
-      {btn('U', '底線 Ctrl+U', () => run('underline'), 'u')}
-      {btn('S', '刪除線 Ctrl+Shift+S', () => run('strikeThrough'), 's')}
-      {btn('</>', '行內程式碼 Ctrl+E', () => {
+      {btn('B', tx('粗體 Ctrl+B'), () => run('bold'), 'b')}
+      {btn('I', tx('斜體 Ctrl+I'), () => run('italic'), 'i')}
+      {btn('U', tx('底線 Ctrl+U'), () => run('underline'), 'u')}
+      {btn('S', tx('刪除線 Ctrl+Shift+S'), () => run('strikeThrough'), 's')}
+      {btn('</>', tx('行內程式碼 Ctrl+E'), () => {
         const sel = window.getSelection();
         if (!sel) return;
         const text = sel.toString();
         run('insertHTML', `<code>${escapeHtml(text)}</code>`);
       })}
-      {btn('🔗', '連結', () => {
+      {btn('🔗', tx('連結'), () => {
         // The dialog takes the focus: keep the selection and put it back for the link.
         const sel = window.getSelection();
         const range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
         const host = (range?.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range?.commonAncestorContainer.parentElement)?.closest<HTMLElement>('.editable');
-        void appPrompt('連結網址', 'https://').then((url) => {
+        void appPrompt(tx('連結網址'), 'https://').then((url) => {
           if (!url || !/^(https?:|mailto:|tel:)/.test(url) || !range || !host) return;
           host.focus();
           const s = window.getSelection();
@@ -2550,23 +2551,23 @@ function FormatBar({ root, onSmart }: { root: React.RefObject<HTMLDivElement | n
           host.dispatchEvent(new Event('input', { bubbles: true }));
         });
       })}
-      {btn('⇢', '自動連結：前往這個字的主頁面', onSmart, 'smart-btn')}
-      {btn('A', '文字顏色與背景', () => setPaletteOpen((v) => !v), 'color')}
-      {btn('✕', '清除格式', () => run('removeFormat'))}
+      {btn('⇢', tx('自動連結：前往這個字的主頁面'), onSmart, 'smart-btn')}
+      {btn('A', tx('文字顏色與背景'), () => setPaletteOpen((v) => !v), 'color')}
+      {btn('✕', tx('清除格式'), () => run('removeFormat'))}
       {paletteOpen && (
         <div className="fmt-palette" onMouseDown={(e) => e.preventDefault()}>
           <div className="swatches">
-            <button className="swatch none" title="預設文字顏色" aria-label="預設文字顏色" onClick={() => paint('data-color', null)} />
+            <button className="swatch none" title={tx('預設文字顏色')} aria-label={tx('預設文字顏色')} onClick={() => paint('data-color', null)} />
             {OPTION_COLORS.map((c) => (
-              <button key={c} className={`swatch fg c-${c}`} title={COLOR_NAME[c]} aria-label={`文字${COLOR_NAME[c]}`} onClick={() => paint('data-color', c)}>
+              <button key={c} className={`swatch fg c-${c}`} title={COLOR_NAME[c]} aria-label={tx('文字{0}', COLOR_NAME[c])} onClick={() => paint('data-color', c)}>
                 A
               </button>
             ))}
           </div>
           <div className="swatches">
-            <button className="swatch none" title="無背景" aria-label="無背景" onClick={() => paint('data-bg', null)} />
+            <button className="swatch none" title={tx('無背景')} aria-label={tx('無背景')} onClick={() => paint('data-bg', null)} />
             {OPTION_COLORS.map((c) => (
-              <button key={c} className={`swatch bg c-${c}`} title={COLOR_NAME[c]} aria-label={`背景${COLOR_NAME[c]}`} onClick={() => paint('data-bg', c)} />
+              <button key={c} className={`swatch bg c-${c}`} title={COLOR_NAME[c]} aria-label={tx('背景{0}', COLOR_NAME[c])} onClick={() => paint('data-bg', c)} />
             ))}
           </div>
         </div>
@@ -2743,7 +2744,7 @@ function MobileBar({
     <button
       key={c ?? 'none'}
       className={`swatch ${palette === 'data-color' ? 'fg' : 'bg'} ${c ? `c-${c}` : 'none'}`}
-      aria-label={`${palette === 'data-color' ? '文字' : '背景'}${c ? COLOR_NAME[c] : '預設'}`}
+      aria-label={`${palette === 'data-color' ? tx('文字') : tx('背景')}${c ? COLOR_NAME[c] : tx('預設')}`}
       {...tapProps(() => pick(c))}
     >
       {palette === 'data-color' && c ? 'A' : ''}
@@ -2752,14 +2753,14 @@ function MobileBar({
   return (
     <>
       {palette && (
-        <div className="mobile-palette" role="group" aria-label={palette === 'data-color' ? '文字顏色' : '背景顏色'} style={{ bottom: `calc(${bottom + 46}px + var(--kbd-h, 0px))` }}>
+        <div className="mobile-palette" role="group" aria-label={palette === 'data-color' ? tx('文字顏色') : tx('背景顏色')} style={{ bottom: `calc(${bottom + 46}px + var(--kbd-h, 0px))` }}>
           {[null, ...OPTION_COLORS].map(swatch)}
         </div>
       )}
       <div className="mobile-kbd-bar" ref={barRef} style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
         {smart && (
-          <button className="kbd-smart" aria-label={smart === 'in' ? '連結選項' : '自動連結'} {...tapProps(onSmart)}>
-            ⇢ {smart === 'in' ? '連結選項' : '自動連結'}
+          <button className="kbd-smart" aria-label={smart === 'in' ? tx('連結選項') : tx('自動連結')} {...tapProps(onSmart)}>
+            ⇢ {smart === 'in' ? tx('連結選項') : tx('自動連結')}
           </button>
         )}
         {tools.map((id) => btn(id, act[id], (id === 'color' && palette === 'data-color') || (id === 'bg' && palette === 'data-bg')))}

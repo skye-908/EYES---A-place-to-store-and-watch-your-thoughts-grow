@@ -10,6 +10,7 @@ import { openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { openInNewTab } from '../state/tabs';
 import { MenuList, Popover } from './common';
+import { tx } from '../i18n';
 
 type At = { id: string; x: number; y: number; container?: string };
 const useObjMenu = create<{ at: At | null; show: (id: string, x: number, y: number, container?: string) => void; hide: () => void }>((set) => ({
@@ -94,11 +95,11 @@ export function ObjectContextMenu() {
       <MenuList
         onClose={hide}
         items={[
-          { label: '開啟', icon: 'forward', onClick: () => openObject(o.id) },
-          { label: '在新分頁開啟', icon: 'tabs', onClick: () => openInNewTab(o.id) },
+          { label: tx('開啟'), icon: 'forward', onClick: () => openObject(o.id) },
+          { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id) },
           'sep',
-          { label: o.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
-          ...(inCollection && coll ? [{ label: '從收藏集移除', icon: 'close', onClick: () => void removeFromCollection(coll.id, [o.id]) }] : []),
+          { label: o.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
+          ...(inCollection && coll ? [{ label: tx('從收藏集移除'), icon: 'close', onClick: () => void removeFromCollection(coll.id, [o.id]) }] : []),
         ]}
       />
     </Popover>

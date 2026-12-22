@@ -6,6 +6,7 @@
 
 import { getMeta, setMeta } from '../db/db';
 import type { RemoteFile, RemoteStore } from './engine';
+import { tx } from '../i18n';
 
 export const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -31,7 +32,7 @@ const setTokens = (t: Tokens | null) => setMeta('gdrive.tokens', t);
 
 export async function signedInAs(): Promise<string | null> {
   const t = await getTokens();
-  return t ? t.email || 'Google 帳號' : null;
+  return t ? t.email || tx('Google 帳號') : null;
 }
 
 export async function signOut(): Promise<void> {
@@ -45,14 +46,14 @@ async function tokenRequest(form: Record<string, string>): Promise<Record<string
   const { invoke } = await import('@tauri-apps/api/core');
   const body = await invoke<string>('google_token', { form: Object.entries(form) });
   const json = JSON.parse(body) as Record<string, unknown>;
-  if (json.error) throw new Error(`Google：${String(json.error_description || json.error)}`);
+  if (json.error) throw new Error(tx('Google：{0}', String(json.error_description || json.error)));
   return json;
 }
 
 /** Sign in in the browser; resolves once Google has sent the browser back. */
 export async function signIn(): Promise<string> {
   const client = await getClient();
-  if (!client?.clientId) throw new Error('請先填入用戶端 ID。');
+  if (!client?.clientId) throw new Error(tx('請先填入用戶端 ID。'));
   const { invoke } = await import('@tauri-apps/api/core');
   const { listen } = await import('@tauri-apps/api/event');
   const { openUrl } = await import('@tauri-apps/plugin-opener');
@@ -65,7 +66,7 @@ export async function signIn(): Promise<string> {
     let un: (() => void) | undefined;
     const timer = setTimeout(() => {
       un?.();
-      reject(new Error('登入逾時，請再試一次。'));
+      reject(new Error(tx('登入逾時，請再試一次。')));
     }, 10 * 60_000);
     void listen<string>('oauth-redirect', (e) => {
       clearTimeout(timer);
@@ -87,8 +88,8 @@ export async function signIn(): Promise<string> {
   }).toString();
   await openUrl(url.toString());
   const params = new URLSearchParams(await query);
-  if (params.get('error')) throw new Error(params.get('error') === 'access_denied' ? '已取消登入。' : `Google：${params.get('error')}`);
-  if (params.get('state') !== state) throw new Error('登入回應不符，請再試一次。');
+  if (params.get('error')) throw new Error(params.get('error') === 'access_denied' ? tx('已取消登入。') : tx('Google：{0}', params.get('error')));
+  if (params.get('state') !== state) throw new Error(tx('登入回應不符，請再試一次。'));
   const json = await tokenRequest({
     code: params.get('code') ?? '',
     client_id: client.clientId,
@@ -106,7 +107,7 @@ export async function signIn(): Promise<string> {
     expiresAt: Date.now() + Number(json.expires_in ?? 3600) * 1000,
     email,
   });
-  return email || 'Google 帳號';
+  return email || tx('Google 帳號');
 }
 
 /** The account's email, from the id token (no request needed). */
@@ -122,17 +123,17 @@ function emailOf(idToken: string): string | undefined {
 
 async function accessToken(force = false): Promise<string> {
   const t = await getTokens();
-  if (!t) throw new Error('尚未登入 Google。');
+  if (!t) throw new Error(tx('尚未登入 Google。'));
   if (!force && t.access && t.expiresAt - 60_000 > Date.now()) return t.access;
   const client = await getClient();
-  if (!client || !t.refresh) throw new Error('Google 登入已過期，請重新登入。');
+  if (!client || !t.refresh) throw new Error(tx('Google 登入已過期，請重新登入。'));
   let json: Record<string, unknown>;
   try {
     json = await tokenRequest({ client_id: client.clientId, client_secret: client.clientSecret, refresh_token: t.refresh, grant_type: 'refresh_token' });
   } catch (e) {
     if (/invalid_grant|expired|revoked/i.test(String(e))) {
       await setTokens(null);
-      throw new Error('Google 登入已過期，請重新登入。');
+      throw new Error(tx('Google 登入已過期，請重新登入。'));
     }
     throw e;
   }
@@ -142,17 +143,17 @@ async function accessToken(force = false): Promise<string> {
 }
 
 const MISSING_SCOPE =
-  '登入時沒有允許 EYES 使用雲端硬碟。請「登出」後重新登入，在 Google 的權限畫面勾選「查看、建立及刪除自己在 Google 雲端硬碟中的設定資料」再按「繼續」。';
+  tx('登入時沒有允許 EYES 使用雲端硬碟。請「登出」後重新登入，在 Google 的權限畫面勾選「查看、建立及刪除自己在 Google 雲端硬碟中的設定資料」再按「繼續」。');
 
 async function api(url: string, init: RequestInit = {}): Promise<Response> {
   for (const force of [false, true]) {
     const res = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${await accessToken(force)}` } });
     if (res.status === 401 && !force) continue;
     if (res.status === 403 && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(await res.clone().text())) throw new Error(MISSING_SCOPE);
-    if (!res.ok) throw new Error(`Google Drive ${res.status}：${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) throw new Error(tx('Google Drive {0}：{1}', res.status, (await res.text()).slice(0, 200)));
     return res;
   }
-  throw new Error('Google Drive：無法授權');
+  throw new Error(tx('Google Drive：無法授權'));
 }
 
 /** Drive's app folder as the sync folder. */

@@ -6,6 +6,7 @@
 // itself works everywhere and offline. The file stays on this device (meta
 // table, not in backups).
 import { getMeta, setMeta } from '../db/db';
+import { tx } from '../i18n';
 
 const KEY = 'customFont';
 /** Set while a font is chosen, so the loading screen can wait for it (see main.tsx). */
@@ -88,13 +89,13 @@ export function fontFormat(data: ArrayBuffer): 'ttf' | 'otf' | 'woff' | 'woff2' 
 /** Check, store and apply a picked font file; returns the name it is kept under. */
 export async function setCustomFont(name: string, data: ArrayBuffer): Promise<string> {
   const format = fontFormat(data);
-  if (!format) throw new Error('這不是字型檔：請選擇 .ttf、.otf、.woff 或 .woff2 字型檔。');
+  if (!format) throw new Error(tx('這不是字型檔：請選擇 .ttf、.otf、.woff 或 .woff2 字型檔。'));
   // A name without the extension (a content:// document id on Android): give it one.
-  if (!/\.(ttf|otf|ttc|woff2?)$/i.test(name)) name = `${name.replace(/^.*[:/]/, '') || '字型'}.${format}`;
+  if (!/\.(ttf|otf|ttc|woff2?)$/i.test(name)) name = `${name.replace(/^.*[:/]/, '') || tx('字型')}.${format}`;
   try {
     await apply({ name, data });
   } catch {
-    throw new Error('無法讀取這個字型檔。');
+    throw new Error(tx('無法讀取這個字型檔。'));
   }
   await setMeta(KEY, { name, data } satisfies StoredFont);
   return name;

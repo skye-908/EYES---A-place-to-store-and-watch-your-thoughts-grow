@@ -8,6 +8,7 @@ import { useUI } from '../state/ui';
 import { Icon, ObjIcon, relativeTime } from './common';
 import { displayName } from './sets/SetView';
 import { createWithTemplate } from './newObject';
+import { tx } from '../i18n';
 
 export function SearchPalette() {
   const space = useSpace();
@@ -64,25 +65,25 @@ export function SearchPalette() {
 
   return createPortal(
     <div className="modal-layer palette-layer" onMouseDown={(e) => e.target === e.currentTarget && closeSearch()}>
-      <div className="palette" role="dialog" aria-label={pickTitle || '搜尋'}>
+      <div className="palette" role="dialog" aria-label={pickTitle || tx('搜尋')}>
         {pickTitle && <div className="palette-title">{pickTitle}</div>}
         <div className="palette-input">
           <Icon name="search" />
           <input
             autoFocus
-            placeholder={pickHandler ? '搜尋物件…' : '搜尋或建立物件…'}
+            placeholder={pickHandler ? tx('搜尋物件…') : tx('搜尋或建立物件…')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
-            aria-label="搜尋"
+            aria-label={tx('搜尋')}
           />
-          <button className="icon-btn" onClick={closeSearch} aria-label="關閉">
+          <button className="icon-btn" onClick={closeSearch} aria-label={tx('關閉')}>
             <Icon name="close" />
           </button>
         </div>
         <div className="palette-filters">
           <button className={`chip ${typeFilter ? '' : 'on'}`} onClick={() => setTypeFilter(null)}>
-            全部
+            {tx('全部')}
           </button>
           {quickTypes.map((t) => (
             <button key={t.id} className={`chip ${typeFilter === t.id ? 'on' : ''}`} onClick={() => setTypeFilter(typeFilter === t.id ? null : t.id)}>
@@ -91,7 +92,7 @@ export function SearchPalette() {
           ))}
         </div>
         <div className="palette-list" ref={listRef}>
-          {!q && <div className="menu-header">最近開啟</div>}
+          {!q && <div className="menu-header">{tx('最近開啟')}</div>}
           {hits.map((h, i) => {
             const type = space.typeOf(h.obj);
             return (
@@ -109,18 +110,18 @@ export function SearchPalette() {
           })}
           {canCreate && (
             <button className={`palette-item create ${index === hits.length ? 'active' : ''}`} onMouseEnter={() => setIndex(hits.length)} onClick={() => void create()}>
-              <span className="obj-icon">＋</span>
+              <span className="obj-icon">{tx('＋')}</span>
               <span className="palette-main">
-                建立{typeFilter ? space.types.get(typeFilter)?.name : '頁面'}「{q.trim()}」
+                {tx('建立')}{typeFilter ? space.types.get(typeFilter)?.name : tx('頁面')}{tx('「')}{q.trim()}{tx('」')}
               </span>
             </button>
           )}
-          {!canCreate && hits.length === 0 && <div className="menu-empty">還沒有物件</div>}
+          {!canCreate && hits.length === 0 && <div className="menu-empty">{tx('還沒有物件')}</div>}
         </div>
         <div className="palette-foot hide-mobile">
-          <span>↑↓ 選擇</span>
-          <span>Enter 開啟</span>
-          <span>Esc 關閉</span>
+          <span>{tx('↑↓ 選擇')}</span>
+          <span>{tx('Enter 開啟')}</span>
+          <span>{tx('Esc 關閉')}</span>
         </div>
       </div>
     </div>,

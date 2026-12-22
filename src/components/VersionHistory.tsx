@@ -11,16 +11,17 @@ import { allBlocks, blockPlain } from '../lib/blocks';
 import { appConfirm } from './dialogs';
 import { Modal, formatDate, relativeTime } from './common';
 import { useUI } from '../state/ui';
+import { tx } from '../i18n';
 
 const useVersionDialog = create<{ objectId: string | null }>(() => ({ objectId: null }));
 export const openVersionHistory = (objectId: string) => useVersionDialog.setState({ objectId });
 
 const REASON: Record<PageVersion['reason'], string> = {
-  edit: '編輯前',
-  sync: '同步前（其他裝置的修改）',
-  restore: '還原前',
-  template: '範本同步前',
-  repair: '自動清理前',
+  edit: tx('編輯前'),
+  sync: tx('同步前（其他裝置的修改）'),
+  restore: tx('還原前'),
+  template: tx('範本同步前'),
+  repair: tx('自動清理前'),
 };
 
 /** Rendered once in the app. */
@@ -44,43 +45,43 @@ function VersionHistory({ objectId, onClose }: { objectId: string; onClose: () =
 
   const restore = async (ver: PageVersion) => {
     const when = formatDate(ver.at, true);
-    if (!(await appConfirm(`把頁面還原成 ${when} 的版本？目前的內容會先存進版本記錄，之後也能再還原回來。`, { ok: '還原' }))) return;
+    if (!(await appConfirm(tx('把頁面還原成 {0} 的版本？目前的內容會先存進版本記錄，之後也能再還原回來。', when), { ok: tx('還原') }))) return;
     const cur = await db.objects.get(objectId);
     if (!cur) return;
     await saveVersion(cur, 'restore');
     await updateObject(objectId, { name: ver.name, icon: ver.icon, blocks: structuredClone(ver.blocks), relations: { ...cur.relations, ...ver.relations } });
-    showToast(`已還原到 ${when} 的版本`);
+    showToast(tx('已還原到 {0} 的版本', when));
     onClose();
   };
 
   return (
-    <Modal title="版本記錄" onClose={onClose} wide>
+    <Modal title={tx('版本記錄')} onClose={onClose} wide>
       <div className="versions">
         {versions === null ? (
-          <div className="menu-empty">載入中…</div>
+          <div className="menu-empty">{tx('載入中…')}</div>
         ) : versions.length === 0 ? (
-          <div className="menu-empty">還沒有記錄。編輯這個頁面後，之前的版本會保存在這台裝置上（每 10 分鐘最多一個，最多 50 個）。</div>
+          <div className="menu-empty">{tx('還沒有記錄。編輯這個頁面後，之前的版本會保存在這台裝置上（每 10 分鐘最多一個，最多 50 個）。')}</div>
         ) : (
           <>
-            <div className="versions-list" role="listbox" aria-label="版本">
+            <div className="versions-list" role="listbox" aria-label={tx('版本')}>
               {versions.map((x) => (
                 <button key={x.id} role="option" aria-selected={x.id === sel} className={`version-item ${x.id === sel ? 'on' : ''}`} onClick={() => setSel(x.id)}>
                   <span className="version-when">{formatDate(x.at, true)}</span>
                   <span className="version-meta muted small">
-                    {relativeTime(x.at)} · {REASON[x.reason]} · {countChars(x.blocks)} 字
+                    {relativeTime(x.at)} · {REASON[x.reason]} · {countChars(x.blocks)} {tx('字')}
                   </span>
                 </button>
               ))}
             </div>
             {v && (
-              <div className="version-preview" aria-label="版本內容">
+              <div className="version-preview" aria-label={tx('版本內容')}>
                 <div className="version-preview-head">
                   <h2 className="version-title">
                     {v.icon && !v.icon.startsWith('file:') ? `${v.icon} ` : ''}
-                    {v.name || '未命名'}
+                    {v.name || tx('未命名')}
                   </h2>
                   <button className="btn primary small" onClick={() => void restore(v)}>
-                    還原此版本
+                    {tx('還原此版本')}
                   </button>
                 </div>
                 <VersionBlocks blocks={v.blocks} />
@@ -88,7 +89,7 @@ function VersionHistory({ objectId, onClose }: { objectId: string; onClose: () =
             )}
           </>
         )}
-        <p className="muted small versions-note">版本記錄只存在這台裝置上，不會同步。從其他裝置同步過來的修改，在套用前也會先記下原本的內容。</p>
+        <p className="muted small versions-note">{tx('版本記錄只存在這台裝置上，不會同步。從其他裝置同步過來的修改，在套用前也會先記下原本的內容。')}</p>
       </div>
     </Modal>
   );
@@ -99,7 +100,7 @@ const countChars = (blocks: Block[]) => allBlocks(blocks).reduce((n, b) => n + b
 /** A version's blocks, read-only: text as it was written, other blocks named. */
 function VersionBlocks({ blocks }: { blocks: Block[] }) {
   const flat = allBlocks(blocks);
-  if (!flat.length) return <div className="menu-empty">（空白頁面）</div>;
+  if (!flat.length) return <div className="menu-empty">{tx('（空白頁面）')}</div>;
   return (
     <div className="version-blocks">
       {flat.map((b) => {
@@ -143,7 +144,7 @@ function VersionBlocks({ blocks }: { blocks: Block[] }) {
           default:
             return (
               <div key={b.id} className="vb vb-other muted small">
-                〔{OTHER[b.type] ?? b.type}〕{blockPlain(b) ? ` ${blockPlain(b)}` : ''}
+                {tx('〔')}{OTHER[b.type] ?? b.type}{tx('〕')}{blockPlain(b) ? ` ${blockPlain(b)}` : ''}
               </div>
             );
         }
@@ -153,18 +154,18 @@ function VersionBlocks({ blocks }: { blocks: Block[] }) {
 }
 
 const OTHER: Partial<Record<Block['type'], string>> = {
-  file: '檔案／圖片',
-  set: '內嵌集合',
-  link: '連結',
-  table: '表格',
-  bookmark: '書籤',
-  embed: '嵌入',
-  latex: '公式',
-  relation: '屬性',
-  progress: '數字條',
-  toc: '目錄',
-  recent: '最近編輯',
-  favorites: '我的最愛',
-  activity: '編輯紀錄',
-  editTodos: '繼續編輯',
+  file: tx('檔案／圖片'),
+  set: tx('內嵌集合'),
+  link: tx('連結'),
+  table: tx('表格'),
+  bookmark: tx('書籤'),
+  embed: tx('嵌入'),
+  latex: tx('公式'),
+  relation: tx('屬性'),
+  progress: tx('數字條'),
+  toc: tx('目錄'),
+  recent: tx('最近編輯'),
+  favorites: tx('我的最愛'),
+  activity: tx('編輯紀錄'),
+  editTodos: tx('繼續編輯'),
 };

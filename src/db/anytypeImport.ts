@@ -8,6 +8,7 @@ import type { PickedFile } from '../lib/platform';
 import type { MergeStats } from './backup';
 import { writeConverted } from './anytypeWrite';
 import type { Space } from './schema';
+import { tx } from '../i18n';
 
 export type ImportStage = 'unzip' | 'convert' | 'write';
 export type OnImportProgress = (stage: ImportStage, done: number, total: number) => void;
@@ -47,7 +48,7 @@ export async function prepareAnytypeImport(picked: PickedFile[], onProgress: OnI
     else if (m.type === 'error') pending?.reject(new Error(m.message));
     else pending?.resolve(m);
   };
-  worker.onerror = (e) => pending?.reject(new Error(e.message || '匯入程序發生錯誤'));
+  worker.onerror = (e) => pending?.reject(new Error(e.message || tx('匯入程序發生錯誤')));
   const ask = (msg: WorkerIn, transfer: Transferable[] = []) =>
     new Promise<WorkerOut>((resolve, reject) => {
       pending = { resolve, reject };
@@ -56,7 +57,7 @@ export async function prepareAnytypeImport(picked: PickedFile[], onProgress: OnI
   try {
     const files = picked.map((f) => ({ name: f.name, data: f.data }));
     const ready = await ask({ type: 'prepare', files, fallbackName }, files.map((f) => f.data));
-    if (ready.type !== 'ready') throw new Error('匯入程序沒有回應');
+    if (ready.type !== 'ready') throw new Error(tx('匯入程序沒有回應'));
     return {
       space: ready.space,
       report: ready.report,
@@ -64,7 +65,7 @@ export async function prepareAnytypeImport(picked: PickedFile[], onProgress: OnI
         progress = p;
         try {
           const done = await ask({ type: 'write' });
-          if (done.type !== 'written') throw new Error('匯入程序沒有回應');
+          if (done.type !== 'written') throw new Error(tx('匯入程序沒有回應'));
           return done.stats;
         } finally {
           worker.terminate();

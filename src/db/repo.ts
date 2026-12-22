@@ -22,6 +22,7 @@ import type {
 } from './schema';
 import { OPTION_COLORS } from './schema';
 import { blankObject, buildSpace, defaultView, relId, typeId } from './seed';
+import { tx } from '../i18n';
 
 let deviceId: string | null = null;
 export async function getDeviceId(): Promise<string> {
@@ -44,7 +45,7 @@ async function relationMap(spaceId: Id): Promise<Map<string, Relation>> {
 export async function ensureFirstSpace(): Promise<Space> {
   const spaces = (await db.spaces.toArray()).filter((s) => !s.deletedAt);
   if (spaces.length > 0) return spaces.sort((a, b) => a.createdAt - b.createdAt)[0];
-  return createSpace('我的空間', '', true);
+  return createSpace(tx('我的空間'), '', true);
 }
 
 export async function createSpace(name: string, icon: string, withSamples = false): Promise<Space> {
@@ -494,7 +495,7 @@ export async function duplicateObject(id: Id): Promise<EyesObject | undefined> {
   const copy: EyesObject = {
     ...structuredClone(cur),
     id: newId('obj'),
-    name: cur.name ? `${cur.name} 副本` : '',
+    name: cur.name ? tx('{0} 副本', cur.name) : '',
     blocks: cur.blocks.map((b) => ({ ...b, id: newId('b') })),
     views: cur.views?.map((v) => ({ ...v, id: newId('view') })),
     isFavorite: false,
@@ -594,8 +595,8 @@ export async function createType(spaceId: Id, init: Partial<ObjectType>): Promis
   const type: ObjectType = {
     id: `${spaceId}:type:${newId()}`,
     spaceId,
-    name: init.name || '新類型',
-    pluralName: init.pluralName || init.name || '新類型',
+    name: init.name || tx('新類型'),
+    pluralName: init.pluralName || init.name || tx('新類型'),
     icon: init.icon || '🔷',
     layout: init.layout || 'basic',
     relationKeys: init.relationKeys ?? ['tag'],
@@ -630,7 +631,7 @@ export async function createRelation(spaceId: Id, name: string, format: Relation
     id: relId(spaceId, key),
     spaceId,
     key,
-    name: name.trim() || '新關聯',
+    name: name.trim() || tx('新關聯'),
     format,
     options: [],
     createdAt: t,
@@ -748,7 +749,7 @@ export async function ensureHome(spaceId: Id): Promise<EyesObject> {
         layout: 'basic',
       } as ObjectType),
       id,
-      name: '首頁',
+      name: tx('首頁'),
       isHome: true,
       relations: { __editTodosBlock: true },
       // Fixed dates: two devices that each make the home page make the same one.
@@ -854,10 +855,10 @@ export async function importPureWriterBooks(
   onProgress: (done: number, total: number) => void = () => {},
 ): Promise<{ added: number; updated: number; kept: number }> {
   const parent = await db.objects.get(parentId);
-  if (!parent) throw new Error('找不到要放進去的頁面。');
+  if (!parent) throw new Error(tx('找不到要放進去的頁面。'));
   const spaceId = parent.spaceId;
   const pageType = (await db.types.get(typeId(spaceId, 'page'))) ?? (await db.types.get(parent.typeId));
-  if (!pageType) throw new Error('找不到「頁面」類型。');
+  if (!pageType) throw new Error(tx('找不到「頁面」類型。'));
   const rels = await relationMap(spaceId);
   const dev = await getDeviceId();
   const t = now();

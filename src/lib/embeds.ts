@@ -1,3 +1,4 @@
+import { tx } from '../i18n';
 // Embeds: services shown in a frame from their address, and code-based
 // diagrams rendered on the device.
 
@@ -54,15 +55,15 @@ export function embedFrame(raw: string): EmbedFrame | null {
     return { processor: 'loom', label: 'Loom', src: `https://www.loom.com/embed/${r[1]}`, height: 0 };
   if ((host === 'google.com' || host === 'maps.google.com') && path.startsWith('/maps')) {
     const q = url.searchParams.get('q') ?? decodeURIComponent(m(path, /\/place\/([^/]+)/)?.[1] ?? '').replace(/\+/g, ' ');
-    if (q) return { processor: 'googlemaps', label: 'Google 地圖', src: `https://maps.google.com/maps?q=${encodeURIComponent(q)}&output=embed`, height: 360 };
+    if (q) return { processor: 'googlemaps', label: tx('Google 地圖'), src: `https://maps.google.com/maps?q=${encodeURIComponent(q)}&output=embed`, height: 360 };
   }
   return null;
 }
 
 export const PROCESSOR_LABEL: Record<string, string> = {
-  mermaid: 'Mermaid 圖表',
+  mermaid: tx('Mermaid 圖表'),
   graphviz: 'Graphviz',
   kroki: 'Kroki',
   excalidraw: 'Excalidraw',
-  chart: '圖表',
+  chart: tx('圖表'),
 };

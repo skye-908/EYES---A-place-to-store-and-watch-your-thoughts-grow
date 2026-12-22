@@ -9,6 +9,7 @@ import { getMeta, setMeta } from '../db/db';
 import { isTauri } from '../lib/platform';
 import { Modal } from './common';
 import { useEditTodoGroups } from './EditTodos';
+import { tx } from '../i18n';
 
 export interface ReminderSettings {
   summaryOn: boolean;
@@ -18,7 +19,7 @@ export interface ReminderSettings {
   message: string;
 }
 
-const DEFAULTS: ReminderSettings = { summaryOn: true, time: '21:00', message: '還有【{n}】個條目還沒編輯，今天要不要動筆？' };
+const DEFAULTS: ReminderSettings = { summaryOn: true, time: '21:00', message: tx('還有【{n}】個條目還沒編輯，今天要不要動筆？') };
 const KEY = 'reminders';
 const SUMMARY_ID = 900001;
 
@@ -90,12 +91,12 @@ async function schedule(items: Item[], left: number): Promise<void> {
     if (before.length) await n.cancel(before);
     const ids: number[] = [];
     for (const i of future) {
-      n.sendNotification({ id: i.id, title: `該編輯「${i.name}」了`, body: i.note || '稍後回來的提醒', schedule: n.Schedule.at(new Date(i.at), false, true), ...LOOK });
+      n.sendNotification({ id: i.id, title: tx('該編輯「{0}」了', i.name), body: i.note || tx('稍後回來的提醒'), schedule: n.Schedule.at(new Date(i.at), false, true), ...LOOK });
       ids.push(i.id);
     }
     if (s.summaryOn && left > 0) {
       const [h, m] = s.time.split(':').map(Number);
-      n.sendNotification({ id: SUMMARY_ID, title: 'EYES 繼續編輯', body: summaryText(s, left), schedule: n.Schedule.interval({ hour: h, minute: m }, true), ...LOOK });
+      n.sendNotification({ id: SUMMARY_ID, title: tx('EYES 繼續編輯'), body: summaryText(s, left), schedule: n.Schedule.interval({ hour: h, minute: m }, true), ...LOOK });
       ids.push(SUMMARY_ID);
     }
     await setMeta('reminders.ids', ids);
@@ -104,14 +105,14 @@ async function schedule(items: Item[], left: number): Promise<void> {
   // The computer (and the browser): timers while the app is open.
   for (const i of future) {
     if (i.at - now > 2 ** 31 - 1) continue;
-    timers.push(window.setTimeout(() => void notifyNow(`該編輯「${i.name}」了`, i.note || '稍後回來的提醒'), i.at - now));
+    timers.push(window.setTimeout(() => void notifyNow(tx('該編輯「{0}」了', i.name), i.note || tx('稍後回來的提醒')), i.at - now));
   }
   if (s.summaryOn && left > 0) {
     const [h, m] = s.time.split(':').map(Number);
     const next = new Date();
     next.setHours(h, m, 0, 0);
     if (next.getTime() <= now) next.setDate(next.getDate() + 1);
-    timers.push(window.setTimeout(() => void notifyNow('EYES 繼續編輯', summaryText(s, left)), next.getTime() - now));
+    timers.push(window.setTimeout(() => void notifyNow(tx('EYES 繼續編輯'), summaryText(s, left)), next.getTime() - now));
   }
 }
 
@@ -149,31 +150,31 @@ function ReminderSettingsDialog({ left }: { left: number }) {
     useReminderUI.setState((x) => ({ open: false, version: x.version + 1 }));
   };
   return (
-    <Modal title="稍後回來的提醒" onClose={close}>
-      <div className="dialog reminder-settings" role="alertdialog" aria-label="稍後回來的提醒">
+    <Modal title={tx('稍後回來的提醒')} onClose={close}>
+      <div className="dialog reminder-settings" role="alertdialog" aria-label={tx('稍後回來的提醒')}>
         <label className="check-line">
           <input type="checkbox" checked={s.summaryOn} onChange={(e) => setS({ ...s, summaryOn: e.target.checked })} />
-          每天提醒還有多少條目沒編輯
+          {tx('每天提醒還有多少條目沒編輯')}
         </label>
         <label className="field">
-          <span>提醒時間</span>
-          <input className="input" type="time" value={s.time} aria-label="提醒時間" disabled={!s.summaryOn} onChange={(e) => setS({ ...s, time: e.target.value || '21:00' })} />
+          <span>{tx('提醒時間')}</span>
+          <input className="input" type="time" value={s.time} aria-label={tx('提醒時間')} disabled={!s.summaryOn} onChange={(e) => setS({ ...s, time: e.target.value || '21:00' })} />
         </label>
         <label className="field">
-          <span>提醒內容（{'{n}'} 會換成條目數）</span>
-          <textarea className="input dialog-textarea" rows={2} value={s.message} aria-label="提醒內容" disabled={!s.summaryOn} onChange={(e) => setS({ ...s, message: e.target.value })} />
+          <span>{tx('提醒內容（')}{'{n}'} {tx('會換成條目數）')}</span>
+          <textarea className="input dialog-textarea" rows={2} value={s.message} aria-label={tx('提醒內容')} disabled={!s.summaryOn} onChange={(e) => setS({ ...s, message: e.target.value })} />
         </label>
-        <p className="muted small">預覽：{summaryText(s, left)}</p>
-        <p className="muted small">個別條目的提醒時間，在條目的「修改稍後回來…」裡設定。{isTauri() && !isAndroid() ? '電腦版在 EYES 開著時提醒。' : ''}</p>
+        <p className="muted small">{tx('預覽：')}{summaryText(s, left)}</p>
+        <p className="muted small">{tx('個別條目的提醒時間，在條目的「修改稍後回來…」裡設定。')}{isTauri() && !isAndroid() ? tx('電腦版在 EYES 開著時提醒。') : ''}</p>
         <div className="row gap end dialog-actions">
-          <button className="btn ghost" onClick={() => void ensureNotifyPermission().then((ok) => (ok ? notifyNow('EYES 繼續編輯', summaryText(s, left)) : undefined))}>
-            測試通知
+          <button className="btn ghost" onClick={() => void ensureNotifyPermission().then((ok) => (ok ? notifyNow(tx('EYES 繼續編輯'), summaryText(s, left)) : undefined))}>
+            {tx('測試通知')}
           </button>
           <button className="btn" onClick={close}>
-            取消
+            {tx('取消')}
           </button>
           <button className="btn primary" onClick={() => void save()}>
-            儲存
+            {tx('儲存')}
           </button>
         </div>
       </div>

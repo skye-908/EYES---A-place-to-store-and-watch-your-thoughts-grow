@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { isTauri } from '../lib/platform';
 import { syncOnce, type SyncResult } from './engine';
 import { driveStore, signedInAs } from './google';
+import { tx } from '../i18n';
 
 export interface SyncStatus {
   account: string | null;
@@ -36,13 +37,13 @@ export function syncNow(): Promise<void> {
         return;
       }
       if (!navigator.onLine) {
-        useSync.setState({ account, state: 'idle', message: '離線中，連上網路後會再同步' });
+        useSync.setState({ account, state: 'idle', message: tx('離線中，連上網路後會再同步') });
         return;
       }
       useSync.setState({ account, state: 'syncing', message: '', progress: '' });
       try {
         const last = await syncOnce(driveStore, (phase, done, total) =>
-          useSync.setState({ progress: total ? `${{ pull: '下載變更', push: '上傳變更', files: '同步附件' }[phase]} ${Math.min(done + 1, total)}/${total}` : '' }),
+          useSync.setState({ progress: total ? `${{ pull: tx('下載變更'), push: tx('上傳變更'), files: tx('同步附件') }[phase]} ${Math.min(done + 1, total)}/${total}` : '' }),
         );
         useSync.setState({ state: 'idle', lastSync: Date.now(), last, progress: '' });
       } catch (e) {

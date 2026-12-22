@@ -21,6 +21,7 @@ import { useBackClose } from './state/backClose';
 import { startAutoSync } from './sync/controller';
 import { DialogHost } from './components/dialogs';
 import { createWithTemplate } from './components/newObject';
+import { tx } from './i18n';
 
 function useTheme() {
   const theme = useUI((s) => s.theme);
@@ -64,7 +65,7 @@ export default function App() {
     void ensureFirstSpace().then((s) => setSpace(s.id));
   }, [setSpace]);
 
-  if (error) return <div className="boot">無法開啟本機資料庫：{error}</div>;
+  if (error) return <div className="boot">{tx('無法開啟本機資料庫：')}{error}</div>;
   if (!ready || !spaceId) return <Boot />;
   return (
     <>
@@ -88,7 +89,7 @@ function SplashArt() {
       <p className="splash-text">
         Entering Vault…
         <br />
-        正在進入系統……
+        {tx('正在進入系統……')}
       </p>
     </div>
   );
@@ -141,12 +142,12 @@ function Boot({ spaceId }: { spaceId?: string }) {
       <SplashArt />
       {slow && (
         <div className="boot-slow">
-          <p>正在開啟空間…資料較多時需要一點時間。</p>
+          <p>{tx('正在開啟空間…資料較多時需要一點時間。')}</p>
           {others.length > 0 && (
             <div className="row gap wrap boot-actions">
               {others.map((o) => (
                 <button key={o.id} className="btn small" onClick={() => setSpace(o.id)}>
-                  改開「{o.icon} {o.name}」
+                  {tx('改開「')}{o.icon} {o.name}{tx('」')}
                 </button>
               ))}
             </div>
@@ -171,7 +172,7 @@ function Shell() {
     void (async () => {
       await relinkTemplates(space.space.id).catch(() => 0);
       const r = await cleanTemplateCopies(space.space.id).catch(() => ({ pages: 0, blocks: 0 }));
-      if (r.pages) useUI.getState().showToast(`已清理 ${r.pages} 個頁面裡重複的範本區塊（共 ${r.blocks} 個，可在版本記錄還原）`);
+      if (r.pages) useUI.getState().showToast(tx('已清理 {0} 個頁面裡重複的範本區塊（共 {1} 個，可在版本記錄還原）', r.pages, r.blocks));
     })();
   }, [space.space.id]);
 
@@ -269,15 +270,15 @@ function MobileNav() {
   const { openSearch, setSidebar } = useUI();
   const route = useRoute();
   return (
-    <nav className="mobile-nav" aria-label="主要導覽">
-      <button aria-label="返回" onClick={() => history.back()}>
+    <nav className="mobile-nav" aria-label={tx('主要導覽')}>
+      <button aria-label={tx('返回')} onClick={() => history.back()}>
         <Icon name="back" size={22} />
       </button>
-      <button aria-label="首頁" className={route.name === 'home' ? 'on' : ''} onClick={() => navigate({ name: 'home' })}>
+      <button aria-label={tx('首頁')} className={route.name === 'home' ? 'on' : ''} onClick={() => navigate({ name: 'home' })}>
         <Icon name="home" size={22} />
       </button>
       <button
-        aria-label="新增物件"
+        aria-label={tx('新增物件')}
         className="fab"
         onClick={async () => {
           const o = await createWithTemplate(space.space.id, `${space.space.id}:type:page`);
@@ -286,10 +287,10 @@ function MobileNav() {
       >
         <Icon name="plus" size={24} />
       </button>
-      <button aria-label="搜尋" onClick={openSearch}>
+      <button aria-label={tx('搜尋')} onClick={openSearch}>
         <Icon name="search" size={22} />
       </button>
-      <button aria-label="側欄" onClick={() => setSidebar(true)}>
+      <button aria-label={tx('側欄')} onClick={() => setSidebar(true)}>
         <Icon name="widget" size={22} />
       </button>
     </nav>

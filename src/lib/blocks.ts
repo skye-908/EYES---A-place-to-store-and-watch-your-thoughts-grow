@@ -1,5 +1,6 @@
 import type { Block } from '../db/schema';
 import { htmlToText } from './sanitize';
+import { tx } from '../i18n';
 
 /** Every block, including blocks inside columns, in reading order. */
 export function allBlocks(blocks: Block[]): Block[] {
@@ -48,7 +49,7 @@ export function editTodoName(pageName: string, blocks: Block[], blockId: string)
     else if (b.type === 'h3') h3 = t;
   }
   const crumbs = [h1, h2, h3].filter(Boolean);
-  return crumbs.length ? [pageName, ...crumbs].join(' › ') : `${pageName} 第${i + 1}行`;
+  return crumbs.length ? [pageName, ...crumbs].join(' › ') : tx('{0} 第{1}行', pageName, i + 1);
 }
 
 /** Every block marked for editing, in the order of the page. */

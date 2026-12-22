@@ -13,6 +13,7 @@ import { useUI } from '../state/ui';
 import { Icon, ObjIcon } from './common';
 import { openReminderSettings } from './Reminders';
 import { TopBar } from './TopBar';
+import { tx } from '../i18n';
 
 const COLLAPSED_KEY = 'eyes-edit-todos-collapsed';
 /** At most this many pinned to the top, and this many more on the home page. */
@@ -83,18 +84,18 @@ function TodoRow({ item, all, compact, showPage, go }: { item: TodoItem; all: To
   const t = b.editTodo!;
   const done = () => void updateObject(obj.id, { blocks: withoutEditTodo(obj.blocks, b.id) });
   const pin = async () => {
-    if (!(await setTodoPinned(item, !t.pinned, all))) showToast(`最多釘選 ${MAX_PINNED} 個`);
+    if (!(await setTodoPinned(item, !t.pinned, all))) showToast(tx('最多釘選 {0} 個', MAX_PINNED));
   };
   return (
     <div className={`edit-todo-item ${t.pinned ? 'pinned' : ''}`}>
-      <button className="checkbox" role="checkbox" aria-checked={false} aria-label={`完成：${t.name}`} title="編輯好了：移除" onClick={done} />
+      <button className="checkbox" role="checkbox" aria-checked={false} aria-label={tx('完成：{0}', t.name)} title={tx('編輯好了：移除')} onClick={done} />
       <button className="edit-todo-text" onClick={() => go(() => openEditTodo(obj.id, b.id))}>
         <span className="edit-todo-name">{t.name}</span>
         {t.note && !compact && <span className="edit-todo-note">{t.note}</span>}
-        {showPage && !t.name.startsWith(obj.name || '未命名') && (
+        {showPage && !t.name.startsWith(obj.name || tx('未命名')) && (
           <span className="edit-todo-in">
             <ObjIcon obj={obj} type={ctx.typeOf(obj)} size={14} />
-            <span className="ellipsis">{obj.name || '未命名'}</span>
+            <span className="ellipsis">{obj.name || tx('未命名')}</span>
           </span>
         )}
       </button>
@@ -102,8 +103,8 @@ function TodoRow({ item, all, compact, showPage, go }: { item: TodoItem; all: To
         <button
           className={`icon-btn tiny edit-todo-pin ${t.pinned ? 'on' : ''}`}
           aria-pressed={!!t.pinned}
-          aria-label={t.pinned ? `取消釘選：${t.name}` : `釘選：${t.name}`}
-          title={t.pinned ? '取消釘選' : '釘選在上方'}
+          aria-label={t.pinned ? tx('取消釘選：{0}', t.name) : tx('釘選：{0}', t.name)}
+          title={t.pinned ? tx('取消釘選') : tx('釘選在上方')}
           onClick={() => void pin()}
         >
           <Icon name="pin" size={14} />
@@ -148,17 +149,17 @@ export function EditTodoList({ compact, onNavigate }: { compact?: boolean; onNav
   const groups = useCategoryGroups(all);
   const [collapsed, toggle] = useCollapsed();
   const go = (fn: () => void) => (onNavigate ? onNavigate(fn) : fn());
-  if (!all.length) return <div className={compact ? 'widget-empty' : 'menu-empty'}>沒有稍後回來的內容。在區塊選單選「稍後回來...」加入。</div>;
+  if (!all.length) return <div className={compact ? 'widget-empty' : 'menu-empty'}>{tx('沒有稍後回來的內容。在區塊選單選「稍後回來...」加入。')}</div>;
   return (
     <div className={`edit-todos ${compact ? 'compact' : ''}`}>
       {groups.map((g) => {
         const key = g.id || '__other';
-        const name = g.obj ? g.obj.name || '未命名' : '其他';
+        const name = g.obj ? g.obj.name || tx('未命名') : tx('其他');
         const open = !collapsed.has(key);
         return (
           <div key={key} className="edit-todo-group" role="group" aria-label={name}>
             <div className="edit-todo-page">
-              <button className={`tree-toggle ${open ? 'open' : ''}`} aria-label={open ? `收合 ${name}` : `展開 ${name}`} aria-expanded={open} onClick={() => toggle(key)}>
+              <button className={`tree-toggle ${open ? 'open' : ''}`} aria-label={open ? tx('收合 {0}', name) : tx('展開 {0}', name)} aria-expanded={open} onClick={() => toggle(key)}>
                 <Icon name="chevron" size={12} />
               </button>
               <button className="edit-todo-page-name" onClick={() => (g.obj ? go(() => openObject(g.obj!.id)) : toggle(key))}>
@@ -189,18 +190,18 @@ export function EditTodosSection() {
   const pick = all.length ? all[Math.floor(seed * all.length) % all.length] : null;
   const go = (fn: () => void) => fn();
   return (
-    <section className="edit-todos-section" aria-label="繼續編輯...">
+    <section className="edit-todos-section" aria-label={tx('繼續編輯...')}>
       <div className="edit-todos-head">
-        <button className="edit-todos-title" onClick={openContinue} title="打開繼續編輯">
-          🔖 繼續編輯...
+        <button className="edit-todos-title" onClick={openContinue} title={tx('打開繼續編輯')}>
+          {tx('🔖 繼續編輯...')}
         </button>
         <span className="edit-todos-count">{all.length}</span>
         <span className="grow" />
-        <button className="icon-btn small" aria-label="提醒設定" title="提醒設定" onClick={() => openReminderSettings()}>
+        <button className="icon-btn small" aria-label={tx('提醒設定')} title={tx('提醒設定')} onClick={() => openReminderSettings()}>
           <Icon name="bell" size={16} />
         </button>
         {!widgetPinned && (
-          <button className="icon-btn small" aria-label="釘選到側邊欄" title="釘選到側邊欄" onClick={() => void addWidget(ctx.space.id, 'editTodos')}>
+          <button className="icon-btn small" aria-label={tx('釘選到側邊欄')} title={tx('釘選到側邊欄')} onClick={() => void addWidget(ctx.space.id, 'editTodos')}>
             <Icon name="pin" size={16} />
           </button>
         )}
@@ -208,30 +209,30 @@ export function EditTodosSection() {
       {pick && (
         <div className="edit-todo-prompt" role="note">
           <span className="edit-todo-prompt-text">
-            猜你現在想先編輯<b>【{pick.b.editTodo!.name}】</b>？
+            {tx('猜你現在想先編輯')}<b>{tx('【')}{pick.b.editTodo!.name}{tx('】')}</b>{tx('？')}
           </span>
           <span className="row gap">
             <button className="btn small primary" onClick={() => openEditTodo(pick.obj.id, pick.b.id)}>
-              去編輯
+              {tx('去編輯')}
             </button>
             {all.length > 1 && (
               <button className="btn small ghost" onClick={() => setSeed((x) => (x + 1 / all.length + Math.random() * 0.5) % 1)}>
-                換一個
+                {tx('換一個')}
               </button>
             )}
           </span>
         </div>
       )}
-      {!all.length && <div className="menu-empty">沒有稍後回來的內容。在區塊選單選「稍後回來...」加入。</div>}
+      {!all.length && <div className="menu-empty">{tx('沒有稍後回來的內容。在區塊選單選「稍後回來...」加入。')}</div>}
       {pinnedItems.length > 0 && (
-        <div className="edit-todos-pinned" role="group" aria-label="已釘選">
+        <div className="edit-todos-pinned" role="group" aria-label={tx('已釘選')}>
           {pinnedItems.map((it) => (
             <TodoRow key={it.b.id} item={it} all={all} showPage go={go} />
           ))}
         </div>
       )}
       {shown.length > 0 && (
-        <div className="edit-todos-latest" role="group" aria-label="稍後回來">
+        <div className="edit-todos-latest" role="group" aria-label={tx('稍後回來')}>
           {shown.map((it) => (
             <TodoRow key={it.b.id} item={it} all={all} showPage go={go} />
           ))}
@@ -239,7 +240,7 @@ export function EditTodosSection() {
       )}
       {rest.length > HOME_MORE && (
         <button className="btn small ghost edit-todos-more" onClick={openContinue}>
-          顯示更多（還有 {rest.length - HOME_MORE} 個）
+          {tx('顯示更多（還有')} {rest.length - HOME_MORE} {tx('個）')}
         </button>
       )}
     </section>
@@ -255,33 +256,33 @@ export function ContinueEditing() {
   const go = (fn: () => void) => fn();
   return (
     <div className="main">
-      <TopBar title="繼續編輯..." />
+      <TopBar title={tx('繼續編輯...')} />
       <div className="page-scroll">
         <div className="page-inner narrow continue-page">
-          <h1 className="page-title">🔖 繼續編輯...</h1>
-          <div className="continue-stats" role="group" aria-label="統計">
+          <h1 className="page-title">{tx('🔖 繼續編輯...')}</h1>
+          <div className="continue-stats" role="group" aria-label={tx('統計')}>
             <div className="continue-stat main">
               <b>{all.length}</b>
-              <span>待編輯區塊</span>
+              <span>{tx('待編輯區塊')}</span>
             </div>
             <div className="continue-stat">
               <b>{pages}</b>
-              <span>頁面</span>
+              <span>{tx('頁面')}</span>
             </div>
             <div className="continue-stat">
               <b>{groups.length}</b>
-              <span>分類</span>
+              <span>{tx('分類')}</span>
             </div>
             <div className="continue-stat">
               <b>
                 {pinnedItems.length}/{MAX_PINNED}
               </b>
-              <span>已釘選</span>
+              <span>{tx('已釘選')}</span>
             </div>
           </div>
           {pinnedItems.length > 0 && (
-            <section className="edit-todos-pinned continue-pinned" aria-label="已釘選">
-              <h2 className="continue-h">📌 已釘選</h2>
+            <section className="edit-todos-pinned continue-pinned" aria-label={tx('已釘選')}>
+              <h2 className="continue-h">{tx('📌 已釘選')}</h2>
               {pinnedItems.map((it) => (
                 <TodoRow key={it.b.id} item={it} all={all} showPage go={go} />
               ))}

@@ -1,6 +1,7 @@
 import { allBlocks, blockHtml, blockPlain } from './blocks';
 import type { EyesObject, Filter, RelDate, ObjectType, Relation, RelationValue, Sort, View } from '../db/schema';
 import { mentionIds } from './sanitize';
+import { tx } from '../i18n';
 
 export interface QueryContext {
   types: Map<string, ObjectType>;
@@ -247,14 +248,14 @@ export interface Group {
 /** Kanban groups. Objects with several tags appear in each tag's column. */
 export function groupObjects(objects: EyesObject[], key: string, ctx: QueryContext): Group[] {
   const rel = ctx.relations.get(key);
-  if (!rel) return [{ id: 'all', label: '全部', objects }];
+  if (!rel) return [{ id: 'all', label: tx('全部'), objects }];
   if (rel.format === 'checkbox') {
     return [
-      { id: 'false', label: '未勾選', objects: objects.filter((o) => getValue(o, key, ctx) !== true) },
-      { id: 'true', label: '已勾選', objects: objects.filter((o) => getValue(o, key, ctx) === true) },
+      { id: 'false', label: tx('未勾選'), objects: objects.filter((o) => getValue(o, key, ctx) !== true) },
+      { id: 'true', label: tx('已勾選'), objects: objects.filter((o) => getValue(o, key, ctx) === true) },
     ];
   }
-  const groups: Group[] = [{ id: '', label: `沒有${rel.name}`, objects: [] }];
+  const groups: Group[] = [{ id: '', label: tx('沒有{0}', rel.name), objects: [] }];
   for (const opt of rel.options) groups.push({ id: opt.id, label: opt.label, color: opt.color, icon: opt.icon, objects: [] });
   for (const o of objects) {
     const v = getValue(o, key, ctx);

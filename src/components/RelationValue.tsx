@@ -6,32 +6,33 @@ import { getValue, isEmpty } from '../lib/query';
 import { useSpace } from '../state/space';
 import { openObject, navigate } from '../state/router';
 import { EmojiPicker, Emo, Icon, Modal, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
+import { tx } from '../i18n';
 
 export const COLOR_NAMES: Record<OptionColor, string> = {
-  grey: '灰',
-  yellow: '黃',
-  orange: '橙',
-  red: '紅',
-  pink: '粉',
-  purple: '紫',
-  blue: '藍',
-  ice: '冰藍',
-  teal: '青',
-  lime: '萊姆',
+  grey: tx('灰'),
+  yellow: tx('黃'),
+  orange: tx('橙'),
+  red: tx('紅'),
+  pink: tx('粉'),
+  purple: tx('紫'),
+  blue: tx('藍'),
+  ice: tx('冰藍'),
+  teal: tx('青'),
+  lime: tx('萊姆'),
 };
 
 export const FORMAT_LABEL: Record<Relation['format'], string> = {
-  text: '文字',
-  number: '數字',
-  date: '日期',
-  checkbox: '核取方塊',
-  select: '單選',
-  tag: '多選標籤',
-  url: '網址',
-  email: '電子郵件',
-  phone: '電話',
-  object: '物件',
-  progress: '數字條',
+  text: tx('文字'),
+  number: tx('數字'),
+  date: tx('日期'),
+  checkbox: tx('核取方塊'),
+  select: tx('單選'),
+  tag: tx('多選標籤'),
+  url: tx('網址'),
+  email: tx('電子郵件'),
+  phone: tx('電話'),
+  object: tx('物件'),
+  progress: tx('數字條'),
 };
 
 export const FORMAT_ICON: Record<Relation['format'], string> = {
@@ -150,7 +151,7 @@ export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Rela
             if (!o) return null;
             return (
               <button key={id} className="chip" onClick={(e) => (e.stopPropagation(), openObject(id))}>
-                <ObjIcon obj={o} type={ctx.typeOf(o)} size={14} /> {o.name || '未命名'}
+                <ObjIcon obj={o} type={ctx.typeOf(o)} size={14} /> {o.name || tx('未命名')}
               </button>
             );
           })}
@@ -173,7 +174,7 @@ export function ValueView({ obj, rel, empty = '' }: { obj: EyesObject; rel: Rela
 }
 
 /** Clickable value that opens the right editor. */
-export function ValueEditor({ obj, rel, placeholder = '空白', cell }: { obj: EyesObject; rel: Relation; placeholder?: string; cell?: boolean }) {
+export function ValueEditor({ obj, rel, placeholder = tx('空白'), cell }: { obj: EyesObject; rel: Relation; placeholder?: string; cell?: boolean }) {
   const ctx = useSpace();
   const pop = usePopover();
   const [editing, setEditing] = useState(false);
@@ -298,10 +299,10 @@ function DateEditor({ obj, rel, onClose }: { obj: EyesObject; rel: Relation; onC
         }}
       />
       <div className="menu">
-        <button className="menu-item" onClick={() => set(day(0))}>今天</button>
-        <button className="menu-item" onClick={() => set(day(1))}>明天</button>
-        <button className="menu-item" onClick={() => set(day(7))}>一週後</button>
-        <button className="menu-item danger" onClick={() => set(null)}>清除</button>
+        <button className="menu-item" onClick={() => set(day(0))}>{tx('今天')}</button>
+        <button className="menu-item" onClick={() => set(day(1))}>{tx('明天')}</button>
+        <button className="menu-item" onClick={() => set(day(7))}>{tx('一週後')}</button>
+        <button className="menu-item danger" onClick={() => set(null)}>{tx('清除')}</button>
       </div>
     </div>
   );
@@ -340,7 +341,7 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
       <input
         className="input"
         autoFocus
-        placeholder={multi ? '搜尋或建立標籤…' : '搜尋或建立選項…'}
+        placeholder={multi ? tx('搜尋或建立標籤…') : tx('搜尋或建立選項…')}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
@@ -358,7 +359,7 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
               <span className="grow" />
               {selected.includes(o.id) && <Icon name="check" />}
             </button>
-            <button className="icon-btn small" aria-label="編輯選項" onClick={() => setEditOpt(editOpt === o.id ? null : o.id)}>
+            <button className="icon-btn small" aria-label={tx('編輯選項')} onClick={() => setEditOpt(editOpt === o.id ? null : o.id)}>
               <Icon name="more" />
             </button>
             {editOpt === o.id && (
@@ -373,18 +374,18 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
                   }}
                 />
                 <div className="row gap option-icon-row">
-                  <button className="btn small" aria-label={`選項圖示 ${o.label}`} onClick={() => setIconFor(iconFor === o.id ? null : o.id)}>
-                    {o.icon ? <Emo e={o.icon} /> : '＋'} 圖示
+                  <button className="btn small" aria-label={tx('選項圖示 {0}', o.label)} onClick={() => setIconFor(iconFor === o.id ? null : o.id)}>
+                    {o.icon ? <Emo e={o.icon} /> : tx('＋')} {tx('圖示')}
                   </button>
                   {o.icon && (
                     <button className="btn small ghost" onClick={() => setOptIcon(o.id, undefined)}>
-                      移除圖示
+                      {tx('移除圖示')}
                     </button>
                   )}
                 </div>
                 {iconFor === o.id && (
                   // Its own window, so the list of options stays as it is.
-                  <Modal title={`「${o.label}」的圖示`} onClose={() => setIconFor(null)}>
+                  <Modal title={tx('「{0}」的圖示', o.label)} onClose={() => setIconFor(null)}>
                     <div className="option-icon-picker">
                       <EmojiPicker
                         onPick={(icon) => {
@@ -412,7 +413,7 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
                     setEditOpt(null);
                   }}
                 >
-                  <Icon name="bin" /> 刪除選項
+                  <Icon name="bin" /> {tx('刪除選項')}
                 </button>
               </div>
             )}
@@ -420,7 +421,7 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
         ))}
         {q.trim() && !exact && (
           <button className="menu-item" onClick={() => void create()}>
-            <Icon name="plus" /> 建立「{q.trim()}」
+            <Icon name="plus" /> {tx('建立「')}{q.trim()}{tx('」')}
           </button>
         )}
       </div>
@@ -448,16 +449,16 @@ function ObjectValueEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
   };
   return (
     <div className="options-editor">
-      <input className="input" autoFocus placeholder="搜尋物件…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input" autoFocus placeholder={tx('搜尋物件…')} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="menu">
         {candidates.map((o) => (
           <button key={o.id} className="menu-item" onClick={() => toggle(o.id)}>
             <ObjIcon obj={o} type={ctx.typeOf(o)} />
-            <span className="grow">{o.name || '未命名'}</span>
+            <span className="grow">{o.name || tx('未命名')}</span>
             {selected.includes(o.id) && <Icon name="check" />}
           </button>
         ))}
-        {candidates.length === 0 && <div className="menu-empty">沒有符合的物件</div>}
+        {candidates.length === 0 && <div className="menu-empty">{tx('沒有符合的物件')}</div>}
       </div>
     </div>
   );
@@ -475,10 +476,10 @@ export function TypeChooser({ obj, onClose }: { obj: EyesObject; onClose: () => 
         }}
       >
         <Icon name="settings" />
-        <span className="grow">編輯類型的屬性與範本</span>
+        <span className="grow">{tx('編輯類型的屬性與範本')}</span>
       </button>
       <div className="menu-sep" />
-      <div className="menu-header">變更類型</div>
+      <div className="menu-header">{tx('變更類型')}</div>
       {typeList.map((t) => (
         <button
           key={t.id}
@@ -534,7 +535,7 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
           type="number"
           inputMode="decimal"
           step="any"
-          aria-label={`${rel.name}數值`}
+          aria-label={tx('{0}數值', rel.name)}
           placeholder="—"
           defaultValue={shown}
           onBlur={(e) => {
@@ -545,7 +546,7 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
           }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
-        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label="設定上下限" title="設定上下限與樣式（屬性的設定，所有物件共用）" onClick={() => setEdit(!edit)}>
+        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label={tx('設定上下限')} title={tx('設定上下限與樣式（屬性的設定，所有物件共用）')} onClick={() => setEdit(!edit)}>
           <Icon name="settings" size={13} />
         </button>
       </div>
@@ -575,18 +576,18 @@ export function ProgressRangeEditor({ rel }: { rel: Relation }) {
   return (
     <div className="progress-limits">
       <label>
-        下限
-        <input className="input" type="number" inputMode="decimal" aria-label="下限" defaultValue={min} key={`min${min}`} onBlur={(e) => set('min', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        {tx('下限')}
+        <input className="input" type="number" inputMode="decimal" aria-label={tx('下限')} defaultValue={min} key={`min${min}`} onBlur={(e) => set('min', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </label>
       <label>
-        上限
-        <input className="input" type="number" inputMode="decimal" aria-label="上限" defaultValue={max} key={`max${max}`} onBlur={(e) => set('max', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        {tx('上限')}
+        <input className="input" type="number" inputMode="decimal" aria-label={tx('上限')} defaultValue={max} key={`max${max}`} onBlur={(e) => set('max', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </label>
-      <div className="seg small progress-style" role="group" aria-label="數字條樣式">
+      <div className="seg small progress-style" role="group" aria-label={tx('數字條樣式')}>
         {(
           [
-            ['bar', '一條式'],
-            ['cells', '格子'],
+            ['bar', tx('一條式')],
+            ['cells', tx('格子')],
           ] as const
         ).map(([k, label]) => (
           <button key={k} className={(rel.progressStyle ?? 'bar') === k ? 'on' : ''} aria-pressed={(rel.progressStyle ?? 'bar') === k} onClick={() => void updateRelation(rel.id, { progressStyle: k })}>
@@ -596,20 +597,20 @@ export function ProgressRangeEditor({ rel }: { rel: Relation }) {
       </div>
       <div className="progress-decimals">
         <label className="row gap small">
-          <input type="checkbox" checked={decimals !== undefined} aria-label="固定小數位數" onChange={(e) => setDecimals(e.target.checked ? 1 : undefined)} />
-          固定小數位數
+          <input type="checkbox" checked={decimals !== undefined} aria-label={tx('固定小數位數')} onChange={(e) => setDecimals(e.target.checked ? 1 : undefined)} />
+          {tx('固定小數位數')}
         </label>
         {decimals !== undefined && (
-          <div className="seg small" role="group" aria-label="小數位數">
+          <div className="seg small" role="group" aria-label={tx('小數位數')}>
             {[0, 1, 2, 3].map((k) => (
               <button key={k} className={decimals === k ? 'on' : ''} aria-pressed={decimals === k} onClick={() => setDecimals(k)}>
-                {k === 0 ? '整數' : `${k} 位`}
+                {k === 0 ? tx('整數') : tx('{0} 位', k)}
               </button>
             ))}
           </div>
         )}
       </div>
-      <span className="muted small">「{rel.name}」的設定，所有物件共用</span>
+      <span className="muted small">{tx('「')}{rel.name}{tx('」的設定，所有物件共用')}</span>
     </div>
   );
 }

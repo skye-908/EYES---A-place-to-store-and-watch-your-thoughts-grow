@@ -4,6 +4,7 @@ import { openObject } from '../state/router';
 import { ObjIcon, textIcon } from './common';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
+import { tx } from '../i18n';
 
 interface Node {
   id: string;
@@ -298,13 +299,13 @@ export function GraphView() {
 
   return (
     <div className="main">
-      <TopBar title="關係圖">
+      <TopBar title={tx('關係圖')}>
         <label className="check-line small hide-mobile">
-          <input type="checkbox" checked={showOrphans} onChange={(e) => setShowOrphans(e.target.checked)} /> 顯示未連結物件
+          <input type="checkbox" checked={showOrphans} onChange={(e) => setShowOrphans(e.target.checked)} /> {tx('顯示未連結物件')}
         </label>
       </TopBar>
       <div className="graph-wrap" ref={wrapRef}>
-        <canvas ref={canvasRef} className="graph-canvas" aria-label="物件關係圖" />
+        <canvas ref={canvasRef} className="graph-canvas" aria-label={tx('物件關係圖')} />
         <div className="graph-legend">
           {space.typeList
             .filter((t) => nodes.some((n) => space.objects.get(n.id)?.typeId === t.id))
@@ -314,7 +315,7 @@ export function GraphView() {
               </span>
             ))}
           <span className="muted">
-            {nodes.length} 個物件 · {edges.length} 條連結
+            {nodes.length} {tx('個物件 ·')} {edges.length} {tx('條連結')}
           </span>
         </div>
         {sel && (
@@ -323,15 +324,15 @@ export function GraphView() {
             <div className="grow">
               <div className="ellipsis">{displayName(sel, space.typeOf(sel)?.layout)}</div>
               <div className="muted small">
-                {space.typeOf(sel)?.name} · {sel.links.length} 連出 · {(space.backlinks.get(sel.id) ?? []).length} 連入
+                {space.typeOf(sel)?.name} · {sel.links.length} {tx('連出 ·')} {(space.backlinks.get(sel.id) ?? []).length} {tx('連入')}
               </div>
             </div>
             <button className="btn small primary" onClick={() => openObject(sel.id)}>
-              開啟
+              {tx('開啟')}
             </button>
           </div>
         )}
-        {nodes.length === 0 && <div className="center-msg">沒有可顯示的物件</div>}
+        {nodes.length === 0 && <div className="center-msg">{tx('沒有可顯示的物件')}</div>}
       </div>
     </div>
   );

@@ -8,6 +8,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'off',
+    // The app follows the system language: the tests read the Chinese interface.
+    locale: 'zh-TW',
   },
   webServer: {
     command: 'npm run build && npx vite preview --port 4173 --strictPort',

@@ -6,6 +6,7 @@ import { fileRef, useFile } from './useFile';
 import { PIXYMOJI } from '../data/pixymoji';
 import { NOTO_PIXEL } from '../data/notoPixel';
 import { useUI } from '../state/ui';
+import { tx } from '../i18n';
 
 // ---------------------------------------------------------------- icons
 
@@ -425,7 +426,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="關閉">
+          <button className="icon-btn" onClick={onClose} aria-label={tx('關閉')}>
             <Icon name="close" />
           </button>
         </div>
@@ -446,10 +447,10 @@ export function formatDate(t: number | null | undefined, withTime = false): stri
 
 export function relativeTime(t: number): string {
   const diff = Date.now() - t;
-  if (diff < 60_000) return '剛剛';
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分鐘前`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小時前`;
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`;
+  if (diff < 60_000) return tx('剛剛');
+  if (diff < 3_600_000) return tx('{0} 分鐘前', Math.floor(diff / 60_000));
+  if (diff < 86_400_000) return tx('{0} 小時前', Math.floor(diff / 3_600_000));
+  if (diff < 7 * 86_400_000) return tx('{0} 天前', Math.floor(diff / 86_400_000));
   return formatDate(t);
 }
 

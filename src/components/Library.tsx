@@ -12,14 +12,15 @@ import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appConfirm } from './dialogs';
 import { createWithTemplate } from './newObject';
+import { tx } from '../i18n';
 
 const LAYOUT_LABEL: Record<Layout, string> = {
-  basic: '基本（標題 + 內容）',
-  note: '筆記（無標題）',
-  todo: '待辦（勾選框）',
-  profile: '人物（圓形頭像）',
-  set: '集合查詢',
-  collection: '收藏集',
+  basic: tx('基本（標題 + 內容）'),
+  note: tx('筆記（無標題）'),
+  todo: tx('待辦（勾選框）'),
+  profile: tx('人物（圓形頭像）'),
+  set: tx('集合查詢'),
+  collection: tx('收藏集'),
 };
 
 export function Library({ tab }: { tab: 'types' | 'relations' }) {
@@ -47,16 +48,16 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
 
   return (
     <div className="main">
-      <TopBar title="資料庫" />
+      <TopBar title={tx('資料庫')} />
       <div className="page-scroll">
         <div className="page-inner">
-          <h1 className="page-title">資料庫</h1>
+          <h1 className="page-title">{tx('資料庫')}</h1>
           <div className="seg big">
             <button className={tab === 'types' ? 'on' : ''} onClick={() => navigate({ name: 'library', tab: 'types' }, true)}>
-              類型
+              {tx('類型')}
             </button>
             <button className={tab === 'relations' ? 'on' : ''} onClick={() => navigate({ name: 'library', tab: 'relations' }, true)}>
-              關聯
+              {tx('關聯')}
             </button>
           </div>
 
@@ -67,19 +68,19 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                   <span className="type-icon"><Emo e={t.icon} /></span>
                   <span className="type-name">{t.name}</span>
                   <span className="muted small">
-                    {counts.get(t.id) ?? 0} 個物件 · {t.system ? '內建' : '自訂'}
+                    {counts.get(t.id) ?? 0} {tx('個物件 ·')} {t.system ? tx('內建') : tx('自訂')}
                   </span>
                 </button>
               ))}
               <button
                 className="type-card add"
                 onClick={async () => {
-                  const t = await createType(space.space.id, { name: '新類型' });
+                  const t = await createType(space.space.id, { name: tx('新類型') });
                   navigate({ name: 'type', id: t.id });
                 }}
               >
                 <Icon name="plus" size={22} />
-                <span>新增類型</span>
+                <span>{tx('新增類型')}</span>
               </button>
             </div>
           )}
@@ -87,19 +88,19 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
           {tab === 'relations' && (
             <div className="rel-table">
               <div className="rel-filters">
-                <input className="input" placeholder="搜尋屬性…" aria-label="搜尋屬性" value={relQ} onChange={(e) => setRelQ(e.target.value)} />
+                <input className="input" placeholder={tx('搜尋屬性…')} aria-label={tx('搜尋屬性')} value={relQ} onChange={(e) => setRelQ(e.target.value)} />
                 <Select
-                  ariaLabel="用在類型"
+                  ariaLabel={tx('用在類型')}
                   value={relType}
                   options={[
-                    { value: '', label: '所有類型' },
-                    { value: '__none', label: '沒有類型使用' },
+                    { value: '', label: tx('所有類型') },
+                    { value: '__none', label: tx('沒有類型使用') },
                     ...space.typeList.map((t) => ({ value: t.id, label: t.name, icon: <span className="menu-emoji">{t.icon}</span> })),
                   ]}
                   onChange={setRelType}
                 />
               </div>
-              <div className="rel-format-chips" role="group" aria-label="依格式篩選">
+              <div className="rel-format-chips" role="group" aria-label={tx('依格式篩選')}>
                 {(['', ...(Object.keys(FORMAT_LABEL) as RelationFormat[])] as (RelationFormat | '')[])
                   .filter((f) => !f || formatCount.get(f))
                   .map((f) => (
@@ -109,13 +110,13 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                           <span className="rel-icon">{FORMAT_ICON[f]}</span> {FORMAT_LABEL[f]}
                         </>
                       ) : (
-                        '全部'
+                        tx('全部')
                       )}{' '}
                       <span className="muted small">{f ? formatCount.get(f) : userRels.length}</span>
                     </button>
                   ))}
               </div>
-              {shownRels.length === 0 && <div className="menu-empty">沒有符合的屬性</div>}
+              {shownRels.length === 0 && <div className="menu-empty">{tx('沒有符合的屬性')}</div>}
               {shownRels.map((r) => (
                   <RelationRow key={r.id} rel={r} uses={relUse(r.key)} />
                 ))}
@@ -124,12 +125,12 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                   <input
                     className="input grow"
                     autoFocus
-                    placeholder="關聯名稱"
+                    placeholder={tx('關聯名稱')}
                     value={newRel.name}
                     onChange={(e) => setNewRel({ ...newRel, name: e.target.value })}
                   />
                   <Select
-                    ariaLabel="關聯格式"
+                    ariaLabel={tx('關聯格式')}
                     value={newRel.format}
                     options={(Object.keys(FORMAT_LABEL) as RelationFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f], icon: <span className="rel-icon">{FORMAT_ICON[f]}</span> }))}
                     onChange={(f) => setNewRel({ ...newRel, format: f })}
@@ -142,15 +143,15 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                       setNewRel(null);
                     }}
                   >
-                    建立
+                    {tx('建立')}
                   </button>
                   <button className="btn ghost small" onClick={() => setNewRel(null)}>
-                    取消
+                    {tx('取消')}
                   </button>
                 </div>
               ) : (
                 <button className="btn ghost" onClick={() => setNewRel({ name: '', format: 'text' })}>
-                  <Icon name="plus" /> 新增關聯
+                  <Icon name="plus" /> {tx('新增關聯')}
                 </button>
               )}
             </div>
@@ -173,14 +174,14 @@ function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
         <input
           className="input ghost-input grow"
           defaultValue={rel.name}
-          aria-label="關聯名稱"
+          aria-label={tx('關聯名稱')}
           onBlur={(e) => e.target.value.trim() && e.target.value !== rel.name && void updateRelation(rel.id, { name: e.target.value.trim() })}
         />
       )}
       <span className="muted small">{FORMAT_LABEL[rel.format]}</span>
-      <span className="muted small rel-uses">{rel.readonly ? '系統' : `${uses} 個類型`}</span>
+      <span className="muted small rel-uses">{rel.readonly ? tx('系統') : tx('{0} 個類型', uses)}</span>
       {!rel.readonly && (
-        <button className="icon-btn tiny" aria-label={`編輯屬性 ${rel.name}`} title="編輯屬性（格式、選項…）" onClick={pop.open}>
+        <button className="icon-btn tiny" aria-label={tx('編輯屬性 {0}', rel.name)} title={tx('編輯屬性（格式、選項…）')} onClick={pop.open}>
           <Icon name="settings" size={14} />
         </button>
       )}
@@ -192,8 +193,8 @@ function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
       {!rel.system ? (
         <button
           className="icon-btn tiny"
-          aria-label="刪除關聯"
-          onClick={() => void appConfirm(`刪除關聯「${rel.name}」？已填入的值會保留在物件中但不再顯示。`, { ok: '刪除', danger: true }).then((yes) => {
+          aria-label={tx('刪除關聯')}
+          onClick={() => void appConfirm(tx('刪除關聯「{0}」？已填入的值會保留在物件中但不再顯示。', rel.name), { ok: tx('刪除'), danger: true }).then((yes) => {
             if (yes) void deleteRelation(rel.id);
           })}
         >
@@ -222,8 +223,8 @@ export function TypePage({ id }: { id: string }) {
   if (!type || type.deletedAt) {
     return (
       <div className="main">
-        <TopBar title="類型" />
-        <div className="center-msg">找不到這個類型。</div>
+        <TopBar title={tx('類型')} />
+        <div className="center-msg">{tx('找不到這個類型。')}</div>
       </div>
     );
   }
@@ -242,11 +243,11 @@ export function TypePage({ id }: { id: string }) {
 
   return (
     <div className="main">
-      <TopBar title={`類型：${type.name}`} />
+      <TopBar title={tx('類型：{0}', type.name)} />
       <div className="page-scroll">
         <div className="page-inner">
           <div className="type-head">
-            <button className="type-icon big" onClick={iconPop.open} aria-label="變更類型圖示">
+            <button className="type-icon big" onClick={iconPop.open} aria-label={tx('變更類型圖示')}>
               {type.icon}
             </button>
             <div className="grow">
@@ -254,12 +255,12 @@ export function TypePage({ id }: { id: string }) {
                 key={type.id + 'n'}
                 className="input title-like"
                 defaultValue={type.name}
-                aria-label="類型名稱"
+                aria-label={tx('類型名稱')}
                 onBlur={(e) => e.target.value.trim() && void updateType(type.id, { name: e.target.value.trim() })}
               />
               <div className="row gap wrap">
                 <label className="field inline">
-                  <span>複數名稱</span>
+                  <span>{tx('複數名稱')}</span>
                   <input
                     key={type.id + 'p'}
                     className="input"
@@ -268,9 +269,9 @@ export function TypePage({ id }: { id: string }) {
                   />
                 </label>
                 <label className="field inline">
-                  <span>版面</span>
+                  <span>{tx('版面')}</span>
                   <Select
-                    ariaLabel="版面"
+                    ariaLabel={tx('版面')}
                     value={type.layout}
                     disabled={fixedLayout}
                     options={(Object.keys(LAYOUT_LABEL) as Layout[])
@@ -285,24 +286,24 @@ export function TypePage({ id }: { id: string }) {
               <button
                 className="btn danger small"
                 onClick={async () => {
-                  if (!(await appConfirm(`刪除類型「${type.name}」？現有物件會保留，但需要變更類型。`, { ok: '刪除', danger: true }))) return;
+                  if (!(await appConfirm(tx('刪除類型「{0}」？現有物件會保留，但需要變更類型。', type.name), { ok: tx('刪除'), danger: true }))) return;
                   void deleteType(type.id);
                   navigate({ name: 'library', tab: 'types' }, true);
                 }}
               >
-                刪除類型
+                {tx('刪除類型')}
               </button>
             )}
           </div>
 
           {!fixedLayout && (
             <>
-              <h2 className="section-title">屬性（關聯）</h2>
-              <p className="muted small">這些屬性會出現在每個「{type.name}」物件上。點名稱可編輯格式與選項。</p>
+              <h2 className="section-title">{tx('屬性（關聯）')}</h2>
+              <p className="muted small">{tx('這些屬性會出現在每個「')}{type.name}{tx('」物件上。點名稱可編輯格式與選項。')}</p>
               <div className="rel-table">
                 {rels.map((r, i) => (
                   <div key={r.key} className="rel-table-row">
-                    <button className="rel-name-btn grow" aria-label={`編輯屬性 ${r.name}`} title="編輯屬性" onClick={(e) => {
+                    <button className="rel-name-btn grow" aria-label={tx('編輯屬性 {0}', r.name)} title={tx('編輯屬性')} onClick={(e) => {
                       setEditKey(r.key);
                       editPop.open(e);
                     }}>
@@ -310,15 +311,15 @@ export function TypePage({ id }: { id: string }) {
                       <span className="ellipsis">{r.name}</span>
                     </button>
                     <span className="muted small">{FORMAT_LABEL[r.format]}</span>
-                    <button className="icon-btn tiny" aria-label="上移" onClick={() => move(i, -1)}>
+                    <button className="icon-btn tiny" aria-label={tx('上移')} onClick={() => move(i, -1)}>
                       ↑
                     </button>
-                    <button className="icon-btn tiny" aria-label="下移" onClick={() => move(i, 1)}>
+                    <button className="icon-btn tiny" aria-label={tx('下移')} onClick={() => move(i, 1)}>
                       ↓
                     </button>
                     <button
                       className="icon-btn tiny"
-                      aria-label="移除"
+                      aria-label={tx('移除')}
                       onClick={() => void updateType(type.id, { relationKeys: type.relationKeys.filter((k) => k !== r.key) })}
                     >
                       <Icon name="close" size={12} />
@@ -326,23 +327,23 @@ export function TypePage({ id }: { id: string }) {
                   </div>
                 ))}
                 <button className="btn ghost" onClick={relPop.open}>
-                  <Icon name="plus" /> 新增關聯
+                  <Icon name="plus" /> {tx('新增關聯')}
                 </button>
               </div>
 
-              <h2 className="section-title">範本</h2>
+              <h2 className="section-title">{tx('範本')}</h2>
               <div className="template-row">
                 {templates.map((t) => (
                   <div key={t.id} className={`template-card ${t.relations.__defaultTemplate ? 'default' : ''}`}>
                     <button className="template-open" onClick={() => openObject(t.id)}>
                       <ObjIcon obj={t} type={type} size={22} />
-                      <span className="ellipsis">{t.name || '未命名範本'}</span>
+                      <span className="ellipsis">{t.name || tx('未命名範本')}</span>
                     </button>
                     {t.relations.__defaultTemplate ? (
-                      <span className="muted small">預設</span>
+                      <span className="muted small">{tx('預設')}</span>
                     ) : (
                       <button className="btn ghost small" onClick={() => void setAsDefaultTemplate(t.id)}>
-                        設為預設
+                        {tx('設為預設')}
                       </button>
                     )}
                   </div>
@@ -350,11 +351,11 @@ export function TypePage({ id }: { id: string }) {
                 <button
                   className="template-card add"
                   onClick={async () => {
-                    const t = await createObject(space.space.id, type.id, { isTemplate: true, name: `${type.name}範本` });
+                    const t = await createObject(space.space.id, type.id, { isTemplate: true, name: tx('{0}範本', type.name) });
                     openObject(t.id);
                   }}
                 >
-                  <Icon name="plus" /> 新範本
+                  <Icon name="plus" /> {tx('新範本')}
                 </button>
               </div>
             </>
@@ -371,20 +372,20 @@ export function TypePage({ id }: { id: string }) {
                 if (o) openObject(o.id);
               }}
             >
-              <Icon name="plus" size={14} /> 新增{type.name}
+              <Icon name="plus" size={14} /> {tx('新增')}{type.name}
             </button>
           </div>
           <div className="grid-scroll">
             <table className="grid">
               <thead>
                 <tr>
-                  <th className="col-name">名稱</th>
+                  <th className="col-name">{tx('名稱')}</th>
                   {rels.slice(0, 5).map((r) => (
                     <th key={r.key}>
                       <span className="rel-icon">{FORMAT_ICON[r.format]}</span> {r.name}
                     </th>
                   ))}
-                  <th>修改</th>
+                  <th>{tx('修改')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -405,7 +406,7 @@ export function TypePage({ id }: { id: string }) {
                 ))}
               </tbody>
             </table>
-            {objects.length === 0 && <div className="menu-empty">還沒有{type.name}</div>}
+            {objects.length === 0 && <div className="menu-empty">{tx('還沒有')}{type.name}</div>}
           </div>
         </div>
       </div>

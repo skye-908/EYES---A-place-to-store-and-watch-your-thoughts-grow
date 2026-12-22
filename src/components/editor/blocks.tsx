@@ -20,6 +20,7 @@ export { useFile };
 import { insertHtmlAtCaret, placeCaret } from './caret';
 import { Editable } from './Editable';
 import { appAlert } from '../dialogs';
+import { tx } from '../../i18n';
 
 export type Patch = (patch: Partial<Block> | ((b: Block) => Partial<Block>)) => void;
 
@@ -68,7 +69,7 @@ function SubText({ id, html, placeholder, className, onChange }: { id: string; h
 
 // ---------------------------------------------------------------- files
 
-const KIND_LABEL: Record<PickKind, string> = { image: '圖片', video: '影片', audio: '音訊', any: '檔案' };
+const KIND_LABEL: Record<PickKind, string> = { image: tx('圖片'), video: tx('影片'), audio: tx('音訊'), any: tx('檔案') };
 
 /** Store picked files and return blocks for them. */
 export async function filesToBlocks(spaceId: string, files: { name: string; mime: string; data: ArrayBuffer }[]): Promise<Block[]> {
@@ -94,15 +95,15 @@ export function FileBlock({ block: b, patch, onRemove }: BlockProps) {
       const fileId = await addFile(space.space.id, f.name, f.mime, f.data);
       patch({ fileId, url: undefined });
     } catch (e) {
-      void appAlert(`無法讀取檔案：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(tx('無法讀取檔案：{0}', e instanceof Error ? e.message : String(e)));
     }
   };
   const download = async () => {
     if (!file) return;
     try {
-      if (await saveBinaryFile(file.name, file.data, file.mime)) showToast('已另存檔案');
+      if (await saveBinaryFile(file.name, file.data, file.mime)) showToast(tx('已另存檔案'));
     } catch (e) {
-      void appAlert(`另存失敗：${e instanceof Error ? e.message : String(e)}`);
+      void appAlert(tx('另存失敗：{0}', e instanceof Error ? e.message : String(e)));
     }
   };
 
@@ -110,12 +111,12 @@ export function FileBlock({ block: b, patch, onRemove }: BlockProps) {
     return (
       <div className="file-empty" contentEditable={false}>
         <button className="btn small" onClick={() => void pick()}>
-          <Icon name="export" size={14} /> 上傳{KIND_LABEL[kind]}
+          <Icon name="export" size={14} /> {tx('上傳')}{KIND_LABEL[kind]}
         </button>
-        <span className="muted small">或</span>
+        <span className="muted small">{tx('或')}</span>
         <input
           className="input small grow"
-          placeholder="貼上網址"
+          placeholder={tx('貼上網址')}
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           onKeyDown={(e) => {
@@ -123,20 +124,20 @@ export function FileBlock({ block: b, patch, onRemove }: BlockProps) {
             if (e.key === 'Enter' && /^https?:\/\//.test(urlInput.trim())) patch({ url: urlInput.trim() });
           }}
         />
-        <button className="icon-btn small" aria-label="移除區塊" onClick={onRemove}>
+        <button className="icon-btn small" aria-label={tx('移除區塊')} onClick={onRemove}>
           <Icon name="close" size={14} />
         </button>
       </div>
     );
   }
-  if (loading) return <div className="file-card muted">讀取中…</div>;
-  if (b.fileId && !file) return <div className="file-card missing">找不到檔案（可能尚未從其他裝置匯入）</div>;
+  if (loading) return <div className="file-card muted">{tx('讀取中…')}</div>;
+  if (b.fileId && !file) return <div className="file-card missing">{tx('找不到檔案（可能尚未從其他裝置匯入）')}</div>;
 
   const mime = file?.mime ?? guessMimeFromUrl(b.url ?? '');
   const src = url ?? b.url ?? '';
   const name = file?.name ?? b.url ?? '';
   const k = fileKind(mime);
-  const caption = <SubText id={`${b.id}:caption`} html={b.text} placeholder="新增說明…" className="file-caption" onChange={(text) => patch({ text })} />;
+  const caption = <SubText id={`${b.id}:caption`} html={b.text} placeholder={tx('新增說明…')} className="file-caption" onChange={(text) => patch({ text })} />;
 
   if (k === 'image') {
     return (
@@ -150,7 +151,7 @@ export function FileBlock({ block: b, patch, onRemove }: BlockProps) {
               </button>
             ))}
             {file && (
-              <button className="icon-btn small" aria-label="另存檔案" title="另存檔案" onClick={() => void download()}>
+              <button className="icon-btn small" aria-label={tx('另存檔案')} title={tx('另存檔案')} onClick={() => void download()}>
                 <Icon name="export" size={14} />
               </button>
             )}
@@ -174,22 +175,22 @@ export function FileBlock({ block: b, patch, onRemove }: BlockProps) {
         <span className="file-icon">{k === 'pdf' ? '📕' : '📎'}</span>
         <span className="file-main">
           <span className="file-name ellipsis">{name}</span>
-          <span className="muted small">{file ? `${formatSize(file.size)} · ${mime}` : '外部檔案'}</span>
+          <span className="muted small">{file ? `${formatSize(file.size)} · ${mime}` : tx('外部檔案')}</span>
         </span>
         {file ? (
           <>
             {k === 'pdf' && url && (
               <a className="btn small" href={url} target="_blank" rel="noopener noreferrer">
-                開啟
+                {tx('開啟')}
               </a>
             )}
             <button className="btn small" onClick={() => void download()}>
-              另存
+              {tx('另存')}
             </button>
           </>
         ) : (
           <a className="btn small" href={b.url} target="_blank" rel="noopener noreferrer">
-            開啟
+            {tx('開啟')}
           </a>
         )}
       </div>
@@ -257,12 +258,12 @@ export function TableBlock({ block: b, patch, onRemove }: BlockProps) {
 
   const tools: [string, string, () => void, boolean?][] = cell
     ? [
-        ['上方插入列', '↑+', () => setRows((rs) => [...rs.slice(0, cell.r), Array(cols).fill(''), ...rs.slice(cell.r)])],
-        ['下方插入列', '↓+', () => setRows((rs) => [...rs.slice(0, cell.r + 1), Array(cols).fill(''), ...rs.slice(cell.r + 1)])],
-        ['左側插入欄', '←+', () => setRows((rs) => rs.map((row) => [...row.slice(0, cell.c), '', ...row.slice(cell.c)]))],
-        ['右側插入欄', '→+', () => setRows((rs) => rs.map((row) => [...row.slice(0, cell.c + 1), '', ...row.slice(cell.c + 1)]))],
-        ['刪除此列', '−列', () => rows.length > 1 && setRows((rs) => rs.filter((_, i) => i !== cell.r)), rows.length <= 1],
-        ['刪除此欄', '−欄', () => cols > 1 && setRows((rs) => rs.map((row) => row.filter((_, i) => i !== cell.c))), cols <= 1],
+        [tx('上方插入列'), '↑+', () => setRows((rs) => [...rs.slice(0, cell.r), Array(cols).fill(''), ...rs.slice(cell.r)])],
+        [tx('下方插入列'), '↓+', () => setRows((rs) => [...rs.slice(0, cell.r + 1), Array(cols).fill(''), ...rs.slice(cell.r + 1)])],
+        [tx('左側插入欄'), '←+', () => setRows((rs) => rs.map((row) => [...row.slice(0, cell.c), '', ...row.slice(cell.c)]))],
+        [tx('右側插入欄'), '→+', () => setRows((rs) => rs.map((row) => [...row.slice(0, cell.c + 1), '', ...row.slice(cell.c + 1)]))],
+        [tx('刪除此列'), tx('−列'), () => rows.length > 1 && setRows((rs) => rs.filter((_, i) => i !== cell.r)), rows.length <= 1],
+        [tx('刪除此欄'), tx('−欄'), () => cols > 1 && setRows((rs) => rs.map((row) => row.filter((_, i) => i !== cell.c))), cols <= 1],
       ]
     : [];
 
@@ -283,9 +284,9 @@ export function TableBlock({ block: b, patch, onRemove }: BlockProps) {
         ))}
         <span className="grow" />
         <button className={`chip small ${b.headerRow ? 'on' : ''}`} onClick={() => patch((cur) => ({ headerRow: !cur.headerRow }))}>
-          標題列
+          {tx('標題列')}
         </button>
-        <button className="icon-btn small" aria-label="刪除表格" title="刪除表格" onClick={onRemove}>
+        <button className="icon-btn small" aria-label={tx('刪除表格')} title={tx('刪除表格')} onClick={onRemove}>
           <Icon name="bin" size={14} />
         </button>
       </div>
@@ -372,7 +373,7 @@ export function LatexBlock({ block: b, patch }: BlockProps) {
             className="input mono"
             value={src}
             rows={Math.min(10, Math.max(2, src.split('\n').length))}
-            placeholder="輸入 LaTeX，例如 E = mc^2"
+            placeholder={tx('輸入 LaTeX，例如 E = mc^2')}
             aria-label="LaTeX"
             onChange={(e) => setSrc(e.target.value)}
             onBlur={done}
@@ -386,7 +387,7 @@ export function LatexBlock({ block: b, patch }: BlockProps) {
           </div>
         </div>
       ) : (
-        <button className="latex-view" onClick={() => setEditing(true)} title="點擊編輯">
+        <button className="latex-view" onClick={() => setEditing(true)} title={tx('點擊編輯')}>
           <Tex source={src} />
         </button>
       )}
@@ -431,7 +432,7 @@ function MermaidView({ code }: { code: string }) {
   const [out, setOut] = useState<{ svg?: string; error?: string } | null>(null);
   useEffect(() => {
     let live = true;
-    if (!code.trim()) return setOut({ error: '尚無內容' });
+    if (!code.trim()) return setOut({ error: tx('尚無內容') });
     renderMermaid(code).then(
       (svg) => live && setOut({ svg }),
       (e) => live && setOut({ error: e instanceof Error ? e.message.split('\n')[0] : String(e) }),
@@ -440,8 +441,8 @@ function MermaidView({ code }: { code: string }) {
       live = false;
     };
   }, [code]);
-  if (!out) return <div className="muted small">繪製中…</div>;
-  if (out.error) return <div className="embed-error small">無法繪製：{out.error}</div>;
+  if (!out) return <div className="muted small">{tx('繪製中…')}</div>;
+  if (out.error) return <div className="embed-error small">{tx('無法繪製：')}{out.error}</div>;
   return <div className="mermaid-view" dangerouslySetInnerHTML={{ __html: out.svg! }} />;
 }
 
@@ -460,7 +461,7 @@ export function EmbedBlock({ block: b, patch, onRemove }: BlockProps) {
           <span className="muted small">{label}</span>
           <span className="grow" />
           <button className="chip small" onClick={() => setEditing(!editing)}>
-            {editing ? '完成' : '編輯'}
+            {editing ? tx('完成') : tx('編輯')}
           </button>
         </div>
         {editing && (
@@ -468,8 +469,8 @@ export function EmbedBlock({ block: b, patch, onRemove }: BlockProps) {
             className="input mono"
             rows={Math.min(14, Math.max(4, draft.split('\n').length))}
             value={draft}
-            aria-label={`${label} 程式碼`}
-            placeholder={b.processor === 'mermaid' ? 'graph TD\n  A[想法] --> B[成長]' : ''}
+            aria-label={tx('{0} 程式碼', label)}
+            placeholder={b.processor === 'mermaid' ? tx('graph TD\n  A[想法] --> B[成長]') : ''}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => patch({ text: escapeHtml(draft) })}
             onKeyDown={stop}
@@ -489,7 +490,7 @@ export function EmbedBlock({ block: b, patch, onRemove }: BlockProps) {
       <div className="file-empty" contentEditable={false}>
         <input
           className="input small grow"
-          placeholder="貼上要嵌入的網址（YouTube、Spotify、Figma、Google 地圖…）"
+          placeholder={tx('貼上要嵌入的網址（YouTube、Spotify、Figma、Google 地圖…）')}
           value={draft}
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
@@ -501,7 +502,7 @@ export function EmbedBlock({ block: b, patch, onRemove }: BlockProps) {
             }
           }}
         />
-        <button className="icon-btn small" aria-label="移除區塊" onClick={onRemove}>
+        <button className="icon-btn small" aria-label={tx('移除區塊')} onClick={onRemove}>
           <Icon name="close" size={14} />
         </button>
       </div>
@@ -511,13 +512,13 @@ export function EmbedBlock({ block: b, patch, onRemove }: BlockProps) {
   const frame = embedFrame(b.url ?? '');
   const tools = (
     <div className="embed-head">
-      <span className="muted small">{frame?.label ?? '連結'}</span>
+      <span className="muted small">{frame?.label ?? tx('連結')}</span>
       <a className="small ellipsis embed-url" href={b.url} target="_blank" rel="noopener noreferrer">
         {b.url}
       </a>
       <span className="grow" />
       <button className="chip small" onClick={() => setEditing(true)}>
-        更換
+        {tx('更換')}
       </button>
     </div>
   );
@@ -543,7 +544,7 @@ export function EmbedBlock({ block: b, patch, onRemove }: BlockProps) {
           referrerPolicy="strict-origin-when-cross-origin"
         />
       ) : (
-        <div className="embed-offline muted">離線中：連上網路後會顯示 {frame.label} 內容</div>
+        <div className="embed-offline muted">{tx('離線中：連上網路後會顯示')} {frame.label} {tx('內容')}</div>
       )}
     </div>
   );
@@ -558,7 +559,7 @@ export function BookmarkBlock({ block: b, patch, onRemove }: BlockProps) {
       <div className="file-empty" contentEditable={false}>
         <input
           className="input small grow"
-          placeholder="貼上網址建立書籤"
+          placeholder={tx('貼上網址建立書籤')}
           value={draft}
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
@@ -567,7 +568,7 @@ export function BookmarkBlock({ block: b, patch, onRemove }: BlockProps) {
             if (e.key === 'Enter' && /^https?:\/\//.test(draft.trim())) patch({ url: draft.trim() });
           }}
         />
-        <button className="icon-btn small" aria-label="移除區塊" onClick={onRemove}>
+        <button className="icon-btn small" aria-label={tx('移除區塊')} onClick={onRemove}>
           <Icon name="close" size={14} />
         </button>
       </div>
@@ -582,8 +583,8 @@ export function BookmarkBlock({ block: b, patch, onRemove }: BlockProps) {
   return (
     <div className="bookmark-card" contentEditable={false}>
       <div className="bookmark-main">
-        <SubText id={`${b.id}:title`} html={b.text} placeholder="書籤標題" className="bookmark-title" onChange={(text) => patch({ text })} />
-        <SubText id={`${b.id}:desc`} html={b.desc ?? ''} placeholder="描述" className="bookmark-desc" onChange={(desc) => patch({ desc })} />
+        <SubText id={`${b.id}:title`} html={b.text} placeholder={tx('書籤標題')} className="bookmark-title" onChange={(text) => patch({ text })} />
+        <SubText id={`${b.id}:desc`} html={b.desc ?? ''} placeholder={tx('描述')} className="bookmark-desc" onChange={(desc) => patch({ desc })} />
         <a className="bookmark-url small" href={b.url} target="_blank" rel="noopener noreferrer">
           🔗 {host}
         </a>
@@ -613,20 +614,20 @@ export function TocBlock({ id, blocks }: { id: string; blocks: Block[] }) {
     placeCaret(el, 'end');
   };
   return (
-    <nav className={`toc-block ${open ? 'open' : ''}`} contentEditable={false} aria-label="目錄">
+    <nav className={`toc-block ${open ? 'open' : ''}`} contentEditable={false} aria-label={tx('目錄')}>
       <button className="toc-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="chevron" size={12} />
-        <span>目錄</span>
+        <span>{tx('目錄')}</span>
         <span className="toc-count">{heads.length}</span>
       </button>
       {open &&
         (heads.length === 0 ? (
-          <span className="muted small toc-empty">新增標題後，目錄會顯示在這裡</span>
+          <span className="muted small toc-empty">{tx('新增標題後，目錄會顯示在這裡')}</span>
         ) : (
           <div className="toc-list">
             {heads.map((h) => (
               <button key={h.id} className={`toc-item toc-${h.type}`} onClick={() => go(h.id)}>
-                {htmlToText(h.text) || '未命名標題'}
+                {htmlToText(h.text) || tx('未命名標題')}
               </button>
             ))}
           </div>
@@ -653,13 +654,13 @@ export function ProgressBlock({ block: b, patch }: BlockProps) {
   return (
     <div className="progress-block" contentEditable={false} onKeyDown={stop}>
       <div className="progress-top">
-        <SubText id={`${b.id}:label`} html={b.text} placeholder="名稱" className="progress-label" onChange={(text) => patch({ text })} />
+        <SubText id={`${b.id}:label`} html={b.text} placeholder={tx('名稱')} className="progress-label" onChange={(text) => patch({ text })} />
         <input
           key={`v${value}`}
           className="progress-value"
           type="number"
           inputMode="decimal"
-          aria-label="數值"
+          aria-label={tx('數值')}
           defaultValue={value}
           onBlur={(e) => {
             const n = num(e.target.value, value);
@@ -667,7 +668,7 @@ export function ProgressBlock({ block: b, patch }: BlockProps) {
           }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
-        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label="設定上下限" title="設定上下限" onClick={() => setEdit(!edit)}>
+        <button className={`icon-btn tiny ${edit ? 'on' : ''}`} aria-label={tx('設定上下限')} title={tx('設定上下限')} onClick={() => setEdit(!edit)}>
           <Icon name="settings" size={13} />
         </button>
       </div>
@@ -677,31 +678,31 @@ export function ProgressBlock({ block: b, patch }: BlockProps) {
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}
-        aria-label={htmlToText(b.text) || '數字條'}
+        aria-label={htmlToText(b.text) || tx('數字條')}
       >
         <div className={`progress-fill ${value > max || value < min ? 'over' : ''}`} style={{ width: `${pct}%` }} />
       </div>
       {edit && (
         <div className="progress-limits">
           <label>
-            下限
+            {tx('下限')}
             <input
               className="input"
               type="number"
               inputMode="decimal"
-              aria-label="下限"
+              aria-label={tx('下限')}
               defaultValue={min}
               onBlur={(e) => patch({ min: num(e.target.value, min) })}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
           </label>
           <label>
-            上限
+            {tx('上限')}
             <input
               className="input"
               type="number"
               inputMode="decimal"
-              aria-label="上限"
+              aria-label={tx('上限')}
               defaultValue={max}
               onBlur={(e) => patch({ max: num(e.target.value, max) })}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -725,16 +726,16 @@ export function ObjectListBlock({ block: b, patch }: BlockProps) {
   return (
     <div className="objlist-block" contentEditable={false}>
       <div className="objlist-head">
-        <span className="objlist-title"><EmoText text={b.type === 'favorites' ? '⭐ 我的最愛' : '🕘 最近編輯'} /></span>
+        <span className="objlist-title"><EmoText text={b.type === 'favorites' ? tx('⭐ 我的最愛') : tx('🕘 最近編輯')} /></span>
         <label className="muted small objlist-limit">
-          顯示
+          {tx('顯示')}
           <input
             key={limit}
             className="input"
             type="number"
             min={1}
             inputMode="numeric"
-            aria-label="顯示數目"
+            aria-label={tx('顯示數目')}
             defaultValue={limit}
             onBlur={(e) => {
               const n = Math.max(1, Math.round(Number(e.target.value) || limit));
@@ -742,7 +743,7 @@ export function ObjectListBlock({ block: b, patch }: BlockProps) {
             }}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
-          個
+          {tx('個')}
         </label>
       </div>
       <div className="home-list">
@@ -751,13 +752,13 @@ export function ObjectListBlock({ block: b, patch }: BlockProps) {
           return (
             <button key={o.id} className="home-row" {...openProps(o.id)}>
               <ObjIcon obj={o} type={type} />
-              <span className="ellipsis grow">{o.name || (type?.layout === 'note' ? htmlToText(o.blocks[0]?.text ?? '').slice(0, 80) : '') || '未命名'}</span>
+              <span className="ellipsis grow">{o.name || (type?.layout === 'note' ? htmlToText(o.blocks[0]?.text ?? '').slice(0, 80) : '') || tx('未命名')}</span>
               <span className="muted small hide-narrow">{type?.name}</span>
               <span className="muted small">{relativeTime(o.updatedAt)}</span>
             </button>
           );
         })}
-        {shown.length === 0 && <div className="menu-empty">{b.type === 'favorites' ? '還沒有最愛的物件' : '還沒有物件'}</div>}
+        {shown.length === 0 && <div className="menu-empty">{b.type === 'favorites' ? tx('還沒有最愛的物件') : tx('還沒有物件')}</div>}
       </div>
     </div>
   );
@@ -791,31 +792,31 @@ export function ActivityBlock() {
   return (
     <div className="activity-block" contentEditable={false}>
       <div className="objlist-head">
-        <span className="objlist-title"><EmoText text="🗓️ 編輯紀錄" /></span>
-        <div className="seg small" role="group" aria-label="以條目或字數計">
+        <span className="objlist-title"><EmoText text={tx('🗓️ 編輯紀錄')} /></span>
+        <div className="seg small" role="group" aria-label={tx('以條目或字數計')}>
           <button className={by === 'items' ? 'on' : ''} aria-pressed={by === 'items'} onClick={() => setBy('items')}>
-            條目
+            {tx('條目')}
           </button>
           <button className={by === 'chars' ? 'on' : ''} aria-pressed={by === 'chars'} onClick={() => setBy('chars')}>
-            字數
+            {tx('字數')}
           </button>
         </div>
       </div>
       <div className="activity-body">
         <div className="activity-cal">
           <div className="activity-month">
-            <button className="icon-btn tiny" aria-label="上個月" onClick={() => setMonth(new Date(y, m - 1, 1))}>
+            <button className="icon-btn tiny" aria-label={tx('上個月')} onClick={() => setMonth(new Date(y, m - 1, 1))}>
               ‹
             </button>
             <span>
-              {y} 年 {m + 1} 月
+              {y} {tx('年')} {m + 1} {tx('月')}
             </span>
-            <button className="icon-btn tiny" aria-label="下個月" disabled={isThisMonth} onClick={() => setMonth(new Date(y, m + 1, 1))}>
+            <button className="icon-btn tiny" aria-label={tx('下個月')} disabled={isThisMonth} onClick={() => setMonth(new Date(y, m + 1, 1))}>
               ›
             </button>
           </div>
-          <div className="activity-grid" role="grid" aria-label={`${y} 年 ${m + 1} 月的編輯紀錄`}>
-            {['一', '二', '三', '四', '五', '六', '日'].map((d) => (
+          <div className="activity-grid" role="grid" aria-label={tx('{0} 年 {1} 月的編輯紀錄', y, m + 1)}>
+            {[tx('一'), tx('二'), tx('三'), tx('四'), tx('五'), tx('六'), tx('日')].map((d) => (
               <span key={d} className="activity-dow">
                 {d}
               </span>
@@ -827,8 +828,8 @@ export function ActivityBlock() {
               <span
                 key={c.key}
                 className={`activity-day l${level(c[by])} ${c.key === today ? 'today' : ''}`}
-                title={`${c.key}：${c.items} 個條目、${c.chars} 字`}
-                aria-label={`${c.key}：${c.items} 個條目、${c.chars} 字`}
+                title={tx('{0}：{1} 個條目、{2} 字', c.key, c.items, c.chars)}
+                aria-label={tx('{0}：{1} 個條目、{2} 字', c.key, c.items, c.chars)}
                 role="gridcell"
               />
             ))}
@@ -836,19 +837,19 @@ export function ActivityBlock() {
         </div>
         <div className="activity-stats">
           <div>
-            <b>{todayAct.items}</b> 個條目 · <b>{todayAct.chars}</b> 字
-            <span className="muted small">今天</span>
+            <b>{todayAct.items}</b> {tx('個條目 ·')} <b>{todayAct.chars}</b> {tx('字')}
+            <span className="muted small">{tx('今天')}</span>
           </div>
           <div>
-            <b>{total.items}</b> 個條目 · <b>{total.chars}</b> 字
-            <span className="muted small">{m + 1} 月</span>
+            <b>{total.items}</b> {tx('個條目 ·')} <b>{total.chars}</b> {tx('字')}
+            <span className="muted small">{m + 1} {tx('月')}</span>
           </div>
           <div className="activity-legend muted small">
-            少
+            {tx('少')}
             {[0, 1, 2, 3, 4].map((l) => (
               <span key={l} className={`activity-day l${l}`} />
             ))}
-            多
+            {tx('多')}
           </div>
         </div>
       </div>

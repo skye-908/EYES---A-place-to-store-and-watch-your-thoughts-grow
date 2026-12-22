@@ -34,6 +34,7 @@ import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
 import { TemplateBar } from './TemplateBar';
+import { tx } from '../i18n';
 
 export function ObjectPage({ id }: { id: string }) {
   const space = useSpace();
@@ -50,9 +51,9 @@ export function ObjectPage({ id }: { id: string }) {
       <div className="main">
         <TopBar />
         <div className="center-msg">
-          <p>找不到這個物件，可能已被永久刪除或屬於其他空間。</p>
+          <p>{tx('找不到這個物件，可能已被永久刪除或屬於其他空間。')}</p>
           <button className="btn" onClick={() => navigate({ name: 'home' })}>
-            回到首頁
+            {tx('回到首頁')}
           </button>
         </div>
       </div>
@@ -92,31 +93,31 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
     <div className={`page layout-${layout} ${obj.cover ? 'has-cover' : ''}`}>
       {obj.isArchived && (
         <div className="banner warn">
-          此物件在垃圾桶中。
+          {tx('此物件在垃圾桶中。')}
           <button className="btn small" onClick={() => void setArchived([obj.id], false)}>
-            <Icon name="restore" size={14} /> 還原
+            <Icon name="restore" size={14} /> {tx('還原')}
           </button>
           <button
             className="btn small danger"
             onClick={async () => {
-              if (await appConfirm('永久刪除後無法復原，確定嗎？', { ok: '永久刪除', danger: true })) {
+              if (await appConfirm(tx('永久刪除後無法復原，確定嗎？'), { ok: tx('永久刪除'), danger: true })) {
                 void deleteForever([obj.id]);
                 navigate({ name: 'bin' }, true);
               }
             }}
           >
-            永久刪除
+            {tx('永久刪除')}
           </button>
         </div>
       )}
       {obj.isTemplate && (
         <div className="banner">
-          這是「{type?.name}」的範本。
+          {tx('這是「')}{type?.name}{tx('」的範本。')}
           {obj.relations.__defaultTemplate ? (
-            <span className="muted">（預設範本）</span>
+            <span className="muted">{tx('（預設範本）')}</span>
           ) : (
             <button className="btn small" onClick={() => void setAsDefaultTemplate(obj.id)}>
-              設為預設
+              {tx('設為預設')}
             </button>
           )}
           <TemplateSync tpl={obj} />
@@ -127,10 +128,10 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
         <Cover className="cover" cover={obj.cover}>
           <div className="cover-actions">
             <button className="btn small glass" onClick={coverPop.open}>
-              更換封面
+              {tx('更換封面')}
             </button>
             <button className="btn small glass" onClick={() => void updateObject(obj.id, { cover: '' })}>
-              移除
+              {tx('移除')}
             </button>
           </div>
         </Cover>
@@ -140,24 +141,24 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
           {layout !== 'note' && (
             <>
               {(obj.icon || layout === 'profile') && (
-                <button className={`big-icon ${layout === 'profile' ? 'round' : ''}`} onClick={iconPop.open} aria-label="變更圖示">
+                <button className={`big-icon ${layout === 'profile' ? 'round' : ''}`} onClick={iconPop.open} aria-label={tx('變更圖示')}>
                   <ObjIcon obj={obj} type={type} size={layout === 'profile' ? 96 : 64} />
                 </button>
               )}
               <div className="head-actions">
                 {!obj.icon && layout !== 'profile' && layout !== 'todo' && (
                   <button className="btn ghost small" onClick={iconPop.open}>
-                    😀 新增圖示
+                    {tx('😀 新增圖示')}
                   </button>
                 )}
                 {!obj.cover && (
                   <button className="btn ghost small" onClick={coverPop.open}>
-                    🖼 新增封面
+                    {tx('🖼 新增封面')}
                   </button>
                 )}
                 {!showDescription && (
                   <button className="btn ghost small" onClick={() => void updateObject(obj.id, { featuredKeys: [...obj.featuredKeys, 'description'] })}>
-                    ✎ 新增描述
+                    {tx('✎ 新增描述')}
                   </button>
                 )}
               </div>
@@ -167,13 +168,13 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
                     className={`checkbox big ${obj.relations.done ? 'on' : ''}`}
                     role="checkbox"
                     aria-checked={!!obj.relations.done}
-                    aria-label="完成"
+                    aria-label={tx('完成')}
                     onClick={() => void setRelationValue(obj.id, 'done', !obj.relations.done)}
                   >
                     {obj.relations.done ? <Icon name="check" size={16} /> : null}
                   </button>
                 )}
-                <Title obj={obj} autoFocus={isNew && !isSet} placeholder={isSet ? '未命名的' + (type?.name ?? '') : '未命名'} />
+                <Title obj={obj} autoFocus={isNew && !isSet} placeholder={isSet ? tx('未命名的') + (type?.name ?? '') : tx('未命名')} />
               </div>
               {showDescription && <Description obj={obj} />}
             </>
@@ -193,7 +194,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
 
         {backlinks.length > 0 && !isSet && (
           <div className="backlinks">
-            <div className="side-section-label">反向連結 · {backlinks.length}</div>
+            <div className="side-section-label">{tx('反向連結 ·')} {backlinks.length}</div>
             {backlinks.map((b) => (
               <button key={b.id} className="backlink" {...openProps(b.id)}>
                 <ObjIcon obj={b} type={space.typeOf(b)} /> {displayName(b, space.typeOf(b)?.layout)}
@@ -244,13 +245,13 @@ export function CoverPicker({ onPick, onFile }: { onPick: (c: string) => void; o
         ))}
       </div>
       <div className="row">
-        <input className="input grow" placeholder="圖片網址 https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <input className="input grow" placeholder={tx('圖片網址 https://…')} value={url} onChange={(e) => setUrl(e.target.value)} />
         <button className="btn small" disabled={!/^https?:\/\//.test(url)} onClick={() => onPick(url)}>
-          使用
+          {tx('使用')}
         </button>
       </div>
       <button className="btn ghost full" onClick={() => fileRef.current?.click()}>
-        從裝置上傳圖片（離線儲存）
+        {tx('從裝置上傳圖片（離線儲存）')}
       </button>
       <input
         ref={fileRef}
@@ -370,7 +371,7 @@ function Title({ obj, autoFocus, placeholder }: { obj: EyesObject; autoFocus: bo
     <PlainEditable
       value={obj.name}
       className="title-input"
-      label="標題"
+      label={tx('標題')}
       placeholder={placeholder}
       autoFocus={autoFocus}
       onSave={(name) => void updateObject(obj.id, { name })}
@@ -387,8 +388,8 @@ function Description({ obj }: { obj: EyesObject }) {
     <PlainEditable
       value={obj.description}
       className="description-input"
-      label="描述"
-      placeholder="新增描述"
+      label={tx('描述')}
+      placeholder={tx('新增描述')}
       onSave={(description) => void updateObject(obj.id, { description })}
     />
   );
@@ -398,14 +399,14 @@ function Description({ obj }: { obj: EyesObject }) {
 export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace>, ui: ReturnType<typeof useUI.getState>): (MenuItem | 'sep')[] {
   const type = ctx.typeOf(obj);
   const items: (MenuItem | 'sep')[] = [
-    { label: obj.isFavorite ? '取消最愛' : '加入最愛', icon: 'star', onClick: () => void updateObject(obj.id, { isFavorite: !obj.isFavorite }) },
+    { label: obj.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(obj.id, { isFavorite: !obj.isFavorite }) },
     {
-      label: '釘選到首頁',
+      label: tx('釘選到首頁'),
       icon: 'pin',
-      onClick: () => void pinToHome(obj.spaceId, { id: 'pin', type: type?.layout === 'set' || type?.layout === 'collection' ? 'set' : 'link', text: '', targetId: obj.id }).then(() => ui.showToast('已釘選到首頁')),
+      onClick: () => void pinToHome(obj.spaceId, { id: 'pin', type: type?.layout === 'set' || type?.layout === 'collection' ? 'set' : 'link', text: '', targetId: obj.id }).then(() => ui.showToast(tx('已釘選到首頁'))),
     },
     {
-      label: '複製物件',
+      label: tx('複製物件'),
       icon: 'copy',
       onClick: async () => {
         const c = await duplicateObject(obj.id);
@@ -413,79 +414,79 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
       },
     },
     {
-      label: '加入收藏集…',
+      label: tx('加入收藏集…'),
       icon: 'link',
       onClick: () => {
         const colType = `${ctx.space.id}:type:collection`;
         if (!ctx.all.some((o) => o.typeId === colType && !o.isArchived)) {
-          ui.showToast('還沒有收藏集，請先建立一個。');
+          ui.showToast(tx('還沒有收藏集，請先建立一個。'));
           return;
         }
-        ui.pickObject('加入哪個收藏集？', (cid) => {
+        ui.pickObject(tx('加入哪個收藏集？'), (cid) => {
           const target = ctx.objects.get(cid);
           if (target?.items) {
             void addToCollection(cid, [obj.id]);
-            ui.showToast(`已加入「${target.name || '未命名'}」`);
-          } else ui.showToast('請選擇收藏集類型的物件');
+            ui.showToast(tx('已加入「{0}」', target.name || '未命名'));
+          } else ui.showToast(tx('請選擇收藏集類型的物件'));
         });
       },
     },
     {
-      label: '新增為側欄小工具',
+      label: tx('新增為側欄小工具'),
       icon: 'widget',
       onClick: () => {
         void addWidget(ctx.space.id, 'object', obj.id);
-        ui.showToast('已加到側欄');
+        ui.showToast(tx('已加到側欄'));
       },
     },
-    { label: '版本記錄…', icon: 'restore', onClick: () => openVersionHistory(obj.id) },
+    { label: tx('版本記錄…'), icon: 'restore', onClick: () => openVersionHistory(obj.id) },
     {
-      label: '匯出 Markdown',
+      label: tx('匯出 Markdown'),
       icon: 'export',
       onClick: async () => {
         const title = displayName(obj, type?.layout);
         try {
           const ids = allBlocks(obj.blocks).flatMap((b) => (b.fileId ? [b.fileId] : []));
           const files = new Map((await db.files.bulkGet(ids)).flatMap((f) => (f ? [[f.id, f.name] as const] : [])));
-          const md = `# ${title}\n\n${blocksToMarkdown(obj.blocks, (id) => ctx.objects.get(id)?.name || '未命名', (id) => files.get(id))}\n`;
-          if (await saveTextFile(`${safeFileName(title)}.md`, md, 'md')) ui.showToast('已匯出');
+          const md = `# ${title}\n\n${blocksToMarkdown(obj.blocks, (id) => ctx.objects.get(id)?.name || tx('未命名'), (id) => files.get(id))}\n`;
+          if (await saveTextFile(`${safeFileName(title)}.md`, md, 'md')) ui.showToast(tx('已匯出'));
         } catch (e) {
-          void appAlert(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
+          void appAlert(tx('匯出失敗：{0}', e instanceof Error ? e.message : String(e)));
         }
       },
     },
   ];
   if (!obj.isTemplate && type && type.layout !== 'set' && type.layout !== 'collection') {
     items.push({
-      label: '從純純寫作匯入…',
+      label: tx('從純純寫作匯入…'),
       icon: 'restore',
       onClick: () => void importPureWriterInto(obj, ui.showToast),
     });
     items.push({
-      label: '另存為範本',
+      label: tx('另存為範本'),
       icon: 'template',
       onClick: async () => {
         const tpl = await createObject(ctx.space.id, obj.typeId, {
-          name: `${obj.name || type.name} 範本`,
+          name: tx('{0} 範本', obj.name || type.name),
           icon: obj.icon,
           cover: obj.cover,
           blocks: obj.blocks,
           relations: { ...obj.relations },
           isTemplate: true,
         });
-        ui.showToast('已建立範本');
+        ui.showToast(tx('已建立範本'));
         openObject(tpl.id);
       },
     });
   }
   items.push('sep', {
-    label: obj.isArchived ? '從垃圾桶還原' : '移到垃圾桶',
+    label: obj.isArchived ? tx('從垃圾桶還原') : tx('移到垃圾桶'),
     icon: obj.isArchived ? 'restore' : 'bin',
     danger: !obj.isArchived,
     onClick: () => {
       void setArchived([obj.id], !obj.isArchived);
       if (!obj.isArchived) {
-        ui.showToast('已移到垃圾桶');
+        ui.showToast(tx('已移到垃圾桶'));
         history.length > 1 ? history.back() : navigate({ name: 'home' }, true);
       }
     },
@@ -498,7 +499,7 @@ export function ObjectMenuButton({ obj }: { obj: EyesObject }) {
   const pop = usePopover();
   return (
     <>
-      <button className="icon-btn" aria-label="更多" title="更多" onClick={pop.open}>
+      <button className="icon-btn" aria-label={tx('更多')} title={tx('更多')} onClick={pop.open}>
         <Icon name="more" />
       </button>
       {pop.anchor && (
@@ -520,19 +521,19 @@ function TemplateSync({ tpl }: { tpl: EyesObject }) {
     <div className="tpl-sync">
       <label className="check-line">
         <input type="checkbox" checked={on} onChange={(e) => void updateObject(tpl.id, { syncTemplate: e.target.checked })} />
-        同步修改到使用此範本的 {linked.length} 個物件
+        {tx('同步修改到使用此範本的')} {linked.length} {tx('個物件')}
       </label>
-      <span className="muted small">物件裡已改動過的內容不會被覆蓋。</span>
+      <span className="muted small">{tx('物件裡已改動過的內容不會被覆蓋。')}</span>
       {loose.length > 0 && (
         <button
           className="btn small"
           onClick={async () => {
-            const yes = await appConfirm(`把 ${loose.length} 個沒有範本的「${ctx.typeOf(tpl)?.name ?? ''}」物件連到這個範本？之後範本的修改也會同步給它們（和範本內容相同的區塊才會跟著改）。`, { ok: '連結' });
+            const yes = await appConfirm(tx('把 {0} 個沒有範本的「{1}」物件連到這個範本？之後範本的修改也會同步給它們（和範本內容相同的區塊才會跟著改）。', loose.length, ctx.typeOf(tpl)?.name ?? ''), { ok: tx('連結') });
             if (!yes) return;
             for (const o of loose) await updateObject(o.id, { templateId: tpl.id });
           }}
         >
-          連結其他同類型物件（{loose.length}）
+          {tx('連結其他同類型物件（')}{loose.length}{tx('）')}
         </button>
       )}
     </div>
@@ -547,17 +548,17 @@ function BrowseBar({ id }: { id: string }) {
   if (i < 0 || ids.length < 2) return null;
   const prev = i > 0 ? space.objects.get(ids[i - 1]) : undefined;
   const next = i < ids.length - 1 ? space.objects.get(ids[i + 1]) : undefined;
-  const name = (o?: EyesObject) => (o ? o.name || '未命名' : '');
+  const name = (o?: EyesObject) => (o ? o.name || tx('未命名') : '');
   return (
-    <nav className="browse-bar" aria-label="同一集合的物件">
-      <button className="browse-btn" disabled={!prev} aria-label="上一個物件" title={name(prev)} onClick={() => prev && navigate({ name: 'object', id: prev.id }, true)}>
+    <nav className="browse-bar" aria-label={tx('同一集合的物件')}>
+      <button className="browse-btn" disabled={!prev} aria-label={tx('上一個物件')} title={name(prev)} onClick={() => prev && navigate({ name: 'object', id: prev.id }, true)}>
         <Icon name="back" size={18} />
         <span className="ellipsis">{name(prev)}</span>
       </button>
       <span className="browse-pos muted small">
         <span className="ellipsis">{title}</span> {i + 1}/{ids.length}
       </span>
-      <button className="browse-btn next" disabled={!next} aria-label="下一個物件" title={name(next)} onClick={() => next && navigate({ name: 'object', id: next.id }, true)}>
+      <button className="browse-btn next" disabled={!next} aria-label={tx('下一個物件')} title={name(next)} onClick={() => next && navigate({ name: 'object', id: next.id }, true)}>
         <span className="ellipsis">{name(next)}</span>
         <Icon name="forward" size={18} />
       </button>
@@ -584,27 +585,27 @@ async function importPureWriterInto(obj: EyesObject, toast: (t: string) => void)
   const [file] = await openBinaryFiles('any');
   if (!file) return;
   try {
-    toast('正在讀取純純寫作備份…');
+    toast(tx('正在讀取純純寫作備份…'));
     const { readPureWriter, countOf } = await import('../lib/pureWriter');
     const books = await readPureWriter(new Uint8Array(file.data));
     const n = countOf(books);
     if (!n.books) {
-      void appAlert('這個備份裡沒有書。');
+      void appAlert(tx('這個備份裡沒有書。'));
       return;
     }
     const ok = await appConfirm(
-      `把 ${n.books} 本書、${n.volumes} 卷、${n.docs} 篇文件匯入到「${obj.name || '未命名'}」底下？每本書、每卷、每篇文件各是一個頁面；再匯入一次會更新同一批頁面，不會重複。`,
-      { ok: '匯入' },
+      tx('把 {0} 本書、{1} 卷、{2} 篇文件匯入到「{3}」底下？每本書、每卷、每篇文件各是一個頁面；再匯入一次會更新同一批頁面，不會重複。', n.books, n.volumes, n.docs, obj.name || '未命名'),
+      { ok: tx('匯入') },
     );
     if (!ok) return;
     let shown = -1;
     const r = await importPureWriterBooks(obj.id, books, (done, total) => {
       const pct = Math.floor((done / total) * 10) * 10;
-      if (pct !== shown && pct < 100) toast(`正在匯入… ${pct}%`);
+      if (pct !== shown && pct < 100) toast(tx('正在匯入… {0}%', pct));
       shown = pct;
     });
-    toast(`匯入完成：新增 ${r.added}、更新 ${r.updated}、未變 ${r.kept}`);
+    toast(tx('匯入完成：新增 {0}、更新 {1}、未變 {2}', r.added, r.updated, r.kept));
   } catch (e) {
-    void appAlert(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
+    void appAlert(tx('匯入失敗：{0}', e instanceof Error ? e.message : String(e)));
   }
 }

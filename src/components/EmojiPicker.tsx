@@ -2,6 +2,7 @@
 // with recent picks and skin tones. Emoji this device cannot draw are left out.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Emo } from './common';
+import { tx } from '../i18n';
 
 type Row = [emoji: string, zh: string, tags: string, en: string, group: number, version: number, skins?: string];
 interface EmojiData {
@@ -177,18 +178,18 @@ export function EmojiPicker({ onPick, onRemove }: { onPick: (e: string) => void;
   return (
     <div className="emoji-picker">
       <div className="emoji-top">
-        <input className="input" placeholder="搜尋表情符號（中文或英文）…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="搜尋表情符號" autoFocus />
+        <input className="input" placeholder={tx('搜尋表情符號（中文或英文）…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx('搜尋表情符號')} autoFocus />
         <ToneButton tone={tone} onChange={(t) => (setTone(t), write(TONE_KEY, String(t)))} />
         {onRemove && (
           <button className="btn ghost small" onClick={onRemove}>
-            移除
+            {tx('移除')}
           </button>
         )}
       </div>
       {!found && (
-        <div className="emoji-tabs" role="tablist" aria-label="表情符號分類">
+        <div className="emoji-tabs" role="tablist" aria-label={tx('表情符號分類')}>
           {recent.length > 0 && (
-            <button className={`emoji-tab ${active === -1 ? 'on' : ''}`} title="最近使用" aria-label="最近使用" onClick={() => jump(-1)}>
+            <button className={`emoji-tab ${active === -1 ? 'on' : ''}`} title={tx('最近使用')} aria-label={tx('最近使用')} onClick={() => jump(-1)}>
               🕘
             </button>
           )}
@@ -200,22 +201,22 @@ export function EmojiPicker({ onPick, onRemove }: { onPick: (e: string) => void;
         </div>
       )}
       <div className="emoji-scroll" ref={scroll} onScroll={onScroll}>
-        {!data && <div className="muted small emoji-empty">載入中…</div>}
+        {!data && <div className="muted small emoji-empty">{tx('載入中…')}</div>}
         {found && (
           <>
             {ownEmoji && !found.some((r) => r[0] === ownEmoji) && (
               <button className="btn small emoji-own" onClick={() => pick(ownEmoji)}>
-                使用 {ownEmoji}
+                {tx('使用')} {ownEmoji}
               </button>
             )}
-            {found.length ? grid(found) : !ownEmoji && <div className="muted small emoji-empty">找不到符合的表情符號</div>}
+            {found.length ? grid(found) : !ownEmoji && <div className="muted small emoji-empty">{tx('找不到符合的表情符號')}</div>}
           </>
         )}
         {!found && (
           <>
             {recent.length > 0 && (
               <section data-group={-1}>
-                <div className="emoji-label">最近使用</div>
+                <div className="emoji-label">{tx('最近使用')}</div>
                 <div className="emoji-grid">
                   {recent.map((e) => (
                     <button key={e} className="emoji" onClick={() => pick(e)}>
@@ -242,11 +243,11 @@ function ToneButton({ tone, onChange }: { tone: number; onChange: (t: number) =>
   const [open, setOpen] = useState(false);
   return (
     <div className="emoji-tone">
-      <button className="icon-btn" title="膚色" aria-label="膚色" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="icon-btn" title={tx('膚色')} aria-label={tx('膚色')} aria-expanded={open} onClick={() => setOpen(!open)}>
         {TONES[tone]}
       </button>
       {open && (
-        <div className="emoji-tone-list" role="listbox" aria-label="選擇膚色">
+        <div className="emoji-tone-list" role="listbox" aria-label={tx('選擇膚色')}>
           {TONES.map((t, i) => (
             <button
               key={t}

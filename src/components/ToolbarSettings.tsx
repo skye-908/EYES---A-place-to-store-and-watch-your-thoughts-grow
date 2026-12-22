@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { DEFAULT_TOOLS, TOOLS, useToolbar, type ToolId } from './editor/toolbar';
 import { Icon } from './common';
+import { tx } from '../i18n';
 
 export function ToolbarSettings() {
   const { tools, set } = useToolbar();
@@ -43,8 +44,8 @@ export function ToolbarSettings() {
   };
   return (
     <section className="settings-card toolbar-settings">
-      <h2>手機編輯工具列</h2>
-      <p className="muted">編輯文字時出現在鍵盤上方的按鈕。拖曳 ⠿ 排列順序，✕ 移除，下方 ＋ 加回。</p>
+      <h2>{tx('手機編輯工具列')}</h2>
+      <p className="muted">{tx('編輯文字時出現在鍵盤上方的按鈕。拖曳 ⠿ 排列順序，✕ 移除，下方 ＋ 加回。')}</p>
       <div className="toolbar-preview" aria-hidden="true">
         {tools.map((t) => (
           <span key={t} className={`kbd-tool-${t}`}>
@@ -52,15 +53,15 @@ export function ToolbarSettings() {
           </span>
         ))}
       </div>
-      <div className="tool-list" ref={list} role="list" aria-label="工具列按鈕">
+      <div className="tool-list" ref={list} role="list" aria-label={tx('工具列按鈕')}>
         {tools.map((t) => (
           <div key={t} role="listitem" className={`tool-row ${drag?.id === t ? 'dragging' : ''} ${drag && drag.id !== t && drag.over === tools.filter((x) => x !== drag.id).indexOf(t) ? 'drop' : ''}`}>
-            <span className="tool-grip" aria-label={`拖曳 ${TOOLS[t].name}`} onPointerDown={(e) => startDrag(t, e)}>
+            <span className="tool-grip" aria-label={tx('拖曳 {0}', TOOLS[t].name)} onPointerDown={(e) => startDrag(t, e)}>
               ⠿
             </span>
             <span className={`tool-label kbd-tool-${t}`}>{TOOLS[t].label}</span>
             <span className="grow">{TOOLS[t].name}</span>
-            <button className="icon-btn tiny" aria-label={`移除 ${TOOLS[t].name}`} onClick={() => set(tools.filter((x) => x !== t))}>
+            <button className="icon-btn tiny" aria-label={tx('移除 {0}', TOOLS[t].name)} onClick={() => set(tools.filter((x) => x !== t))}>
               <Icon name="close" size={13} />
             </button>
           </div>
@@ -69,14 +70,14 @@ export function ToolbarSettings() {
       {unused.length > 0 && (
         <div className="tool-unused">
           {unused.map((t) => (
-            <button key={t} className="chip" aria-label={`加入 ${TOOLS[t].name}`} onClick={() => set([...tools, t])}>
-              ＋ <span className={`kbd-tool-${t}`}>{TOOLS[t].label}</span> {TOOLS[t].name}
+            <button key={t} className="chip" aria-label={tx('加入 {0}', TOOLS[t].name)} onClick={() => set([...tools, t])}>
+              {tx('＋')} <span className={`kbd-tool-${t}`}>{TOOLS[t].label}</span> {TOOLS[t].name}
             </button>
           ))}
         </div>
       )}
       <button className="btn small ghost" onClick={() => set(DEFAULT_TOOLS)}>
-        還原預設
+        {tx('還原預設')}
       </button>
     </section>
   );
