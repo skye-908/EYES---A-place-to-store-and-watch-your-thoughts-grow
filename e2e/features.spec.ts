@@ -1500,8 +1500,14 @@ test('Enter in the title makes a new first line; 上方插入 / 下方插入 add
   }
   await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
   const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
-  await bar.getByRole('button', { name: '更多' }).click();
-  await page.getByRole('menuitem', { name: '下方插入' }).click();
+  if (isMobile(page)) {
+    await bar.getByRole('button', { name: '更多' }).click();
+    await page.getByRole('menuitem', { name: '下方插入' }).click();
+  } else {
+    // Computers: every action in the one wide bar.
+    await expect(bar.getByRole('button', { name: '更多' })).toHaveCount(0);
+    await bar.getByRole('button', { name: '下方插入' }).click();
+  }
   await expect(bar).toHaveCount(0);
   await page.keyboard.type('插在下面');
   const after = isMobile(page) ? ['又一次', '標題下的段落', '第二行', '插在下面'] : ['又一次', '標題下的段落', '插在下面', '第二行'];
@@ -1577,10 +1583,14 @@ test('selection bar (like Anytype): 樣式 and 上移 apply to every selected bl
   await expect(row('丙')).toHaveClass(/fg-red/);
   await expect(row('丁')).toHaveClass(/fg-red/);
   await expect(row('乙')).not.toHaveClass(/fg-red/);
-  // 更多 → 上移: both move up together, still selected.
-  await bar.getByRole('button', { name: '更多' }).click();
-  await page.getByRole('menuitem', { name: '上移' }).click();
-  await expect.poll(() => page.locator('.editor .editable').allTextContents()).toEqual(['甲', '丙', '丁', '乙', '']);
+  // Phones: 更多 → 上移: both move up together, still selected (computers drag them).
+  if (isMobile(page)) {
+    await bar.getByRole('button', { name: '更多' }).click();
+    await page.getByRole('menuitem', { name: '上移' }).click();
+    await expect.poll(() => page.locator('.editor .editable').allTextContents()).toEqual(['甲', '丙', '丁', '乙', '']);
+  } else {
+    await expect(bar.getByRole('button', { name: '上移' })).toHaveCount(0);
+  }
   await expect(bar).toContainText('已選取 2 個');
   await bar.getByRole('button', { name: '結束選取' }).click();
   await expect(bar).toHaveCount(0);

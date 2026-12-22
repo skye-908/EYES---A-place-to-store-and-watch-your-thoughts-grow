@@ -1499,6 +1499,12 @@ function BlockList({
               </button>
             </div>
             <div className="select-bottom">
+              {/* Computers: one wide bar, with select all, the count and done in it too. */}
+              <button className="select-top-btn desk-only" onClick={selectActions.all}>
+                {selected.size === blocks.length ? '全不選' : '全選'}
+              </button>
+              <span className="select-count desk-only">{selected.size ? `已選取 ${selected.size} 個` : '點選區塊來選取'}</span>
+              <span className="select-sep desk-only" />
               <button className="select-act danger" disabled={!selected.size} onClick={selectActions.remove}>
                 <Icon name="bin" size={20} />
                 <span>刪除</span>
@@ -1515,13 +1521,30 @@ function BlockList({
                 <span className="select-glyph">📋</span>
                 <span>貼上</span>
               </button>
+              <button className="select-act desk-only" disabled={!selected.size} onClick={selectActions.duplicate}>
+                <span className="select-glyph">⧉</span>
+                <span>建立副本</span>
+              </button>
+              <button className="select-act desk-only" disabled={!selected.size} onClick={() => selectActions.insert('above')}>
+                <span className="select-glyph">↑</span>
+                <span>上方插入</span>
+              </button>
+              <button className="select-act desk-only" disabled={!selected.size} onClick={() => selectActions.insert('below')}>
+                <span className="select-glyph">↓</span>
+                <span>下方插入</span>
+              </button>
               <button className="select-act" disabled={!selectedBlocks().some((b) => TEXTLIKE.includes(b.type))} onClick={stylePop.open}>
                 <span className="select-glyph">Aa</span>
                 <span>樣式</span>
               </button>
-              <button className="select-act" disabled={!selected.size} onClick={morePop.open}>
+              {/* Phones: the rest under 更多 (computers drag blocks to move them). */}
+              <button className="select-act phone-only" disabled={!selected.size} onClick={morePop.open}>
                 <Icon name="more" size={20} />
                 <span>更多</span>
+              </button>
+              <span className="select-sep desk-only" />
+              <button className="select-top-btn done desk-only" aria-label="結束選取" onClick={() => setSelected(null)}>
+                完成
               </button>
             </div>
             {stylePop.anchor && (

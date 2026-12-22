@@ -5126,6 +5126,22 @@ figure:hover .file-caption.empty {
 .select-act.danger {
   color: var(--danger);
 }
+/* Computers: one bar (the top one's buttons are in it). */
+.select-bars .phone-only,
+.select-top {
+  display: none;
+}
+.select-sep {
+  flex: none;
+  width: 1px;
+  align-self: stretch;
+  margin: 6px 4px;
+  background: var(--line);
+}
+.select-bottom .select-count {
+  flex: none;
+  padding: 0 6px;
+}
 /* 樣式: the block types, as a grid. */
 .select-types {
   display: grid;
@@ -5153,7 +5169,14 @@ figure:hover .file-caption.empty {
 }
 @media (max-width: 720px) {
   /* Phones: the top bar over the page's own, the actions over the bottom navigation. */
+  .select-bars .phone-only {
+    display: flex;
+  }
+  .select-bars .desk-only {
+    display: none;
+  }
   .select-top {
+    display: flex;
     top: 0;
     bottom: auto;
     left: 0;
