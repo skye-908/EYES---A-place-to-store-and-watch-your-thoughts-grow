@@ -2,6 +2,7 @@
 // was scrolled to; the active tab follows the address bar. Saved on this device.
 
 import { notePush } from './router';
+import { noteEntry } from './backClose';
 import { create } from 'zustand';
 import { newId } from '../lib/id';
 
@@ -61,6 +62,7 @@ function go(hash: string, scroll: number) {
   if (norm(location.hash) !== hash) {
     // Keep the place in the history (for Android's back), not a panel's mark.
     history.replaceState({ eyesIdx: Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0 }, '', hash);
+    noteEntry();
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
   // Restore the tab's scroll once its page has rendered.
@@ -111,6 +113,7 @@ export const useTabs = create<TabsState>((set, get) => {
         const idx = (Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0) + 1;
         history.pushState({ eyesIdx: idx }, '', tab.hash);
         notePush(idx, 'page');
+        noteEntry();
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       }
     },

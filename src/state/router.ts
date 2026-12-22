@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import { afterPendingBack, hasOpenLayer, onLayerEntry } from './backClose';
+import { hasOpenLayer, jumpBack, noteEntry, onLayerEntry, topLayerIndex } from './backClose';
 
 export type Route =
   | { name: 'home' }
@@ -68,15 +68,10 @@ export function notePush(idx: number, kind: 'page' | 'layer'): void {
 
 /** Navigation uses the browser history, so the Android back button works. */
 export function navigate(r: Route, replace = false): void {
-  afterPendingBack(() => go(r, replace));
-}
-
-function go(r: Route, replace: boolean): void {
   const h = routeHash(r);
   if (location.hash === h) return;
-  // Opened from a panel, menu or dialog (the sidebar drawer, a search result…):
-  // the page takes the panel's entry, so no entry of a closed panel is left
-  // under it for a later back to trip over.
+  // Opened from a panel, menu or dialog (the sidebar drawer, a search result…), or
+  // from the entry one left behind when it closed: the page takes that entry.
   if (replace || onLayerEntry()) {
     history.replaceState({ eyesIdx: historyIndex() }, '', h);
     notePush(historyIndex(), 'page');
@@ -84,6 +79,7 @@ function go(r: Route, replace: boolean): void {
     history.pushState({ eyesIdx: historyIndex() + 1 }, '', h);
     notePush(historyIndex(), 'page');
   }
+  noteEntry();
   direction = 'forward';
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
@@ -192,7 +188,8 @@ export function navigateInstant(r: Route, replace = false): void {
 export function backButton(): 'back' | 'home' | 'exit' {
   // An open panel, menu or dialog (or selection mode) closes first.
   if (hasOpenLayer()) {
-    history.back();
+    // To just under its entry, over any left by panels closed since.
+    jumpBack(topLayerIndex() - 1 - historyIndex());
     return 'back';
   }
   const cur = historyIndex();
@@ -200,7 +197,7 @@ export function backButton(): 'back' | 'home' | 'exit' {
     // The previous page, over the entries of layers closed since.
     let j = cur - 1;
     while (j > 0 && kinds[j] === 'layer') j--;
-    history.go(j - cur);
+    jumpBack(j - cur);
     return 'back';
   }
   if (parseHash(location.hash).name !== 'home') {
