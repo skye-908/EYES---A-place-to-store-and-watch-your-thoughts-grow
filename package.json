@@ -1,7 +1,7 @@
 {
   "name": "eyes",
   "private": true,
-  "version": "0.3.36",
+  "version": "0.3.37",
   "type": "module",
   "description": "EYES — a place to store and watch your thoughts grow. Offline-first object notes for Windows and Android.",
   "scripts": {
