@@ -131,7 +131,7 @@ export type BlockType =
   | 'activity'
   /** 繼續編輯...: the 稍後回來 items (on the home page, where it can be moved like any block). */
   | 'editTodos'
-  /** 分享的項目: what was shared from other apps (on the home page). */
+  /** 已分享項目: what was shared from other apps (on the home page). */
   | 'shared';
 
 export type BlockAlign = 'left' | 'center' | 'right';

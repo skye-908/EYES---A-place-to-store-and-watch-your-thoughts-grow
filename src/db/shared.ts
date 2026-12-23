@@ -1,4 +1,4 @@
-// 分享的項目: each thing shared to EYES becomes a page of its own, marked so that the
+// 已分享項目: each thing shared to EYES becomes a page of its own, marked so that the
 // home page's tool lists it until it is taken off (the page stays).
 import { mimeFromName } from '../lib/files';
 import { newId } from '../lib/id';
@@ -58,7 +58,7 @@ export function sharedContent(s: Pick<Share, 'subject' | 'text' | 'files'>): { n
   const first = lines.find((l) => l.trim())?.trim() ?? '';
   const file = s.files[0]?.name.replace(/\.[^.]+$/, '') ?? '';
   // Blank lines between paragraphs are not kept as empty blocks.
-  return { name: short(subject || first || file || tx('分享的項目')), blocks: lines.filter((l) => l.trim()).map((l) => block('text', linked(l))) };
+  return { name: short(subject || first || file || tx('已分享項目')), blocks: lines.filter((l) => l.trim()).map((l) => block('text', linked(l))) };
 }
 
 /** Make the page of a share, in this space. Made once, even when the same share comes again. */

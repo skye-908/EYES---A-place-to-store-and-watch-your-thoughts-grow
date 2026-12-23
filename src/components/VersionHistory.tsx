@@ -168,5 +168,5 @@ const OTHER: Partial<Record<Block['type'], string>> = {
   favorites: tx('我的最愛'),
   activity: tx('編輯紀錄'),
   editTodos: tx('繼續編輯'),
-  shared: tx('分享的項目'),
+  shared: tx('已分享項目'),
 };

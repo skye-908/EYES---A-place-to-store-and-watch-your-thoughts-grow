@@ -6088,7 +6088,7 @@ html:not(.font-ready) .splash-text {
   user-select: none;
 }
 
-/* 分享的項目 */
+/* 已分享項目 */
 .shared-item {
   display: flex;
   align-items: center;

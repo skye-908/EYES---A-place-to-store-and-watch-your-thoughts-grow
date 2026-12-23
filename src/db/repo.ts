@@ -782,7 +782,7 @@ export async function moveEditTodosIntoHome(homeId: Id): Promise<void> {
   await updateObject(homeId, { blocks, relations: { ...home.relations, __editTodosBlock: true, __homeHidden: hidden.filter((x) => x !== 'editTodos') } });
 }
 
-/** 分享的項目 joins home pages made before it, once: under 繼續編輯 (first without it), with the same id on every device. */
+/** 已分享項目 joins home pages made before it, once: under 繼續編輯 (first without it), with the same id on every device. */
 export async function addSharedToHome(homeId: Id): Promise<void> {
   const home = await db.objects.get(homeId);
   if (!home || home.relations.__sharedBlock) return;

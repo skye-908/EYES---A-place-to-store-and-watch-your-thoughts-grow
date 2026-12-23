@@ -1,4 +1,4 @@
-// 分享的項目: what was shared to EYES from other apps. A tool of the home page with a page
+// 已分享項目: what was shared to EYES from other apps. A tool of the home page with a page
 // of its own, like 繼續編輯 (not an object: nothing can link to it). Each item is a page.
 import { useEffect, useMemo } from 'react';
 import { setArchived } from '../db/repo';
@@ -34,7 +34,7 @@ export function ShareReceiver() {
         async (s) => {
           await createShared(spaceId, s);
           openShared();
-          useUI.getState().showToast(s.skipped ? tx('已存到分享的項目，{0} 個檔案讀不到或太大（上限 100 MB）', s.skipped) : tx('已存到分享的項目'));
+          useUI.getState().showToast(s.skipped ? tx('已存到「已分享項目」，{0} 個檔案讀不到或太大（上限 100 MB）', s.skipped) : tx('已存到「已分享項目」'));
         },
         () => useUI.getState().showToast(tx('分享的內容沒有存成功，下次開啟時會再試')),
       ),
@@ -76,7 +76,7 @@ function Row({ obj }: { obj: EyesObject }) {
               {
                 label: tx('從這裡移除（保留頁面）'),
                 icon: 'check',
-                onClick: () => void takeOffShared(obj.id).then(() => showToast(tx('已從分享的項目移除，頁面還在'))),
+                onClick: () => void takeOffShared(obj.id).then(() => showToast(tx('已從「已分享項目」移除，頁面還在'))),
               },
               { label: tx('移到垃圾桶'), icon: 'bin', danger: true, onClick: () => void setArchived([obj.id], true).then(() => showToast(tx('已移到垃圾桶'))) },
             ]}
@@ -87,16 +87,16 @@ function Row({ obj }: { obj: EyesObject }) {
   );
 }
 
-const Empty = () => <div className="menu-empty">{tx('還沒有分享的項目。在手機的其他 App 按「分享」，選 EYES，就會出現在這裡。')}</div>;
+const Empty = () => <div className="menu-empty">{tx('還沒有分享任何項目。在手機的其他 App 按「分享」，選 EYES，就會出現在這裡。')}</div>;
 
 /** The home page's card. */
 export function SharedSection() {
   const items = useSharedItems();
   return (
-    <section className="edit-todos-section shared-section" aria-label={tx('分享的項目')}>
+    <section className="edit-todos-section shared-section" aria-label={tx('已分享項目')}>
       <div className="edit-todos-head">
-        <button className="edit-todos-title" onClick={openShared} title={tx('打開分享的項目')}>
-          <EmoText text={tx('📥 分享的項目')} />
+        <button className="edit-todos-title" onClick={openShared} title={tx('打開已分享項目')}>
+          <EmoText text={tx('📥 已分享項目')} />
         </button>
         <span className="edit-todos-count">{items.length}</span>
       </div>
@@ -115,16 +115,16 @@ export function SharedSection() {
   );
 }
 
-/** The 分享的項目 page. */
+/** The 已分享項目 page. */
 export function SharedPage() {
   const items = useSharedItems();
   return (
     <div className="main">
-      <TopBar title={tx('分享的項目')} />
+      <TopBar title={tx('已分享項目')} />
       <div className="page-scroll">
         <div className="page-inner narrow shared-page">
           <h1 className="page-title">
-            <EmoText text={tx('📥 分享的項目')} />
+            <EmoText text={tx('📥 已分享項目')} />
           </h1>
           {items.length ? <p className="muted">{tx('從其他 App 分享來的內容。每一項都是一個頁面，整理好後可以從這裡移除，頁面會保留。')}</p> : <Empty />}
           <div role="list">
