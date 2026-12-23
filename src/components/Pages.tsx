@@ -228,7 +228,7 @@ export function Home() {
                       key={t.id}
                       className="quick-btn"
                       onClick={async () => {
-                        const o = await createWithTemplate(space.space.id, t.id);
+                        const o = await createWithTemplate(space.space.id, t.id, {}, undefined, t.id === `${space.space.id}:type:page`);
                         if (o) openObject(o.id);
                       }}
                     >

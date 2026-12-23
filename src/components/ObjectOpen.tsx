@@ -51,11 +51,12 @@ export function openProps(id: string, before?: () => void, container?: string, e
       e.preventDefault();
       e.stopPropagation();
       if (press?.fired) return; // the long-press already opened it
+      if (extra && window.matchMedia('(pointer: coarse)').matches) return; // a block of a page: held, it is selected (BlockEditor)
       useObjMenu.getState().show(id, e.clientX, e.clientY, container, extra);
     },
     onTouchStart: (e: TouchEvent) => {
       const t = e.touches[0];
-      if (!t || e.touches.length > 1) return;
+      if (!t || e.touches.length > 1 || extra) return;
       if (press) clearTimeout(press.timer);
       const p = { x: t.clientX, y: t.clientY, fired: false, timer: 0 };
       p.timer = window.setTimeout(() => {

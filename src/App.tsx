@@ -226,7 +226,7 @@ function Shell() {
         setSidebar(!useUI.getState().sidebarOpen);
       } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        void createWithTemplate(space.space.id, `${space.space.id}:type:page`).then((o) => o && openObject(o.id));
+        void createWithTemplate(space.space.id, `${space.space.id}:type:page`, {}, undefined, true).then((o) => o && openObject(o.id));
       }
     };
     window.addEventListener('keydown', onKey);
@@ -321,7 +321,7 @@ function MobileNav() {
         aria-label={tx('新增物件')}
         className="fab"
         onClick={async () => {
-          const o = await createWithTemplate(space.space.id, `${space.space.id}:type:page`);
+          const o = await createWithTemplate(space.space.id, `${space.space.id}:type:page`, {}, undefined, true);
           if (o) openObject(o.id);
         }}
       >

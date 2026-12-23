@@ -981,7 +981,6 @@ export const EN: Record<string, string> = {
   "這一頁": "This page",
   "沒有頁面的標題有「{0}」，先建立它的頁面再連結。": "No page has “{0}” in its title: make its page first, then link it.",
   "這些頁面的標題有它。選一個作為主頁面：所有頁面裡的「{0}」都會連到那裡。": "These pages have it in their title. Choose one as its main page: every “{0}” in every page will link there.",
-  "跨區塊選取：拖曳選取範圍，用系統的「複製」": "Selecting across blocks: drag the selection, then use the system's “Copy”",
-  "跨區塊選取": "Select across blocks",
   "刪除區塊": "Delete block",
+  "物件類型": "Object type",
 };

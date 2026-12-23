@@ -41,7 +41,7 @@ export function SearchPalette() {
 
   const create = async () => {
     const typeId = typeFilter ?? `${space.space.id}:type:page`;
-    const o = await createWithTemplate(space.space.id, typeId, { name: q.trim() });
+    const o = await createWithTemplate(space.space.id, typeId, { name: q.trim() }, undefined, !typeFilter);
     if (o) choose(o.id);
   };
 

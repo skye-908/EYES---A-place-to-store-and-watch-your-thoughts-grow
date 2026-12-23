@@ -27,7 +27,7 @@ export function Sidebar() {
   };
 
   const createOfType = async (typeId: string) => {
-    const o = await createWithTemplate(space.space.id, typeId);
+    const o = await createWithTemplate(space.space.id, typeId, {}, undefined, typeId === pageType);
     if (o) go(() => openObject(o.id));
   };
 
@@ -228,6 +228,9 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
   const todoCount = useEditTodoGroups().reduce((n, g) => n + g.todos.length, 0);
   const shown = items.slice(0, w.limit);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  // A page in the bin: not shown here either (back when it is restored).
+  if (w.kind === 'object' && target?.isArchived) return null;
 
   const openHeader = () => {
     if (w.kind === 'object' && target) onNavigate(() => openObject(target.id));

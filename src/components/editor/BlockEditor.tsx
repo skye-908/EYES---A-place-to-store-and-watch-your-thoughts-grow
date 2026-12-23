@@ -10,6 +10,9 @@ import { useBackClose } from '../../state/backClose';
 import { Cover, EmojiPicker, Emo, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
 import { sourceObjects } from '../../lib/query';
 import { openProps } from '../ObjectOpen';
+import { openInNewTab } from '../../state/tabs';
+import { createWithTemplate } from '../newObject';
+import { isSpanning, touchedEditables, useSpanSelect } from './spanSelect';
 import { FORMAT_ICON, ProgressValue, ValueEditor } from '../RelationValue';
 import {
   caretAtEnd,
@@ -425,7 +428,8 @@ function BlockList({
       case 'newPage': {
         const pageType = space.types.get(`${space.space.id}:type:page`);
         if (!pageType) return;
-        void createObject(space.space.id, pageType.id).then((o) => {
+        void createWithTemplate(space.space.id, pageType.id, {}, undefined, true).then((o) => {
+          if (!o) return;
           replaceOrInsert(mkBlock('link', '', { targetId: o.id }));
           flush();
           openObject(o.id);
@@ -845,7 +849,20 @@ function BlockList({
 
   // ---- render
 
-  const hidden = useMemo(() => hiddenBlockIds(blocks), [blocks]);
+  /** Cards of pages in the bin (or gone for good): not shown; the block stays, so a restored page is back in its place. */
+  const gone = useMemo(() => {
+    const out = new Set<string>();
+    for (const b of blocks) {
+      if ((b.type !== 'link' && b.type !== 'set') || !b.targetId) continue;
+      const o = space.objects.get(b.targetId);
+      if (!o || o.isArchived) out.add(b.id);
+    }
+    return out;
+  }, [blocks, space.objects]);
+  const goneRef = useRef(gone);
+  goneRef.current = gone;
+  const hidden = useMemo(() => new Set([...hiddenBlockIds(blocks), ...gone]), [blocks, gone]);
+  useSpanSelect({ root: rootRef, enabled: !nested, blocks: blocksRef, commit, keep: goneRef });
   // Blocks that just appeared (a new line, an opened toggle) fade in; the page's first render does not.
   const shownIds = useRef<Set<string> | null>(null);
   const visibleIds = blocks.filter((b) => !hidden.has(b.id)).map((b) => b.id);
@@ -934,7 +951,7 @@ function BlockList({
    * a long-press selects text as usual.
    */
   const rowTouchStart = (id: string, e: React.TouchEvent<HTMLDivElement>) => {
-    if (readSelectRef.current) return; // the system's own long-press selection
+    if (isSpanning(rootRef.current)) return; // the system's own text selection
     if (!nested && selected && e.touches.length === 1) {
       rangeTouch(id, e);
       return;
@@ -943,11 +960,13 @@ function BlockList({
     const row = e.currentTarget;
     if (row.contains(document.activeElement) && document.activeElement !== document.body) return;
     const t0 = e.touches[0];
-    if ((t0.target as HTMLElement).closest('button, input, textarea, select, a, .link-card, .set, .card, .kanban-card')) return;
+    const target0 = t0.target as HTMLElement;
+    // A page's card is held like any block; other controls keep their own long-press.
+    if (!target0.closest('.link-card, .tile-card') && target0.closest('button, input, textarea, select, a, .set, .card, .kanban-card')) return;
     const start = { x: t0.clientX, y: t0.clientY };
     dragStartX.current = t0.clientX;
     let dragging = false;
-    // Held still for two seconds: selection mode instead of a drag.
+    // Held still for a second (or let go without moving it): selection mode instead of a drag.
     let moved = false;
     let toSelect = false;
     const selTimer = window.setTimeout(() => {
@@ -960,7 +979,7 @@ function BlockList({
       document.documentElement.classList.remove('touch-dragging');
       navigator.vibrate?.([10, 40, 10]);
       startSelect(id);
-    }, 2000);
+    }, 1000);
     let target: DropAt | null = null;
     const scroller = rootRef.current?.closest<HTMLElement>('.page-scroll');
     const noSelect = (ev: Event) => ev.preventDefault();
@@ -1003,7 +1022,9 @@ function BlockList({
         ev.preventDefault();
         if (target) placeBlock(id, target);
       }
+      const select = dragging && !moved && ev.type === 'touchend';
       cleanup();
+      if (select) startSelect(id);
     };
     const cleanup = () => {
       clearTimeout(timer);
@@ -1080,58 +1101,6 @@ function BlockList({
     document.addEventListener('touchend', end, { passive: false });
     document.addEventListener('touchcancel', end);
   };
-
-  // ---- 跨區塊選取 (phones): each block is its own editable box, and a text selection
-  // cannot leave the box it began in. The page goes read-only for a while (nothing
-  // editable): plain text selects across blocks, and the system's Copy takes it all.
-  const [readSelect, setReadSelect] = useState(false);
-  const readSelectRef = useRef(false);
-  readSelectRef.current = readSelect;
-  const enterReadSelect = () => {
-    const root = rootRef.current;
-    if (!root || nested) return;
-    flush();
-    const sel = window.getSelection();
-    const keep = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
-    root.querySelectorAll<HTMLElement>('.editable').forEach((e) => e.setAttribute('contenteditable', 'false'));
-    (document.activeElement as HTMLElement | null)?.blur();
-    if (keep) {
-      sel!.removeAllRanges();
-      sel!.addRange(keep);
-    }
-    setReadSelect(true);
-  };
-  const exitReadSelect = useCallback(() => {
-    rootRef.current?.querySelectorAll<HTMLElement>('.editable').forEach((e) => e.setAttribute('contenteditable', 'true'));
-    setReadSelect(false);
-  }, []);
-  // A quick tap (not a long-press that selects) goes back to editing.
-  useEffect(() => {
-    if (!readSelect) return;
-    let t0 = 0;
-    let p0 = { x: 0, y: 0 };
-    const down = (e: TouchEvent) => {
-      t0 = performance.now();
-      p0 = { x: e.touches[0]?.clientX ?? 0, y: e.touches[0]?.clientY ?? 0 };
-    };
-    const up = (e: TouchEvent) => {
-      const t = e.changedTouches[0];
-      if (!t || performance.now() - t0 > 350 || Math.hypot(t.clientX - p0.x, t.clientY - p0.y) > 10) return;
-      if ((e.target as HTMLElement).closest('.read-select-bar')) return;
-      setTimeout(() => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed) exitReadSelect();
-      }, 60);
-    };
-    document.addEventListener('touchstart', down, { passive: true });
-    document.addEventListener('touchend', up, { passive: true });
-    return () => {
-      document.removeEventListener('touchstart', down);
-      document.removeEventListener('touchend', up);
-    };
-  }, [readSelect, exitReadSelect]);
-  // Leaving the page: editable again.
-  useEffect(() => () => exitReadSelect(), [exitReadSelect]);
 
   // ---- 自動連結: a word with a main page shows as a link wherever it appears, drawn over
   // the text (CSS highlights) without changing it, so it is no backlink and editing,
@@ -1346,11 +1315,17 @@ function BlockList({
       else next.add(id);
       return next;
     });
+  const selectedCount = selected ? [...selected].filter((id) => !gone.has(id)).length : 0;
   /** The selected blocks, in page order. */
-  const selectedBlocks = () => blocksRef.current.filter((b) => selected?.has(b.id));
+  const selectedBlocks = () => blocksRef.current.filter((b) => selected?.has(b.id) && !goneRef.current.has(b.id));
+  /** The page one selected card opens. */
+  const selectedPage = () => {
+    const list = selectedBlocks();
+    return list.length === 1 && (list[0].type === 'link' || list[0].type === 'set') && list[0].targetId ? space.objects.get(list[0].targetId) : undefined;
+  };
   const dropSelected = (ids: Set<string>) => {
     let next = blocksRef.current.filter((b) => !ids.has(b.id));
-    if (!next.length) next = [mkBlock()];
+    if (!next.some((b) => !goneRef.current.has(b.id))) next = [...next, mkBlock()];
     commit(next);
   };
   const selectActions = {
@@ -1385,7 +1360,16 @@ function BlockList({
       for (const i of order) {
         const j = i + dir;
         if (j < 0 || j >= next.length) continue;
-        if (sel.has(next[i].id) && !sel.has(next[j].id)) [next[i], next[j]] = [next[j], next[i]];
+        let at = i;
+        let to = j;
+        // One place on the screen: past cards that are not shown too.
+        while (sel.has(next[at].id) && next[to] && !sel.has(next[to].id)) {
+          const past = goneRef.current.has(next[to].id);
+          [next[at], next[to]] = [next[to], next[at]];
+          if (!past) break;
+          at = to;
+          to += dir;
+        }
       }
       commit(next);
     },
@@ -1657,6 +1641,14 @@ function BlockList({
     ];
   };
 
+  /** What a page's card offers in selection mode: hold it, then 更多. */
+  const pageItems = (o: EyesObject): (MenuItem | 'sep')[] => [
+    { label: tx('開啟'), icon: 'forward', onClick: () => openObject(o.id) },
+    { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id) },
+    { label: o.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
+    'sep',
+  ];
+
   const onBlankClick = () => {
     const last = blocks[blocks.length - 1];
     if (last && last.type === 'text' && !htmlToText(last.text)) {
@@ -1668,7 +1660,7 @@ function BlockList({
   return (
     <CardBlockMenu.Provider value={nested ? null : cardMenu}>
     <div
-      className={`editor${selected ? ' selecting' : ''}${readSelect ? ' read-select' : ''}`}
+      className={`editor${selected ? ' selecting' : ''}`}
       ref={rootRef}
       onCompositionStart={() => (composing.current = true)}
       onCompositionEnd={() => (composing.current = false)}
@@ -1833,16 +1825,6 @@ function BlockList({
         </Popover>
       )}
       {marquee && <div className="select-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
-      {readSelect &&
-        createPortal(
-          <div className="read-select-bar" role="status">
-            <span>{tx('跨區塊選取：拖曳選取範圍，用系統的「複製」')}</span>
-            <button className="btn small" onClick={exitReadSelect}>
-              {tx('完成')}
-            </button>
-          </div>,
-          document.body,
-        )}
       {/* Selection mode, like Anytype: a bar at the top (select all, the count, done) and one
           at the bottom (the actions). On the screen itself (a portal): an animated page
           around it must not carry it off screen. */}
@@ -1853,7 +1835,7 @@ function BlockList({
               <button className="select-top-btn" onClick={selectActions.all}>
                 {selected.size === blocks.length ? tx('全不選') : tx('全選')}
               </button>
-              <span className="select-count">{selected.size ? tx('已選取 {0} 個', selected.size) : tx('點選區塊來選取')}</span>
+              <span className="select-count">{selected.size ? tx('已選取 {0} 個', selectedCount) : tx('點選區塊來選取')}</span>
               <button className="select-top-btn done" aria-label={tx('結束選取')} onClick={() => setSelected(null)}>
                 {tx('完成')}
               </button>
@@ -1863,7 +1845,7 @@ function BlockList({
               <button className="select-top-btn desk-only" onClick={selectActions.all}>
                 {selected.size === blocks.length ? tx('全不選') : tx('全選')}
               </button>
-              <span className="select-count desk-only">{selected.size ? tx('已選取 {0} 個', selected.size) : tx('點選區塊來選取')}</span>
+              <span className="select-count desk-only">{selected.size ? tx('已選取 {0} 個', selectedCount) : tx('點選區塊來選取')}</span>
               <span className="select-sep desk-only" />
               <button className="select-act danger" disabled={!selected.size} onClick={selectActions.remove}>
                 <Icon name="bin" size={20} />
@@ -1935,6 +1917,7 @@ function BlockList({
                 <MenuList
                   onClose={morePop.close}
                   items={[
+                    ...(selectedPage() ? pageItems(selectedPage()!) : []),
                     { label: tx('上方插入'), icon: '↑', onClick: () => selectActions.insert('above') },
                     { label: tx('下方插入'), icon: '↓', onClick: () => selectActions.insert('below') },
                     'sep',
@@ -1953,7 +1936,6 @@ function BlockList({
       <MobileBar
         root={rootRef}
         onSmart={() => void smartLink()}
-        onReadSelect={enterReadSelect}
         onSlash={() => {
           const fid = liveFocus();
           if (!fid) return;
@@ -1993,6 +1975,12 @@ function BlockList({
         onBlockColor={(k, c) => {
           const fid = liveFocus();
           if (!fid) return;
+          // Text selected across blocks: all of them.
+          const many = isSpanning(rootRef.current) ? new Set(touchedEditables(rootRef.current!).map((x) => x.dataset.blockId)) : null;
+          if (many && many.size > 1) {
+            commit(blocksRef.current.map((b) => (many.has(b.id) ? { ...b, [k]: c ?? undefined } : b)));
+            return;
+          }
           const el = elOf(fid);
           patchBlock(fid, { [k]: c ?? undefined }, el ? { id: fid, at: caretOffset(el) } : undefined);
         }}
@@ -2152,10 +2140,10 @@ function LinkCard({ targetId, blockId }: { targetId?: string; blockId?: string }
   const extra = cardMenu && blockId ? () => cardMenu(blockId) : undefined;
   const { objects, typeOf } = useSpace();
   const o = targetId ? objects.get(targetId) : undefined;
-  if (!o) return <div className="link-card missing">{tx('已刪除的物件')}</div>;
+  if (!o || o.isArchived) return null;
   const type = typeOf(o);
   return (
-    <button className={`link-card ${o.isArchived ? 'archived' : ''}`} {...openProps(o.id, undefined, undefined, extra)} contentEditable={false}>
+    <button className="link-card" {...openProps(o.id, undefined, undefined, extra)} contentEditable={false}>
       <ObjIcon obj={o} type={type} size={22} />
       <span className="link-main">
         <span className="link-name">{o.name || tx('未命名')}</span>
@@ -2172,12 +2160,12 @@ function TileCard({ targetId, blockId }: { targetId?: string; blockId?: string }
   const extra = cardMenu && blockId ? () => cardMenu(blockId) : undefined;
   const { objects, typeOf, all } = useSpace();
   const o = targetId ? objects.get(targetId) : undefined;
-  if (!o) return <div className="tile-card missing">{tx('已刪除的物件')}</div>;
+  if (!o || o.isArchived) return null;
   const type = typeOf(o);
   const isSet = type?.layout === 'set' || type?.layout === 'collection';
   const count = isSet ? sourceObjects(o, all).length : 0;
   return (
-    <button className={`tile-card ${o.isArchived ? 'archived' : ''} ${o.cover ? 'has-cover' : ''}`} {...openProps(o.id, undefined, undefined, extra)} contentEditable={false} title={o.name || tx('未命名')}>
+    <button className={`tile-card ${o.cover ? 'has-cover' : ''}`} {...openProps(o.id, undefined, undefined, extra)} contentEditable={false} title={o.name || tx('未命名')}>
       {o.cover && <Cover className="tile-cover" cover={o.cover} />}
       <span className="tile-icon">
         <ObjIcon obj={o} type={type} size={34} />
@@ -2695,12 +2683,9 @@ function MobileBar({
   onMenu,
   onBlockColor,
   onSmart,
-  onReadSelect,
 }: {
   /** 自動連結 (text selected) or a linked word's choices (caret in it). */
   onSmart: () => void;
-  /** 跨區塊選取: the page read-only, so a selection can go across blocks. */
-  onReadSelect: () => void;
   /** Colour the whole block (when no text is selected). */
   onBlockColor: (k: 'color' | 'bg', c: OptionColor | null) => void;
   root: React.RefObject<HTMLDivElement | null>;
@@ -2761,6 +2746,7 @@ function MobileBar({
   useEffect(() => {
     const onFocus = () => {
       const a = document.activeElement;
+      if (a && a === root.current && isSpanning(root.current)) return setActive(true); // text selected across blocks
       setActive(!!a && a.closest('.editor') === root.current && a.classList.contains('editable') && a.closest<HTMLElement>('.block-row')?.dataset.rowId === (a as HTMLElement).dataset.blockId);
     };
     const vv = window.visualViewport;
@@ -2843,11 +2829,6 @@ function MobileBar({
         </div>
       )}
       <div className="mobile-kbd-bar" ref={barRef} style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
-        {smart === 'sel' && (
-          <button className="kbd-smart" aria-label={tx('跨區塊選取')} {...tapProps(onReadSelect)}>
-            ⇕ {tx('跨區塊選取')}
-          </button>
-        )}
         {smart && (
           <button className="kbd-smart" aria-label={smart === 'in' ? tx('連結選項') : tx('自動連結')} {...tapProps(onSmart)}>
             ⇢ {smart === 'in' ? tx('連結選項') : tx('自動連結')}

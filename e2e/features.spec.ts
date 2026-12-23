@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 1000) < 720;
 
@@ -1372,21 +1372,30 @@ test('a new page offers its templates at the top, those of other types too', asy
   await page.keyboard.press('Enter');
   await page.keyboard.type('## 簡介');
   await page.waitForTimeout(600);
-  // A plain page (its type, 頁面, has no template, so nothing is asked).
+  // A plain page: 頁面 has no template, but the sheet offers those of other types.
   await page.goto('/');
-  if (isMobile(page)) await page.locator('.fab').click();
-  else await page.locator('.sidebar').getByRole('button', { name: '新增物件' }).click();
+  const plus = isMobile(page) ? page.locator('.fab') : page.locator('.sidebar').getByRole('button', { name: '新增物件' });
+  const sheet = page.getByRole('alertdialog', { name: '選擇範本' });
+  await plus.click();
+  await sheet.getByRole('button', { name: '人物' }).click();
+  await sheet.getByRole('option', { name: /人物範本/ }).click();
+  await expect(page.locator('.editor')).toContainText('簡介');
+  await expect(page.locator('.page-head')).toContainText('人物');
+  // Blank, of the type picked on top; the page's bar opens the sheet again.
+  await plus.click();
+  await sheet.getByRole('button', { name: '頁面' }).click();
+  await sheet.getByRole('option', { name: '空白' }).click();
   const bar = page.getByRole('group', { name: '選擇範本' });
   await expect(bar).toBeVisible();
-  await bar.getByRole('button', { name: '從範本開始…' }).click();
-  await page.getByRole('alertdialog').getByRole('option', { name: /人物範本/ }).click();
+  await bar.getByRole('button', { name: /選擇範本/ }).click();
+  await sheet.getByRole('option', { name: /人物範本/ }).click();
   await expect(page.locator('.editor')).toContainText('簡介');
   await expect(bar).toHaveCount(0);
   await expect(page.locator('.page-head')).toContainText('人物');
-  // Closed, the bar stays away; a page with writing has none.
-  if (isMobile(page)) await page.locator('.fab').click();
-  else await page.locator('.sidebar').getByRole('button', { name: '新增物件' }).click();
-  await expect(bar).toBeVisible();
+  // Closed, the bar stays away.
+  await plus.click();
+  await sheet.getByRole('button', { name: '頁面' }).click();
+  await sheet.getByRole('option', { name: '空白' }).click();
   await bar.getByRole('button', { name: '不用範本' }).click();
   await expect(bar).toHaveCount(0);
 });
@@ -1734,59 +1743,142 @@ test('the title screen: 歡迎回來，(the space) and 點按以開始 once load
   await expect(page.locator('.home')).toBeVisible();
 });
 
-test('phones: 跨區塊選取 lets a text selection go across blocks; a tap goes back to editing', async ({ page }) => {
+/** Hold a finger still on an element (phones). */
+async function hold(page: Page, target: Locator, ms: number) {
+  const b = (await target.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 40, y: b.y + b.height / 2 }] });
+  await page.waitForTimeout(ms);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+/** Phones: hold the text being edited, then drag a selection from one block to another (a real drag, as the system does). */
+async function selectAcross(page: Page, from: string, a: number, to: string, b: number) {
+  const at = (text: string, i: number) =>
+    page.evaluate(
+      ([t, n]) => {
+        const el = [...document.querySelectorAll<HTMLElement>('.editor .editable')].find((e) => e.textContent === t)!;
+        const r = document.createRange();
+        r.setStart(el.firstChild!, n as number);
+        r.setEnd(el.firstChild!, n as number);
+        const q = r.getBoundingClientRect();
+        return { x: q.left, y: q.top + q.height / 2 };
+      },
+      [text, i] as const,
+    );
+  await page.locator('.editor .editable', { hasText: from }).click();
+  await hold(page, page.locator('.editor .editable', { hasText: from }), 380);
+  await expect(page.locator('.editor[data-span]')).toHaveCount(1);
+  const s = await at(from, a);
+  const e = await at(to, b);
+  await page.waitForTimeout(600); // not the second click of a double click
+  await page.mouse.move(s.x, s.y);
+  await page.mouse.down();
+  await page.mouse.move(e.x, e.y, { steps: 6 });
+  await page.mouse.up();
+}
+const selected = (page: Page) => page.evaluate(() => getSelection()!.toString().replace(/\s+/g, '|'));
+const lines = async (page: Page) => (await page.locator('.editor .editable').allTextContents()).filter(Boolean);
+
+test('phones: selected text goes from block to block, no button; copy, delete, type and paste over it', async ({ page }) => {
   test.skip(!isMobile(page), 'phones only');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await newPageTitled(page, '跨區塊文字');
+  for (const t of ['第一段文字', '第二段文字', '第三段文字', '第四段文字', '第五段文字']) {
+    await page.keyboard.type(t);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(400);
+  await selectAcross(page, '第一段文字', 2, '第三段文字', 3);
+  expect(await selected(page)).toBe('段文字|第二段文字|第三段');
+  // The keyboard's toolbar is still there: still editing.
+  await expect(page.locator('.mobile-kbd-bar')).toBeVisible();
+  await page.keyboard.press('Control+c');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('段文字\n第二段文字\n第三段');
+  expect(await lines(page)).toHaveLength(5); // copying changes nothing
+  // Bold: in every block.
+  await page.locator('.mobile-kbd-bar').getByRole('button', { name: '粗體' }).click();
+  await expect(page.locator('.editor .editable b')).toHaveCount(3);
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => lines(page)).toEqual(['第一文字', '第四段文字', '第五段文字']);
+  await expect(page.locator('.editor[data-span]')).toHaveCount(0);
+  // The caret is where the text was: typing goes on there.
+  await page.keyboard.type('改');
+  await expect.poll(() => lines(page)).toEqual(['第一改文字', '第四段文字', '第五段文字']);
+  // Typed over (a phone keyboard composes).
+  await selectAcross(page, '第四段文字', 3, '第五段文字', 3);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
+  await cdp.send('Input.insertText', { text: '你' });
+  await expect.poll(() => lines(page)).toEqual(['第一改文字', '第四段你文字']);
+  // Enter over a selection inside one block splits it.
+  await selectAcross(page, '第四段你文字', 3, '第四段你文字', 4);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => lines(page)).toEqual(['第一改文字', '第四段', '文字']);
+  // Pasted over.
+  await selectAcross(page, '第一改文字', 2, '第四段', 2);
+  await page.keyboard.press('Control+v');
+  const after = ['第一段文字', '第二段文字', '第三段段', '文字'];
+  await expect.poll(() => lines(page)).toEqual(after);
+  await page.waitForTimeout(700);
+  await page.reload();
+  await expect(page.locator('.editor .editable').first()).toBeVisible();
+  await expect.poll(() => lines(page)).toEqual(after); // what is seen is what was saved
+});
+
+test('phones: a tap ends a selection across blocks and goes on editing there', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '點一下');
   for (const t of ['第一段文字', '第二段文字', '第三段文字']) {
     await page.keyboard.type(t);
     await page.keyboard.press('Enter');
   }
   await page.waitForTimeout(400);
-  // Text selected in the first block.
-  await page.evaluate(() => {
-    const el = [...document.querySelectorAll<HTMLElement>('.editor .editable')][0];
-    el.focus();
-    const r = document.createRange();
-    r.setStart(el.firstChild!, 2);
-    r.setEnd(el.firstChild!, 5);
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(r);
-  });
-  const button = page.locator('.mobile-kbd-bar').getByRole('button', { name: '跨區塊選取' });
-  await expect(button).toBeVisible();
-  await button.tap();
-  await expect(page.getByRole('status').filter({ hasText: '跨區塊選取' })).toBeVisible();
-  await expect(page.locator('.editor .editable[contenteditable="true"]')).toHaveCount(0);
-  // The selection kept, and now one can reach into the third block.
-  expect(await page.evaluate(() => getSelection()!.toString())).toBe('段文字');
-  const across = await page.evaluate(() => {
-    const els = [...document.querySelectorAll<HTMLElement>('.editor .editable')];
-    const s = getSelection()!;
-    s.extend(els[2].firstChild!, 3);
-    return s.toString().replace(/\s+/g, '|');
-  });
-  expect(across).toBe('段文字|第二段文字|第三段');
-  // 完成: editable again.
-  await page.getByRole('status').getByRole('button', { name: '完成' }).tap();
-  await expect(page.getByRole('status').filter({ hasText: '跨區塊選取' })).toHaveCount(0);
-  await expect(page.locator('.editor .editable[contenteditable="false"]')).toHaveCount(0);
-  // Again, then a quick tap on the page.
-  await page.locator('.editor .editable').first().click();
-  await page.evaluate(() => {
-    const el = [...document.querySelectorAll<HTMLElement>('.editor .editable')][1];
-    const r = document.createRange();
-    r.selectNodeContents(el);
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(r);
-  });
-  await button.tap();
-  await expect(page.locator('.editor .editable[contenteditable="true"]')).toHaveCount(0);
-  await page.evaluate(() => getSelection()!.removeAllRanges());
-  await page.locator('.page-title, .title-input').first().tap();
-  await expect(page.locator('.editor .editable[contenteditable="false"]')).toHaveCount(0);
+  await selectAcross(page, '第一段文字', 2, '第二段文字', 3);
+  expect(await selected(page)).toBe('段文字|第二段');
+  await page.locator('.editor .editable', { hasText: '第三段文字' }).tap();
+  await expect(page.locator('.editor[data-span]')).toHaveCount(0);
+  await page.keyboard.press('End');
+  await page.keyboard.type('！');
+  await expect.poll(() => lines(page)).toEqual(['第一段文字', '第二段文字', '第三段文字！']);
 });
 
-test('a page or object card in a page: its long-press menu also selects, moves and deletes the block', async ({ page }) => {
+test('a page in the bin is gone from the pages it was on, and back in its place when restored', async ({ page }) => {
+  await newPageTitled(page, '有卡片');
+  await page.keyboard.type('上面一行');
+  await page.keyboard.press('Enter');
+  await slash(page, '連結到物件');
+  await page.locator('.palette-input input').fill('我的任務');
+  await page.locator('.palette-item').first().click();
+  const card = page.locator('.editor .link-card');
+  await expect(card).toBeVisible();
+  await page.waitForTimeout(500);
+  const url = page.url();
+  const archive = (v: boolean) =>
+    page.evaluate(async (on) => {
+      const req = indexedDB.open('eyes');
+      const db: IDBDatabase = await new Promise((r) => (req.onsuccess = () => r(req.result)));
+      const st = db.transaction('objects', 'readwrite').objectStore('objects');
+      const all: { name: string; isArchived: boolean }[] = await new Promise((r) => {
+        const q = st.getAll();
+        q.onsuccess = () => r(q.result);
+      });
+      const o = all.find((x) => x.name === '我的任務')!;
+      o.isArchived = on;
+      await new Promise((r) => (st.put(o).onsuccess = r));
+    }, v);
+  await archive(true);
+  await page.goto(url);
+  await page.reload();
+  await expect(page.locator('.editor')).toContainText('上面一行');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('.editor .block-row.t-link')).toHaveCount(0);
+  await archive(false);
+  await page.reload();
+  await expect(card).toHaveCount(1);
+});
+
+test('a page or object card in a page: held (phones) it is selected like any block; right-click has the block actions', async ({ page }) => {
   await newPageTitled(page, '卡片區塊');
   await page.keyboard.type('上面一行');
   await page.keyboard.press('Enter');
@@ -1796,24 +1888,33 @@ test('a page or object card in a page: its long-press menu also selects, moves a
   await expect(page.locator('.editor .link-card')).toBeVisible();
   await page.waitForTimeout(400);
   const card = page.locator('.editor .link-card');
+  const bars = page.getByRole('toolbar', { name: '已選取的區塊' });
   if (isMobile(page)) {
-    const b = (await card.boundingBox())!;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 40, y: b.y + b.height / 2 }] });
-    await page.waitForTimeout(700);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  } else await card.click({ button: 'right' });
+    // With the keyboard up in another block, as when writing.
+    await page.locator('.editor .editable', { hasText: '上面一行' }).click();
+    await hold(page, card, 1400);
+    await expect(bars).toContainText('已選取 1 個');
+    await expect(bars.locator('.select-bottom')).toBeVisible();
+    await expect(page.locator('.obj-menu')).toHaveCount(0);
+    await bars.getByRole('button', { name: '更多' }).click();
+    await expect(page.getByRole('menuitem', { name: '在新分頁開啟' })).toBeVisible();
+    await page.getByRole('menuitem', { name: '上移' }).click();
+    await expect(page.locator('.editor .block-row').first().locator('.link-card')).toHaveCount(1);
+    await page.getByRole('button', { name: '結束選取' }).first().click();
+    // A shorter hold does too, and a plain tap still opens the page.
+    await hold(page, card, 600);
+    await expect(bars).toContainText('已選取 1 個');
+    await page.getByRole('button', { name: '結束選取' }).first().click();
+    await page.waitForTimeout(300);
+    await card.tap();
+    await expect(page.locator('.title-input')).toHaveText('我的任務');
+    return;
+  }
+  await card.click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: '開啟', exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: '上移' }).click();
   await expect(page.locator('.editor .block-row').first().locator('.link-card')).toHaveCount(1);
-  // Again: 選取多個區塊… opens the selection bars with the card selected.
-  if (isMobile(page)) {
-    const b = (await card.boundingBox())!;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 40, y: b.y + b.height / 2 }] });
-    await page.waitForTimeout(700);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  } else await card.click({ button: 'right' });
+  await card.click({ button: 'right' });
   await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
-  await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toContainText('已選取 1 個');
+  await expect(bars).toContainText('已選取 1 個');
 });

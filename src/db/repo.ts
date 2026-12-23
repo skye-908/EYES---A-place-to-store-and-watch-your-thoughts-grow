@@ -177,14 +177,6 @@ function tagCopy(b: Block): Block {
   };
 }
 
-/** The templates of a type, the default first. */
-export async function templatesOf(typeIdValue: Id): Promise<EyesObject[]> {
-  const list = (await db.objects.where('typeId').equals(typeIdValue).toArray()).filter((t) => t.isTemplate && !t.deletedAt && !t.isArchived);
-  return list.sort(
-    (a, b) => Number(b.relations.__defaultTemplate === true) - Number(a.relations.__defaultTemplate === true) || a.createdAt - b.createdAt,
-  );
-}
-
 async function defaultTemplate(typeIdValue: Id): Promise<EyesObject | undefined> {
   const tpls = await db.objects.where('typeId').equals(typeIdValue).toArray();
   return tpls.find((t) => t.isTemplate && !t.deletedAt && t.relations.__defaultTemplate === true);

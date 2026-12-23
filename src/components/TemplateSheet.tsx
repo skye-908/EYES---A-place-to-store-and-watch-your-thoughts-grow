@@ -1,29 +1,52 @@
-// Choosing a template for a new object (like Anytype): a sheet from the bottom with
-// a card per template showing a preview of its first lines, and 空白 first.
-import { useEffect } from 'react';
+// Choosing a template for a new object, after Anytype's own: a sheet from the bottom with
+// the object's type on top (a chip per type that has templates) and its templates below,
+// each a small page (cover, icon, title, first lines), 空白 first.
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import type { Block, EyesObject } from '../db/schema';
+import type { Block, EyesObject, Id, ObjectType } from '../db/schema';
 import { htmlToText } from '../lib/sanitize';
 import { useBackClose } from '../state/backClose';
 import { tx } from '../i18n';
-import { Emo, EmoText } from './common';
+import { Cover, Emo } from './common';
 
-interface Ask {
+export interface TemplateGroup {
+  type: ObjectType;
   templates: EyesObject[];
-  typeName: string;
-  resolve: (v: string | null) => void;
+}
+export interface TemplatePick {
+  typeId: Id;
+  /** null: a blank object. */
+  templateId: Id | null;
+}
+interface Ask {
+  groups: TemplateGroup[];
+  resolve: (v: TemplatePick | null) => void;
 }
 const useSheet = create<{ ask: Ask | null }>(() => ({ ask: null }));
 
-/** The template chosen: its id, '__blank' for none, null when closed. */
-export function chooseTemplate(templates: EyesObject[], typeName: string): Promise<string | null> {
-  return new Promise((resolve) => useSheet.setState({ ask: { templates, typeName, resolve } }));
+/** The type itself first, then every other type that has templates; defaults first in each. */
+export function templateGroups(types: ObjectType[], objects: EyesObject[], typeId: Id): TemplateGroup[] {
+  const isDefault = (t: EyesObject) => Number(t.relations.__defaultTemplate === true);
+  return types
+    .map((type) => ({
+      type,
+      templates: objects
+        .filter((o) => o.typeId === type.id && o.isTemplate && !o.isArchived && !o.deletedAt)
+        .sort((a, b) => isDefault(b) - isDefault(a) || a.createdAt - b.createdAt),
+    }))
+    .filter((g) => g.type.id === typeId || g.templates.length)
+    .sort((a, b) => Number(b.type.id === typeId) - Number(a.type.id === typeId) || a.type.name.localeCompare(b.type.name));
 }
 
-const LINES = 7;
+/** What was chosen, or null when closed. */
+export function chooseTemplate(groups: TemplateGroup[]): Promise<TemplatePick | null> {
+  return new Promise((resolve) => useSheet.setState({ ask: { groups, resolve } }));
+}
+
+const LINES = 9;
 
 /** A template's first lines, drawn small, as in the page. */
-function Preview({ blocks }: { blocks: Block[] }) {
+function Lines({ blocks }: { blocks: Block[] }) {
   const lines: { type: string; text: string }[] = [];
   const walk = (list: Block[]) => {
     for (const b of list) {
@@ -33,65 +56,85 @@ function Preview({ blocks }: { blocks: Block[] }) {
       else if (b.type === 'relation' || b.type === 'link' || b.type === 'set') lines.push({ type: 'object', text: '' });
       else {
         const t = htmlToText(b.text).trim();
-        if (t || ['todo', 'bullet', 'numbered'].includes(b.type)) lines.push({ type: b.type, text: t });
+        if (t) lines.push({ type: b.type, text: t });
       }
     }
   };
   walk(blocks);
-  if (!lines.length) return <div className="tpl-preview empty">{tx('（空白頁面）')}</div>;
   return (
-    <div className="tpl-preview" aria-hidden="true">
+    <>
       {lines.map((l, i) => (
-        <div key={i} className={`tpl-line t-${l.type}`}>
+        <span key={i} className={`tpl-line t-${l.type}`}>
           {l.type === 'todo' && <span className="tpl-box" />}
           {l.type === 'bullet' && <span className="tpl-dot">•</span>}
           {l.text}
-        </div>
+        </span>
       ))}
-    </div>
+    </>
   );
 }
 
 export function TemplateSheet() {
   const ask = useSheet((s) => s.ask);
-  const done = (v: string | null) => {
+  const [picked, setPicked] = useState<Id | null>(null);
+  const done = (v: TemplatePick | null) => {
     if (!ask) return;
     useSheet.setState({ ask: null });
+    setPicked(null);
     ask.resolve(v);
   };
   useBackClose(!!ask, () => done(null));
   useEffect(() => {
     if (!ask) return;
+    (document.activeElement as HTMLElement | null)?.blur(); // the keyboard makes room for the sheet
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && done(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
   if (!ask) return null;
+  // First shown: the type asked for, or (it has no templates) the first that has some.
+  const group = ask.groups.find((g) => g.type.id === picked) ?? ask.groups.find((g) => g.templates.length) ?? ask.groups[0];
   return (
     <div className="sheet-backdrop" onClick={() => done(null)}>
       <div className="tpl-sheet" role="alertdialog" aria-label={tx('選擇範本')} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-grip" />
-        <div className="tpl-sheet-head">
-          <h2>{tx('選擇範本')}</h2>
-          <span className="muted small">{ask.typeName}</span>
-        </div>
-        <div className="tpl-cards" role="listbox" aria-label={tx('選擇範本')}>
-          <button className="tpl-card" role="option" aria-selected={false} aria-label={tx('空白')} onClick={() => done('__blank')}>
-            <div className="tpl-preview empty">
-              <Emo e="▫️" />
+        {ask.groups.length > 1 && (
+          <>
+            <h2 className="tpl-head">{tx('物件類型')}</h2>
+            <div className="tpl-types" role="group" aria-label={tx('物件類型')}>
+              {ask.groups.map((g) => (
+                <button key={g.type.id} className={`tpl-type ${g === group ? 'on' : ''}`} aria-pressed={g === group} onClick={() => setPicked(g.type.id)}>
+                  <Emo e={g.type.icon} />
+                  {g.type.name}
+                </button>
+              ))}
             </div>
-            <div className="tpl-card-name">{tx('空白')}</div>
+          </>
+        )}
+        <h2 className="tpl-head">{tx('範本')}</h2>
+        <div className="tpl-cards" role="listbox" aria-label={tx('選擇範本')} key={group.type.id}>
+          <button className="tpl-card" role="option" aria-selected={false} aria-label={tx('空白')} onClick={() => done({ typeId: group.type.id, templateId: null })}>
+            <span className="tpl-body">
+              <span className="tpl-title">{tx('空白')}</span>
+            </span>
           </button>
-          {ask.templates.map((t) => {
+          {group.templates.map((t) => {
             const isDefault = t.relations.__defaultTemplate === true;
             const name = t.name || tx('未命名範本');
             return (
-              <button key={t.id} className={`tpl-card ${isDefault ? 'default' : ''}`} role="option" aria-selected={false} aria-label={name} onClick={() => done(t.id)}>
-                <Preview blocks={t.blocks} />
-                <div className="tpl-card-name">
-                  <EmoText text={`${t.icon || '📄'} ${name}`} />
-                </div>
-                {isDefault && <span className="tpl-card-badge">{tx('預設')}</span>}
+              <button key={t.id} className={`tpl-card ${t.cover ? 'has-cover' : ''}`} role="option" aria-selected={false} aria-label={name} onClick={() => done({ typeId: group.type.id, templateId: t.id })}>
+                {t.cover && <Cover className="tpl-cover" cover={t.cover} />}
+                <span className="tpl-body">
+                  {t.icon && (
+                    <span className="tpl-icon">
+                      <Emo e={t.icon} />
+                    </span>
+                  )}
+                  <span className="tpl-title">{name}</span>
+                  <Lines blocks={t.blocks} />
+                </span>
+                {isDefault && <span className="tpl-badge">{tx('預設')}</span>}
               </button>
             );
           })}
