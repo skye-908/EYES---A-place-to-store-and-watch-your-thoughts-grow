@@ -58,13 +58,30 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - run: npx tauri build
+      # With an update key in tauri.windows.conf.json the installers are signed with it, so
+      # the Windows app can update itself (see README → Updates inside the Windows app).
+      - name: Build the installers
+        shell: bash
+        run: |
+          pubkey=$(node -p "require('./src-tauri/tauri.windows.conf.json').plugins.updater.pubkey")
+          if [ -z "$pubkey" ]; then
+            echo "::notice::No update key yet: installers without in-app updates."
+            npx tauri build
+          elif [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is not set."; exit 1
+          else
+            npx tauri build --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          fi
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: eyes-windows
           path: |
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/*/*.sig
 
   android:
     needs: test
@@ -185,6 +202,9 @@ jobs:
         with:
           name: eyes-windows
           path: release
+      - name: Describe the update for the Windows app
+        if: needs.windows.result == 'success'
+        run: node scripts/update-manifest.mjs release release
       - name: Name the release
         id: meta
         run: |

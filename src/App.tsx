@@ -11,6 +11,7 @@ import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
 import { ContinueEditing } from './components/EditTodos';
 import { SharedPage, ShareReceiver } from './components/Shared';
+import { UpdateHost } from './components/Update';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
 import { Icon } from './components/common';
@@ -301,6 +302,7 @@ function Shell() {
       <VersionHistoryHost />
       <ReminderScheduler />
       <ShareReceiver />
+      <UpdateHost />
       {toast && (
         <div className="toast" role="status" key={toast.id}>
           {toast.text}

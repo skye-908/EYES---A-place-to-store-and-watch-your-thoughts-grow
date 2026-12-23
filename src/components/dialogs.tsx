@@ -22,6 +22,8 @@ interface Dialog {
   message: string;
   value?: string;
   ok: string;
+  /** `confirm`: the other button, when it is not 取消. */
+  cancel?: string;
   danger?: boolean;
   resolve: (v: unknown) => void;
 }
@@ -48,8 +50,8 @@ const close = (d: Dialog, v: unknown) => {
 };
 
 export const appAlert = (message: string, title = tx('提示')): Promise<void> => open<void>({ kind: 'alert', title, message, ok: tx('好') });
-export const appConfirm = (message: string, opts: { title?: string; ok?: string; danger?: boolean } = {}): Promise<boolean> =>
-  open<boolean>({ kind: 'confirm', title: opts.title ?? tx('確認'), message, ok: opts.ok ?? tx('確定'), danger: opts.danger });
+export const appConfirm = (message: string, opts: { title?: string; ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> =>
+  open<boolean>({ kind: 'confirm', title: opts.title ?? tx('確認'), message, ok: opts.ok ?? tx('確定'), cancel: opts.cancel, danger: opts.danger });
 export const appPrompt = (message: string, value = '', opts: { title?: string; ok?: string } = {}): Promise<string | null> =>
   open<string | null>({ kind: 'prompt', title: opts.title ?? message, message: opts.title ? message : '', value, ok: opts.ok ?? tx('確定') });
 
@@ -147,7 +149,7 @@ function DialogView({ d }: { d: Dialog }) {
         <div className="row gap end dialog-actions">
           {d.kind !== 'alert' && (
             <button className="btn" onClick={cancel}>
-              {tx('取消')}
+              {d.cancel ?? tx('取消')}
             </button>
           )}
           {d.kind !== 'choose' && (

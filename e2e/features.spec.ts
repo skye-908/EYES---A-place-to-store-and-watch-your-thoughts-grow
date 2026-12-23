@@ -1719,6 +1719,7 @@ test('自動連結: once a word has a main page it is a link wherever it appears
   // Off on one page only.
   await page.goBack();
   await expect(page.locator('.title-input')).toHaveText('下屬日記');
+  await expect(page.locator('.editor')).toContainText('賽琳今天又加班了');
   await selectWord('賽琳');
   await press();
   await page.getByRole('alertdialog').getByRole('option', { name: '在此頁取消連結' }).click();
@@ -2221,4 +2222,90 @@ test('a home page made before 已分享項目 gets the tool once; taken off, it 
   await page.reload();
   await expect(page.locator('.home-body').getByRole('region', { name: '繼續編輯...' })).toBeVisible();
   await expect(tool).toHaveCount(0);
+});
+
+test.describe('updates inside the Windows app', () => {
+  // The app's native side (src-tauri/src/updates.rs), pretended.
+  const pretend = (page: Page, userAgent: string) =>
+    page.addInitScript((ua) => {
+      const w = window as any;
+      Object.defineProperty(navigator, 'userAgent', { get: () => ua });
+      let cb = 0;
+      const on: Record<string, number> = {};
+      w.updates = { token: sessionStorage.getItem('token'), found: null, calls: [], fail: '' };
+      w.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: (f: unknown) => ((w[`_cb${++cb}`] = f), cb),
+        unregisterCallback: () => undefined,
+        invoke: async (cmd: string, a: any) => {
+          const u = w.updates;
+          if (cmd.startsWith('update_')) u.calls.push(cmd);
+          if (cmd === 'plugin:event|listen') return (on[a.event] = a.handler);
+          if (cmd === 'update_status') return { ready: true, has_token: !!u.token };
+          if (cmd === 'update_set_token') {
+            if (a.token === 'bad') throw 'token-expired';
+            u.token = a.token;
+            return sessionStorage.setItem('token', a.token);
+          }
+          if (cmd === 'update_check') {
+            if (u.fail) throw u.fail;
+            return sessionStorage.getItem('found') ? { version: sessionStorage.getItem('found') } : null;
+          }
+          if (cmd === 'update_install') {
+            const tell = (done: number) => w[`_cb${on['update-progress']}`]({ event: 'update-progress', id: 1, payload: { done, total: 100 } });
+            tell(40);
+            await new Promise((r) => setTimeout(r, 1200));
+            tell(100);
+            await new Promise((r) => setTimeout(r, 1200));
+            throw 'signature mismatch';
+          }
+          return null;
+        },
+      };
+      w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
+    }, userAgent);
+
+  test('a token is checked and kept; a newer version is offered and installed; nothing breaks when it fails', async ({ page }) => {
+    await pretend(page, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140');
+    await page.goto('/#/settings');
+    const card = page.locator('.update-card');
+    await card.getByLabel('更新權杖').fill('bad');
+    await card.getByRole('button', { name: '儲存' }).click();
+    await expect(page.getByRole('alertdialog')).toContainText('更新權杖無效或已過期');
+    await page.getByRole('alertdialog').getByRole('button', { name: '好' }).click();
+    await card.getByLabel('更新權杖').fill('github_pat_made_up');
+    await card.getByRole('button', { name: '儲存' }).click();
+    await expect(page.getByText('權杖可以使用，已儲存在這台電腦')).toBeVisible();
+    await card.getByRole('button', { name: '檢查更新' }).click();
+    await expect(page.getByText('已經是最新版本')).toBeVisible();
+    // Kept natively only.
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('made_up');
+    // The next time it opens, there is a newer one.
+    await page.evaluate(() => sessionStorage.setItem('found', '9.9.9'));
+    await page.reload();
+    const ask = page.getByRole('alertdialog', { name: '有新版本' });
+    await expect(ask).toContainText('EYES 9.9.9 可以安裝了', { timeout: 10_000 });
+    await ask.getByRole('button', { name: '稍後' }).click();
+    await expect(ask).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).updates.calls)).not.toContain('update_install');
+    await card.getByRole('button', { name: '檢查更新' }).click();
+    await ask.getByRole('button', { name: '立即更新' }).click();
+    const cover = page.getByRole('alertdialog', { name: '正在更新 EYES' });
+    await expect(cover).toContainText('正在下載… 40%');
+    await expect(cover).toContainText('正在安裝');
+    await expect(page.getByRole('alertdialog', { name: '沒有更新成功' })).toContainText('signature mismatch');
+    await expect(cover).toHaveCount(0);
+  });
+
+  test('not on Android, and not in a browser', async ({ page }) => {
+    await page.goto('/#/settings');
+    await expect(page.getByRole('heading', { name: '快捷鍵' })).toBeVisible();
+    await expect(page.locator('.update-card')).toHaveCount(0);
+    await pretend(page, 'Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/140 Mobile');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: '快捷鍵' })).toBeVisible();
+    await page.waitForTimeout(3500);
+    await expect(page.locator('.update-card')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).updates.calls)).toEqual([]);
+  });
 });

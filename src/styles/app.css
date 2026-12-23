@@ -6133,3 +6133,38 @@ html:not(.font-ready) .splash-text {
   font-size: 12px;
   color: var(--text-3);
 }
+
+/* Updating (Windows) */
+.update-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+.update-box {
+  width: min(360px, 86vw);
+  display: grid;
+  gap: 12px;
+  padding: 22px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.update-bar {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--hover);
+}
+.update-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.update-steps {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}

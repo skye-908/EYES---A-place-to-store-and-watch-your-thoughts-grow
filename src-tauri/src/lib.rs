@@ -6,10 +6,17 @@
 
 mod bigfile;
 mod oauth;
+#[cfg(windows)]
+mod updates;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Pending::default());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
@@ -22,7 +29,15 @@ pub fn run() {
             bigfile::bigfile_write,
             bigfile::bigfile_close_write,
             bigfile::bigfile_open_read,
-            bigfile::bigfile_read
+            bigfile::bigfile_read,
+            #[cfg(windows)]
+            updates::update_status,
+            #[cfg(windows)]
+            updates::update_set_token,
+            #[cfg(windows)]
+            updates::update_check,
+            #[cfg(windows)]
+            updates::update_install
         ])
         .run(tauri::generate_context!())
         .expect("error while running EYES");

@@ -15,6 +15,7 @@ import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
 import { AnytypeImportCard } from './AnytypeImport';
 import { SyncCard } from './SyncCard';
+import { UpdateCard } from './Update';
 import { ToolbarSettings } from './ToolbarSettings';
 import { clearCustomFont, setCustomFont } from '../lib/customFont';
 import { Cover, Emo, EmoText, EmojiPicker, Icon, MenuList, ObjIcon, Popover, SpaceAvatar, formatDate, relativeTime, usePopover } from './common';
@@ -833,6 +834,8 @@ export function Settings() {
           </section>
 
           <SyncCard />
+
+          <UpdateCard />
 
           <ToolbarSettings />
 

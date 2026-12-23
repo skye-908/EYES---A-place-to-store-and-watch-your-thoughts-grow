@@ -154,6 +154,25 @@ To sign locally instead of in CI, set the same three variables in your shell and
 `npx tauri android init`, `node scripts/android-signing.mjs`, then
 `npx tauri android build --apk --target aarch64`.
 
+### Updates inside the Windows app
+
+Settings → 更新 checks this repository's releases and installs a newer Windows build. Each
+release made with **windows** and **publish** checked has a `latest.json` for it.
+
+1. Make a key pair once, on your own computer, and keep a backup of the private key and its
+   password: without them, installed copies can never be updated again.
+
+   ```
+   npx @tauri-apps/cli signer generate -w eyes-update.key
+   ```
+
+2. Add the repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the content of
+   `eyes-update.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Put the content of `eyes-update.key.pub` (it is public) in
+   `src-tauri/tauri.windows.conf.json` → `plugins.updater.pubkey`.
+4. In EYES, Settings → 更新, save a fine-grained GitHub token that can only read this
+   repository's contents. It is kept in Windows' Credential Manager.
+
 ### CI
 
 `.github/workflows/build.yml` runs the tests, then builds an Android APK (signed release
