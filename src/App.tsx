@@ -10,6 +10,7 @@ import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
 import { ContinueEditing } from './components/EditTodos';
+import { SharedPage, ShareReceiver } from './components/Shared';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
 import { Icon } from './components/common';
@@ -276,6 +277,9 @@ function Shell() {
     case 'continue':
       page = <ContinueEditing />;
       break;
+    case 'shared':
+      page = <SharedPage />;
+      break;
     default:
       page = <Home />;
   }
@@ -296,6 +300,7 @@ function Shell() {
       <TemplateSheet />
       <VersionHistoryHost />
       <ReminderScheduler />
+      <ShareReceiver />
       {toast && (
         <div className="toast" role="status" key={toast.id}>
           {toast.text}

@@ -49,6 +49,7 @@ import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
 import { allBlocks, editTodoName, editTodos } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
+import { SharedSection } from '../Shared';
 import { EditTodosSection, FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 import { clipFor, cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
@@ -2172,6 +2173,12 @@ function BlockBody({
       return (
         <div contentEditable={false}>
           <EditTodosSection />
+        </div>
+      );
+    case 'shared':
+      return (
+        <div contentEditable={false}>
+          <SharedSection />
         </div>
       );
     case 'relation':

@@ -869,13 +869,13 @@ test('繼續編輯... is a home block: first on a new home, moved like the other
   await page.goto('/');
   const order = () =>
     page.locator('.home-body .block-row').evaluateAll((rows) =>
-      rows.map((r) => (r.querySelector('.edit-todos-section') ? '繼續編輯' : (r.querySelector('.objlist-title, .activity-block')?.textContent ?? '').replace(/[^\p{Script=Han}]/gu, '').slice(0, 4))),
+      rows.map((r) => (r.querySelector('.shared-section') ? '分享的項目' : r.querySelector('.edit-todos-section') ? '繼續編輯' : (r.querySelector('.objlist-title, .activity-block')?.textContent ?? '').replace(/[^\p{Script=Han}]/gu, '').slice(0, 4))),
     );
-  await expect.poll(order).toEqual(['繼續編輯', '我的最愛', '最近編輯', '編輯紀錄']);
+  await expect.poll(order).toEqual(['繼續編輯', '分享的項目', '我的最愛', '最近編輯', '編輯紀錄']);
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await dragCard(page, '拖曳 繼續編輯...', '拖曳 最近編輯', 'below');
   await page.getByRole('button', { name: '完成' }).click();
-  await expect.poll(order).toEqual(['我的最愛', '最近編輯', '繼續編輯', '編輯紀錄']);
+  await expect.poll(order).toEqual(['分享的項目', '我的最愛', '最近編輯', '繼續編輯', '編輯紀錄']);
 });
 
 test('a home page from before: 繼續編輯... becomes its first block, once', async ({ page }) => {
@@ -901,8 +901,8 @@ test('a home page from before: 繼續編輯... becomes its first block, once', a
     });
   });
   await page.reload();
-  await expect(page.locator('.home-body .block-row').first().locator('.edit-todos-section')).toBeVisible();
-  await expect(page.locator('.edit-todos-section')).toHaveCount(1);
+  await expect(page.locator('.home-body .block-row').first().locator('.edit-todos-section:not(.shared-section)')).toBeVisible();
+  await expect(page.locator('.edit-todos-section:not(.shared-section)')).toHaveCount(1);
   // Taken off: it stays off.
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await page.getByRole('button', { name: '移除 繼續編輯...' }).click();
@@ -910,7 +910,7 @@ test('a home page from before: 繼續編輯... becomes its first block, once', a
   await page.reload();
   await expect(page.locator('.home-body')).toBeVisible();
   await page.waitForTimeout(500);
-  await expect(page.locator('.edit-todos-section')).toHaveCount(0);
+  await expect(page.locator('.edit-todos-section:not(.shared-section)')).toHaveCount(0);
 });
 
 test('標題文字底色: a band behind the text of 標題 1, set in 外觀', async ({ page }) => {
@@ -2126,4 +2126,99 @@ test('a new page from the / button: the menu closes, no sheet; the page offers i
   await expect(sheet).toHaveCount(0);
   await page.getByRole('group', { name: '選擇範本' }).getByRole('button', { name: /選擇範本/ }).click();
   await expect(sheet).toBeVisible();
+});
+
+test('shared to EYES: links, text and pictures become pages listed in the home tool, each taken once', async ({ page }) => {
+  // What scripts/android-share.mjs adds on Android: shares are kept until the page says it has them.
+  await page.addInitScript(() => {
+    const w = window as any;
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const get = () => JSON.parse(localStorage.getItem('test.shares') ?? '[]');
+    const tell = () => setTimeout(() => get().length && w.__eyesShare?.(get()), 0);
+    w.EyesShare = {
+      check: tell,
+      read: (id: string, i: number, at: number) => {
+        // In two pieces.
+        const bytes = atob(png).slice(at, at + 40);
+        setTimeout(() => w.__eyesSharePart(id, i, at, btoa(bytes)), 0);
+      },
+      done: (id: string) => localStorage.setItem('test.shares', JSON.stringify(get().filter((s: any) => s.id !== id))),
+    };
+    w.testShare = (s: any) => {
+      localStorage.setItem('test.shares', JSON.stringify([...get(), { subject: '', text: '', files: [], skipped: 0, at: Date.now(), ...s }]));
+      tell();
+      tell(); // told twice: still taken once
+    };
+    w.testPngSize = atob(png).length;
+  });
+  await page.goto('/');
+  const tool = page.locator('.home-body').getByRole('region', { name: '分享的項目' });
+  await expect(tool).toContainText('還沒有分享的項目');
+  await page.evaluate(() => (window as any).testShare({ id: '1-a', text: '有趣的文章 https://www.example.com/a' }));
+  await expect(page).toHaveURL(/#\/shared$/);
+  await expect(page.getByText('已存到分享的項目')).toBeVisible();
+  const items = page.locator('.shared-page .shared-item');
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText('有趣的文章');
+  await expect(items.first()).toContainText('example.com');
+  await page.evaluate(() => {
+    const w = window as any;
+    w.testShare({ id: '2-b', at: Date.now() + 1, text: '第一段靈感\n第二段' });
+    w.testShare({ id: '3-c', at: Date.now() + 2, files: [{ name: '草圖.png', mime: 'image/png', size: w.testPngSize }] });
+  });
+  await expect(items).toHaveCount(3);
+  await expect(page.locator('.shared-name')).toHaveText(['草圖', '第一段靈感', '有趣的文章']);
+  expect(await items.first().locator('img').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBe(1);
+  // Not taken again when the app next starts.
+  await page.reload();
+  await expect(items).toHaveCount(3);
+  // Each one is a page.
+  await items.nth(1).locator('.shared-open').click();
+  await expect(page.locator('.title-input')).toHaveText('第一段靈感');
+  await expect(page.locator('.editor .editable')).toHaveText(['第一段靈感', '第二段']);
+  // Off the list, the page stays; to the bin, it goes.
+  await page.goto('/#/shared');
+  await items.nth(1).getByRole('button', { name: '第一段靈感 的選單' }).click();
+  await page.getByRole('menuitem', { name: '從這裡移除（保留頁面）' }).click();
+  await expect(page.locator('.shared-name')).toHaveText(['草圖', '有趣的文章']);
+  await page.getByRole('button', { name: '草圖 的選單' }).click();
+  await page.getByRole('menuitem', { name: '移到垃圾桶' }).click();
+  await expect(page.locator('.shared-name')).toHaveText(['有趣的文章']);
+  await page.goto('/#/');
+  await expect(tool.locator('.shared-name')).toHaveText(['有趣的文章']);
+  await expect(page.locator('.home-body')).toContainText('第一段靈感'); // 最近編輯
+});
+
+test('a home page made before 分享的項目 gets the tool once; taken off, it stays off', async ({ page }) => {
+  await page.goto('/');
+  const tool = page.locator('.home-body').getByRole('region', { name: '分享的項目' });
+  await expect(tool).toBeVisible();
+  // As an older version left it.
+  await page.evaluate(
+    () =>
+      new Promise<void>((res, rej) => {
+        const open = indexedDB.open('eyes');
+        open.onerror = () => rej(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('objects', 'readwrite');
+          const st = tx.objectStore('objects');
+          st.getAll().onsuccess = (e) => {
+            const home = (e.target as IDBRequest).result.find((o: any) => o.isHome);
+            home.blocks = home.blocks.filter((b: any) => b.type !== 'shared');
+            delete home.relations.__sharedBlock;
+            st.put(home);
+          };
+          tx.oncomplete = () => (open.result.close(), res());
+        };
+      }),
+  );
+  await page.reload();
+  await expect(tool).toBeVisible();
+  await page.getByRole('button', { name: '編輯首頁' }).click();
+  await page.getByRole('button', { name: '移除 分享的項目' }).click();
+  await page.getByRole('button', { name: '完成' }).click();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.locator('.home-body').getByRole('region', { name: '繼續編輯...' })).toBeVisible();
+  await expect(tool).toHaveCount(0);
 });

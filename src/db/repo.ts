@@ -749,13 +749,14 @@ export async function ensureHome(spaceId: Id): Promise<EyesObject> {
       id,
       name: tx('首頁'),
       isHome: true,
-      relations: { __editTodosBlock: true },
+      relations: { __editTodosBlock: true, __sharedBlock: true },
       // Fixed dates: two devices that each make the home page make the same one.
       createdAt: 0,
       updatedAt: 0,
       lastOpenedAt: 0,
       blocks: [
         { id: `${id}:editTodos`, type: 'editTodos', text: '' },
+        { id: `${id}:shared`, type: 'shared', text: '' },
         { id: `${id}:fav`, type: 'favorites', text: '', limit: 8 },
         { id: `${id}:recent`, type: 'recent', text: '', limit: 8 },
         { id: `${id}:activity`, type: 'activity', text: '' },
@@ -779,6 +780,15 @@ export async function moveEditTodosIntoHome(homeId: Id): Promise<void> {
   const has = home.blocks.some((b) => b.type === 'editTodos');
   const blocks = has || hidden.includes('editTodos') ? home.blocks : [{ id: `${homeId}:editTodos`, type: 'editTodos' as const, text: '' }, ...home.blocks];
   await updateObject(homeId, { blocks, relations: { ...home.relations, __editTodosBlock: true, __homeHidden: hidden.filter((x) => x !== 'editTodos') } });
+}
+
+/** 分享的項目 joins home pages made before it, once: under 繼續編輯 (first without it), with the same id on every device. */
+export async function addSharedToHome(homeId: Id): Promise<void> {
+  const home = await db.objects.get(homeId);
+  if (!home || home.relations.__sharedBlock) return;
+  const blocks = [...home.blocks];
+  if (!blocks.some((b) => b.type === 'shared')) blocks.splice(blocks.findIndex((b) => b.type === 'editTodos') + 1, 0, { id: `${homeId}:shared`, type: 'shared', text: '' });
+  await updateObject(homeId, { blocks, relations: { ...home.relations, __sharedBlock: true } });
 }
 
 /** Copy a block to the end of the home page (an inline set keeps showing the same set). */
