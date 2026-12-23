@@ -33,7 +33,9 @@ import {
   SLASH_ITEMS,
   TEXTLIKE,
   filterSlash,
+  closedToggleItems,
   hiddenBlockIds,
+  withToggleItems,
   listNumber,
   mkBlock,
   type SlashItem,
@@ -670,7 +672,7 @@ function BlockList({
           commit(next, { id: b.id, at: 'start' });
           return;
         }
-        next.splice(i + 1, 0, fresh);
+        next.splice(i + 1 + closedToggleItems(next, i).length, 0, fresh);
         commit(next, { id: fresh.id, at: 'start' });
         return;
       }
@@ -797,7 +799,9 @@ function BlockList({
       const els = touchedEditables(root);
       if (els.length !== 1 || els[0].closest('.editor') !== root || indexOf(els[0].dataset.blockId ?? '') < 0) return;
       if (els[0].closest<HTMLElement>('.block-row')?.dataset.rowId !== els[0].dataset.blockId || els[0].classList.contains('b-code')) return;
-      if (copySelection(e, root, blocksRef.current) && e.type === 'cut') document.execCommand('delete');
+      // Cut in one line takes that line's text only: what a closed toggle holds stays in it.
+      const from = blocksRef.current.filter((b) => (e.type === 'cut' ? b.id === els[0].dataset.blockId : !goneRef.current.has(b.id)));
+      if (copySelection(e, root, from) && e.type === 'cut') document.execCommand('delete');
     };
     root.addEventListener('copy', onClip);
     root.addEventListener('cut', onClip);
@@ -836,8 +840,9 @@ function BlockList({
       if (clip) {
         const copies = clip.blocks.map(cloneBlock);
         const empty = !htmlToText(b.text).trim() && b.type === 'text';
-        list.splice(empty ? i : i + 1, empty ? 1 : 0, ...copies);
-        const lastCopy = copies[copies.length - 1];
+        list.splice(empty ? i : i + 1 + closedToggleItems(list, i).length, empty ? 1 : 0, ...copies);
+        const off = hiddenBlockIds(copies);
+        const lastCopy = copies.filter((c) => !off.has(c.id)).pop()!;
         commit(list, TEXTLIKE.includes(lastCopy.type) ? { id: lastCopy.id, at: 'end' } : undefined);
         return;
       }
@@ -1360,6 +1365,8 @@ function BlockList({
   const selectedCount = selected ? [...selected].filter((id) => !gone.has(id)).length : 0;
   /** The selected blocks, in page order. */
   const selectedBlocks = () => blocksRef.current.filter((b) => selected?.has(b.id) && !goneRef.current.has(b.id));
+  /** The same with what closed toggles hold: copied, cut and pasted as one. */
+  const selectedWithItems = () => withToggleItems(blocksRef.current, selected ?? new Set()).filter((b) => !goneRef.current.has(b.id));
   /** The page one selected card opens. */
   const selectedPage = () => {
     const list = selectedBlocks();
@@ -1372,14 +1379,14 @@ function BlockList({
   };
   const selectActions = {
     copy: async () => {
-      const list = selectedBlocks();
+      const list = selectedWithItems();
       if (!list.length) return;
       await copyBlocks(list);
       setSelected(null);
       showToast(tx('已複製 {0} 個區塊', list.length));
     },
     cut: async () => {
-      const list = selectedBlocks();
+      const list = selectedWithItems();
       if (!list.length) return;
       await copyBlocks(list);
       dropSelected(new Set(list.map((b) => b.id)));
@@ -1444,7 +1451,7 @@ function BlockList({
       insertLineAt(where === 'above' ? indexOf(list[0].id) : indexOf(list[list.length - 1].id) + 1);
     },
     duplicate: () => {
-      const list = selectedBlocks();
+      const list = selectedWithItems();
       if (!list.length) return;
       const after = list[list.length - 1].id;
       const next = [...blocksRef.current];
@@ -1457,7 +1464,7 @@ function BlockList({
     paste: () => {
       const clip = readBlockClip();
       if (!clip?.blocks.length) return;
-      const list = selectedBlocks();
+      const list = selectedWithItems();
       const next = [...blocksRef.current];
       const at = list.length ? next.findIndex((b) => b.id === list[list.length - 1].id) + 1 : next.length;
       next.splice(at, 0, ...clip.blocks.map(cloneBlock));

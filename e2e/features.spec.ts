@@ -1986,6 +1986,115 @@ test('text copied in one block keeps its formatting; inside a line it joins that
   await expect.poll(() => typed(page)).toEqual(['h1:', 'text:前標題文字後']);
 });
 
+/** A page with a closed toggle holding two items, and a line after it. */
+async function closedToggle(page: Page, title: string) {
+  await newPageTitled(page, title);
+  await page.keyboard.type('> 折疊標題');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- 裡面一');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('裡面二');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('外面');
+  await page.getByRole('button', { name: '展開/收合' }).click();
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題', 'text:外面']);
+  await page.waitForTimeout(400);
+}
+const openToggle = (page: Page) => page.getByRole('button', { name: '展開/收合' }).last().click();
+const WITH_ITEMS = ['toggle:折疊標題', 'bullet:裡面一', 'bullet:裡面二'];
+
+test('a closed toggle is copied with what it holds; cutting its title alone leaves that in it', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await closedToggle(page, '折疊來源');
+  // Enter at the end of its title: a line after the toggle, which keeps its items.
+  const title = page.locator('.editor .b-toggle .editable, .editor .editable.b-toggle').first();
+  await title.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('中間');
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題', 'text:中間', 'text:外面']);
+  const all = async () => {
+    await title.evaluate((el) => {
+      (el as HTMLElement).focus();
+      getSelection()!.selectAllChildren(el);
+    });
+    await page.waitForTimeout(100);
+  };
+  await all();
+  await page.keyboard.press('Control+c');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('• 折疊標題\n  • 裡面一\n  • 裡面二');
+  const src = page.url();
+  await page.waitForTimeout(500); // saved
+  await newPageTitled(page, '折疊目的地');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題']);
+  await openToggle(page);
+  await expect.poll(() => typed(page)).toEqual(WITH_ITEMS);
+  await page.waitForTimeout(500);
+  await page.goto(src);
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題', 'text:中間', 'text:外面']);
+  await all();
+  await page.keyboard.press('Control+x');
+  await expect.poll(() => typed(page)).toEqual(['toggle:', 'text:中間', 'text:外面']);
+  await openToggle(page);
+  await expect.poll(() => typed(page)).toEqual(['toggle:', 'bullet:裡面一', 'bullet:裡面二', 'text:中間', 'text:外面']);
+});
+
+test('selection mode: a closed toggle is copied and cut with what it holds', async ({ page }) => {
+  await closedToggle(page, '折疊多選');
+  const select = async (t: string) => {
+    const row = page.locator('.editor .block-row', { has: page.locator('.editable', { hasText: t }) }).last();
+    if (isMobile(page)) {
+      await row.locator('.editable').click();
+      await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+    } else {
+      await row.hover();
+      await row.getByRole('button', { name: '區塊選單' }).click();
+    }
+    await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  };
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  await select('折疊標題');
+  await bar.getByRole('button', { name: '複製' }).click();
+  await select('外面');
+  await bar.getByRole('button', { name: '貼上' }).click();
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題', 'text:外面', 'toggle:折疊標題']);
+  await openToggle(page);
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題', 'text:外面', ...WITH_ITEMS]);
+  await openToggle(page);
+  await select('折疊標題'); // the last one
+  await bar.getByRole('button', { name: '剪下' }).click();
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題', 'text:外面']);
+  await select('外面');
+  await bar.getByRole('button', { name: '貼上' }).click();
+  await openToggle(page);
+  await expect.poll(() => typed(page)).toEqual(['toggle:折疊標題', 'text:外面', ...WITH_ITEMS]);
+});
+
+test('phones: text cut across blocks takes along what a closed toggle holds', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await closedToggle(page, '折疊跨區塊');
+  await selectAcross(page, '折疊標題', 0, '外面', 1);
+  await page.keyboard.press('Control+c');
+  await newPageTitled(page, '折疊跨區塊貼上');
+  await page.keyboard.type('開頭');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => typed(page)).toEqual(['text:開頭', 'toggle:折疊標題', 'text:外']);
+  // The toggle last: its items go with it, and come back.
+  await page.waitForTimeout(400);
+  await selectAcross(page, '開頭', 0, '折疊標題', 4);
+  await page.keyboard.press('Control+x');
+  await expect.poll(() => typed(page)).toEqual(['text:外']);
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => typed(page)).toEqual(['text:開頭', 'toggle:折疊標題', 'text:外']);
+  await openToggle(page);
+  await expect.poll(() => typed(page)).toEqual(['text:開頭', ...WITH_ITEMS, 'text:外']);
+});
+
 test('a new page from the / button: the menu closes, no sheet; the page offers its templates at the top', async ({ page }) => {
   test.skip(!isMobile(page), 'phones only');
   // The / button, which the toolbar can be set to have.

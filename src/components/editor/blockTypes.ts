@@ -120,6 +120,22 @@ export function hiddenBlockIds(blocks: Block[]): Set<string> {
   return hidden;
 }
 
+/** What the closed toggle at `i` holds, not on the screen (nothing for an open one, or another block). */
+export function closedToggleItems(blocks: Block[], i: number): Block[] {
+  const b = blocks[i];
+  if (b?.type !== 'toggle' || !b.collapsed) return [];
+  let end = i + 1;
+  while (end < blocks.length && (blocks[end].indent ?? 0) > (b.indent ?? 0)) end++;
+  return blocks.slice(i + 1, end);
+}
+
+/** The blocks with these ids, and what the closed toggles among them hold. */
+export function withToggleItems(blocks: Block[], ids: ReadonlySet<string>): Block[] {
+  const all = new Set(ids);
+  blocks.forEach((b, i) => ids.has(b.id) && closedToggleItems(blocks, i).forEach((x) => all.add(x.id)));
+  return blocks.filter((b) => all.has(b.id));
+}
+
 /** Number shown for a numbered block: counts consecutive numbered siblings at the same indent. */
 export function listNumber(blocks: Block[], index: number): number {
   const indent = blocks[index].indent ?? 0;

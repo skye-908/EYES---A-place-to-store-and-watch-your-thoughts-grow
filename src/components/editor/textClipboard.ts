@@ -4,7 +4,7 @@
 import type { Block } from '../../db/schema';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
 import { cloneBlock, saveClip } from './blockClipboard';
-import { TEXTLIKE, mkBlock } from './blockTypes';
+import { TEXTLIKE, closedToggleItems, hiddenBlockIds, mkBlock } from './blockTypes';
 
 /** The blocks' text boxes the selection touches, in page order. */
 export function touchedEditables(root: HTMLElement): HTMLElement[] {
@@ -52,7 +52,9 @@ function selectedPieces(root: HTMLElement, blocks: Block[]): { pieces: Block[]; 
     if (!inside && !htmlToText(text) && htmlToText(b.text)) return;
     const whole = htmlToText(text).trim() === htmlToText(b.text).trim();
     if (n === 0) firstWhole = whole;
-    pieces.push({ ...b, text });
+    // A closed toggle takes what it holds along, unless the selection ends inside its title.
+    const items = whole || !row.contains(range.endContainer) ? closedToggleItems(blocks, blocks.indexOf(b)) : [];
+    pieces.push({ ...b, text, ...(b.collapsed && !items.length ? { collapsed: undefined } : {}) }, ...items);
   });
   if (!pieces.length) return null;
   const base = Math.min(...pieces.map((p) => p.indent ?? 0));
@@ -116,22 +118,28 @@ export function copySelection(e: ClipboardEvent, root: HTMLElement, blocks: Bloc
  */
 export function pasteInline(list: Block[], i: number, before: string, after: string, clip: Block[], firstWhole: boolean): { next: Block[]; focus?: { id: string; at: number } } {
   const cur = list[i];
-  const copies = clip.map(cloneBlock);
+  const base = list[i].indent ?? 0;
+  const copies = clip.map(cloneBlock).map((c) => ({ ...c, indent: Math.min(4, (c.indent ?? 0) + base) || undefined }));
   const len = (h: string) => htmlToText(h).length;
   const next = [...list];
   const has = (h: string) => !!htmlToText(h).trim();
-  if (!has(before) && !has(after) && cur.type === 'text') next.splice(i, 1, ...copies.map((c, k) => (k ? c : { ...c, id: cur.id, indent: (c.indent ?? 0) + (cur.indent ?? 0) || undefined })));
+  if (!has(before) && !has(after) && cur.type === 'text') next.splice(i, 1, ...copies.map((c, k) => (k ? c : { ...c, id: cur.id })));
   else {
     // In a line with text: the first piece goes on in it, unless whole blocks go after it.
     const join = TEXTLIKE.includes(copies[0].type) && (copies.length === 1 || !firstWhole || has(after));
     next[i] = { ...cur, text: before + (join ? copies.shift()!.text : '') };
-    next.splice(i + 1, 0, ...copies);
+    // (After what a closed toggle holds, not between it and that.)
+    next.splice(i + 1 + closedToggleItems(next, i).length, 0, ...copies);
   }
   const at = copies.length ? next.findIndex((b) => b.id === copies[copies.length - 1].id) : i;
-  const end = at < 0 ? i : at;
-  if (!TEXTLIKE.includes(next[end].type)) {
-    if (has(after)) next.splice(end + 1, 0, mkBlock('text', after));
-    return { next };
+  const last = at < 0 ? i : at;
+  // The caret goes to the last pasted line on the screen (a closed toggle's title, not in it).
+  const hidden = hiddenBlockIds(next);
+  let end = last;
+  while (end > i && hidden.has(next[end].id)) end--;
+  if (end !== last || !TEXTLIKE.includes(next[end].type)) {
+    if (has(after)) next.splice(last + 1, 0, mkBlock('text', after, { indent: cur.indent }));
+    return TEXTLIKE.includes(next[end].type) ? { next, focus: { id: next[end].id, at: len(next[end].text) } } : { next };
   }
   const focus = { id: next[end].id, at: len(next[end].text) };
   if (after) next[end] = { ...next[end], text: next[end].text + after };

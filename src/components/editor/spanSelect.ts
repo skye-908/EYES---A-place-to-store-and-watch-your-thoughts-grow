@@ -8,6 +8,7 @@
 // elements) is done here instead.
 import { useEffect, useRef, type RefObject } from 'react';
 import type { Block } from '../../db/schema';
+import { closedToggleItems } from './blockTypes';
 import { copySelection, partIn, touchedEditables } from './textClipboard';
 
 interface Opts {
@@ -78,8 +79,8 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
     /** Several blocks' text is selected. */
     const across = () => touchedEditables(root).length > 1;
 
-    /** Take the selected text out: what is left of the last block joins the first, the blocks between go. */
-    const removeAcross = () => {
+    /** Take the selected text out: what is left of the last block joins the first, the blocks between go. Cut: with what a closed toggle at the end holds (it was copied too). */
+    const removeAcross = (cut = false) => {
       const sel = window.getSelection()!;
       const range = sel.getRangeAt(0).cloneRange();
       const els = touchedEditables(root);
@@ -90,6 +91,7 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       const a = rowOf(first);
       const z = rowOf(last);
       const parts = els.filter((e) => [a, z].includes(rowOf(e))).map((e) => ({ e, part: partIn(e, range) }));
+      const lastWhole = partIn(last, range).toString().trim() === (last.textContent ?? '').trim();
       parts.forEach(({ part }) => part.deleteContents());
       const own = (el: HTMLElement, row?: HTMLElement) => !!row && el.dataset.blockId === row.dataset.rowId;
       const join = a !== z && own(first, a) && own(last, z);
@@ -103,7 +105,8 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       const list = blocks.current;
       const i = list.findIndex((b) => b.id === a?.dataset.rowId);
       const j = list.findIndex((b) => b.id === z?.dataset.rowId);
-      if (i >= 0 && j > i) latest.current.commit(list.filter((b, k) => k <= i || k > j || (k === j && !join) || keep.current.has(b.id)));
+      const items = new Set(cut && lastWhole ? closedToggleItems(list, j).map((b) => b.id) : []);
+      if (i >= 0 && j > i) latest.current.commit(list.filter((b, k) => k <= i || (k > j && !items.has(b.id)) || (k === j && !join) || keep.current.has(b.id)));
     };
 
     /** Enter goes through the block's own key handler (it splits the block). */
@@ -164,9 +167,9 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       before = [];
     };
     const onClip = (e: ClipboardEvent) => {
-      if (!on || !across() || !copySelection(e, root, blocks.current)) return;
+      if (!on || !across() || !copySelection(e, root, blocks.current.filter((b) => !keep.current.has(b.id)))) return;
       e.stopImmediatePropagation();
-      if (e.type === 'cut') removeAcross();
+      if (e.type === 'cut') removeAcross(true);
     };
     const onPaste = (e: ClipboardEvent) => {
       // (Browsers send this one to the text box the selection begins in, not to the root.)
