@@ -1853,7 +1853,6 @@ test('a page in the bin is gone from the pages it was on, and back in its place 
   const card = page.locator('.editor .link-card');
   await expect(card).toBeVisible();
   await page.waitForTimeout(500);
-  const url = page.url();
   const archive = (v: boolean) =>
     page.evaluate(async (on) => {
       const req = indexedDB.open('eyes');
@@ -1868,7 +1867,6 @@ test('a page in the bin is gone from the pages it was on, and back in its place 
       await new Promise((r) => (st.put(o).onsuccess = r));
     }, v);
   await archive(true);
-  await page.goto(url);
   await page.reload();
   await expect(page.locator('.editor')).toContainText('上面一行');
   await expect(card).toHaveCount(0);
