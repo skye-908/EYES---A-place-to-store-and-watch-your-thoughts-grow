@@ -1,8 +1,9 @@
 name: Build
 
+# Not on pushes to main: a release is started by hand (publish), and building the same
+# commit on the push as well only used up minutes.
 on:
   push:
-    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:

@@ -138,7 +138,7 @@ you exported a backup first).
    | `ANDROID_KEY_ALIAS` | `eyes` (the `-alias` from step 1) |
    | `ANDROID_KEY_PASSWORD` | the password from step 1 |
 
-4. Run the **Build** workflow (Actions → Build → Run workflow, or push to `main`).
+4. Run the **Build** workflow (Actions → Build → Run workflow).
    The `eyes-android-release` artifact contains `EYES-<version>-arm64.apk`: signed,
    optimised, and for 64-bit ARM phones (practically every Android phone from 2017
    on). Without the secrets, CI builds a debug APK instead and says so in a notice.
