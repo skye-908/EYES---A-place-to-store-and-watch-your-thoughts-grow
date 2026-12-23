@@ -1,6 +1,7 @@
 // One editable rich-text area (a block's text, a table cell, a caption).
-import { memo, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { escapeHtml, htmlToText } from '../../lib/sanitize';
+import { clipFor } from './blockClipboard';
 
 // ---------------------------------------------------------------- editable
 
@@ -29,6 +30,20 @@ export const Editable = memo(function Editable({ html, plain, className, placeho
     lastEmitted.current = html;
     e.classList.toggle('empty', !e.textContent);
   }, [html, plain]);
+
+  // A phone keyboard's own paste (its clipboard strip) types the text in, with no paste
+  // event: several lines are blocks then too.
+  useEffect(() => {
+    const e = el.current;
+    if (!e || plain) return;
+    const onBefore = (ev: InputEvent) => {
+      if (!ev.cancelable || !ev.data?.includes('\n')) return;
+      ev.preventDefault();
+      e.dispatchEvent(new CustomEvent('eyes-paste-lines', { detail: ev.data, bubbles: true }));
+    };
+    e.addEventListener('beforeinput', onBefore);
+    return () => e.removeEventListener('beforeinput', onBefore);
+  }, [plain]);
 
   const emit = (ev?: Event) => {
     const e = el.current;
@@ -66,7 +81,7 @@ export const Editable = memo(function Editable({ html, plain, className, placeho
         // Paste as plain text; multi-line text becomes several blocks (handled upstream via custom event).
         e.preventDefault();
         const text = e.clipboardData.getData('text/plain');
-        if (!plain && text.includes('\n')) {
+        if (!plain && (text.includes('\n') || clipFor(text)?.inline)) {
           el.current?.dispatchEvent(new CustomEvent('eyes-paste-lines', { detail: text, bubbles: true }));
           return;
         }

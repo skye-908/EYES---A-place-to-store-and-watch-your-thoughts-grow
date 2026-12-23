@@ -8,6 +8,7 @@
 // elements) is done here instead.
 import { useEffect, useRef, type RefObject } from 'react';
 import type { Block } from '../../db/schema';
+import { copySelection, partIn, touchedEditables } from './textClipboard';
 
 interface Opts {
   root: RefObject<HTMLDivElement | null>;
@@ -22,23 +23,6 @@ const elementOf = (n: Node | null): Element | null => (n ? (n.nodeType === 1 ? (
 
 /** The editor is one editable box right now (see above). */
 export const isSpanning = (root: HTMLElement | null): boolean => !!root?.dataset.span;
-
-/** The blocks' text boxes the selection touches, in page order. */
-export function touchedEditables(root: HTMLElement): HTMLElement[] {
-  const sel = window.getSelection();
-  if (!sel?.rangeCount) return [];
-  const r = sel.getRangeAt(0);
-  return [...root.querySelectorAll<HTMLElement>('.editable')].filter((e) => r.intersectsNode(e));
-}
-
-/** The part of `el` inside the selection's range. */
-function partIn(el: HTMLElement, range: Range): Range {
-  const part = document.createRange();
-  part.selectNodeContents(el);
-  if (el.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset);
-  if (el.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
-  return part;
-}
 
 export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: Opts) {
   const latest = useRef({ commit });
@@ -122,18 +106,6 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       if (i >= 0 && j > i) latest.current.commit(list.filter((b, k) => k <= i || k > j || (k === j && !join) || keep.current.has(b.id)));
     };
 
-    const selectedText = () => {
-      const range = window.getSelection()!.getRangeAt(0);
-      return [...root.querySelectorAll<HTMLElement>('.editable, .link-name, .tile-name')]
-        .filter((e) => range.intersectsNode(e))
-        .map((e) => {
-          const box = document.createElement('div');
-          box.append(partIn(e, range).cloneContents());
-          box.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-          return (box.textContent ?? '').replace(/\u00a0/g, ' ');
-        })
-        .join('\n');
-    };
     /** Enter goes through the block's own key handler (it splits the block). */
     const pressEnter = () => {
       exit();
@@ -173,12 +145,17 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       if (!on || e.target !== root) return;
       before = touchedEditables(root);
       const enterKey = e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak';
-      if (before.length < 2 && !enterKey) return;
+      const manyLines = !enterKey && e.cancelable && !!e.data?.includes('\n'); // a keyboard's own paste
+      if (before.length < 2 && !enterKey && !manyLines) return;
       if (e.inputType.startsWith('format')) return;
       if (e.cancelable) e.preventDefault();
       if (before.length > 1) removeAcross();
       before = touchedEditables(root);
       if (enterKey) pressEnter();
+      else if (manyLines) {
+        exit();
+        document.activeElement?.dispatchEvent(new CustomEvent('eyes-paste-lines', { detail: e.data, bubbles: true }));
+      }
       else if (e.cancelable && e.inputType === 'insertText' && e.data) document.execCommand('insertText', false, e.data);
     };
     const onInput = (e: Event) => {
@@ -187,10 +164,8 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       before = [];
     };
     const onClip = (e: ClipboardEvent) => {
-      if (!on || !across() || !e.clipboardData) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.clipboardData.setData('text/plain', selectedText());
+      if (!on || !across() || !copySelection(e, root, blocks.current)) return;
+      e.stopImmediatePropagation();
       if (e.type === 'cut') removeAcross();
     };
     const onPaste = (e: ClipboardEvent) => {

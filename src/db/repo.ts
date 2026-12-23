@@ -282,52 +282,58 @@ export async function relinkTemplates(spaceId: Id): Promise<number> {
  * What an object changed (filled in, edited, removed) stays as it is.
  */
 export async function syncFromTemplate(before: EyesObject, after: EyesObject): Promise<number> {
-  const targets = await objectsFromTemplate(after);
-  if (!targets.length) return 0;
-  const rels = await relationMap(after.spaceId);
+  if (!(await objectsFromTemplate(after)).length) return 0;
   const t = now();
   const dev = await getDeviceId();
   const out: EyesObject[] = [];
-  for (const o of targets) {
-    const next: EyesObject = {
-      ...o,
-      blocks: syncBlocks(o.blocks, before.blocks, after.blocks),
-    };
-    const relations = { ...o.relations };
-    for (const k of new Set([...Object.keys(before.relations), ...Object.keys(after.relations)])) {
-      if (k.startsWith('__')) continue;
-      if (!same(before.relations[k], after.relations[k]) && same(o.relations[k], before.relations[k])) {
-        if (after.relations[k] === undefined) delete relations[k];
-        else relations[k] = after.relations[k];
+  const was: EyesObject[] = [];
+  // Read and written in one transaction: two changes of the template right after one
+  // another (or an edit of the page meanwhile) must not overwrite each other.
+  await db.transaction('rw', [db.objects, db.relations], async () => {
+    const targets = await objectsFromTemplate(after);
+    const rels = await relationMap(after.spaceId);
+    for (const o of targets) {
+      const next: EyesObject = {
+        ...o,
+        blocks: syncBlocks(o.blocks, before.blocks, after.blocks),
+      };
+      const relations = { ...o.relations };
+      for (const k of new Set([...Object.keys(before.relations), ...Object.keys(after.relations)])) {
+        if (k.startsWith('__')) continue;
+        if (!same(before.relations[k], after.relations[k]) && same(o.relations[k], before.relations[k])) {
+          if (after.relations[k] === undefined) delete relations[k];
+          else relations[k] = after.relations[k];
+        }
       }
+      next.relations = relations;
+      // Properties added to (or taken off) the template itself, and those shown under the title.
+      const addKeys = after.extraRelationKeys.filter((k) => !before.extraRelationKeys.includes(k));
+      const dropKeys = before.extraRelationKeys.filter((k) => !after.extraRelationKeys.includes(k));
+      if (addKeys.length || dropKeys.length)
+        next.extraRelationKeys = [...new Set([...o.extraRelationKeys.filter((k) => !dropKeys.includes(k)), ...addKeys])];
+      if (!same(before.featuredKeys, after.featuredKeys) && same(o.featuredKeys, before.featuredKeys)) next.featuredKeys = after.featuredKeys;
+      if (before.icon !== after.icon && o.icon === before.icon) next.icon = after.icon;
+      if (before.cover !== after.cover && o.cover === before.cover) next.cover = after.cover;
+      if (
+        same(next.blocks, o.blocks) &&
+        same(next.relations, o.relations) &&
+        same(next.extraRelationKeys, o.extraRelationKeys) &&
+        same(next.featuredKeys, o.featuredKeys) &&
+        next.icon === o.icon &&
+        next.cover === o.cover
+      )
+        continue;
+      next.updatedAt = t;
+      next.device = dev;
+      next.clock = stampChanges(o, next, t);
+      next.links = computeLinks(next, rels);
+      out.push(next);
+      was.push(o);
     }
-    next.relations = relations;
-    // Properties added to (or taken off) the template itself, and those shown under the title.
-    const addKeys = after.extraRelationKeys.filter((k) => !before.extraRelationKeys.includes(k));
-    const dropKeys = before.extraRelationKeys.filter((k) => !after.extraRelationKeys.includes(k));
-    if (addKeys.length || dropKeys.length)
-      next.extraRelationKeys = [...new Set([...o.extraRelationKeys.filter((k) => !dropKeys.includes(k)), ...addKeys])];
-    if (!same(before.featuredKeys, after.featuredKeys) && same(o.featuredKeys, before.featuredKeys)) next.featuredKeys = after.featuredKeys;
-    if (before.icon !== after.icon && o.icon === before.icon) next.icon = after.icon;
-    if (before.cover !== after.cover && o.cover === before.cover) next.cover = after.cover;
-    if (
-      same(next.blocks, o.blocks) &&
-      same(next.relations, o.relations) &&
-      same(next.extraRelationKeys, o.extraRelationKeys) &&
-      same(next.featuredKeys, o.featuredKeys) &&
-      next.icon === o.icon &&
-      next.cover === o.cover
-    )
-      continue;
-    next.updatedAt = t;
-    next.device = dev;
-    next.clock = stampChanges(o, next, t);
-    next.links = computeLinks(next, rels);
-    out.push(next);
-    // 版本記錄: the page as it was before the template changed it (at most every 10 minutes).
-    await saveVersion(o, 'template').catch(() => false);
-  }
-  if (out.length) await db.objects.bulkPut(out);
+    if (out.length) await db.objects.bulkPut(out);
+  });
+  // 版本記錄: the pages as they were before the template changed them (at most every 10 minutes).
+  for (const o of was) await saveVersion(o, 'template').catch(() => false);
   return out.length;
 }
 

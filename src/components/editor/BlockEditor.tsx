@@ -7,12 +7,12 @@ import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
 import { useBackClose } from '../../state/backClose';
-import { Cover, EmojiPicker, Emo, Icon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
+import { Cover, EmojiPicker, Emo, Icon, MenuIcon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
 import { sourceObjects } from '../../lib/query';
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
-import { createWithTemplate } from '../newObject';
-import { isSpanning, touchedEditables, useSpanSelect } from './spanSelect';
+import { isSpanning, useSpanSelect } from './spanSelect';
+import { copySelection, pasteInline, touchedEditables } from './textClipboard';
 import { FORMAT_ICON, ProgressValue, ValueEditor } from '../RelationValue';
 import {
   caretAtEnd,
@@ -49,7 +49,7 @@ import { allBlocks, editTodoName, editTodos } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
 import { EditTodosSection, FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
-import { cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
+import { clipFor, cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
 import { tx } from '../../i18n';
 
 // ---------------------------------------------------------------- editor
@@ -149,6 +149,9 @@ function BlockList({
   saveRef.current = save;
   const [blocks, setLocal] = useState<Block[]>(source);
   const blocksRef = useRef(blocks);
+  /** Saved, but the page as saved has not come back from the database yet. */
+  const awaitingSave = useRef(false);
+  const [checked, recheck] = useState(0);
   blocksRef.current = blocks;
   const rootRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<{ id: string; at: 'start' | 'end' | number } | null>(null);
@@ -188,6 +191,7 @@ function BlockList({
     const json = JSON.stringify(clean);
     if (json === lastSaved.current) return;
     lastSaved.current = json;
+    awaitingSave.current = true;
     saveRef.current(clean);
   }, []);
 
@@ -217,11 +221,24 @@ function BlockList({
   // Pick up changes made elsewhere (another window, an import) when we have nothing pending.
   useEffect(() => {
     const incoming = JSON.stringify(source);
-    if (incoming !== lastSaved.current && !saveTimer.current) {
-      lastSaved.current = incoming;
-      setLocal(source);
+    if (incoming === lastSaved.current) {
+      awaitingSave.current = false;
+      return;
     }
-  }, [source]);
+    if (saveTimer.current) return;
+    if (awaitingSave.current) {
+      // Our own save has not come back yet: this is the page from before it (another change
+      // of the page, a property say, arrived first). Taking it would undo what was just
+      // written. If the save does not come back as sent, look again in a while.
+      const t = window.setTimeout(() => {
+        awaitingSave.current = false;
+        recheck((n) => n + 1);
+      }, 2000);
+      return () => clearTimeout(t);
+    }
+    lastSaved.current = incoming;
+    setLocal(source);
+  }, [source, checked]);
 
   useLayoutEffect(() => {
     const f = pendingFocus.current;
@@ -371,6 +388,7 @@ function BlockList({
   const runSlash = (item: SlashItem) => {
     const s = slashRef.current;
     setSlash(null);
+    slashRef.current = null; // now, not at the next render: the text changing below must not open it again
     if (!s) return;
     const el = elOf(s.blockId);
     if (!el) return;
@@ -428,8 +446,8 @@ function BlockList({
       case 'newPage': {
         const pageType = space.types.get(`${space.space.id}:type:page`);
         if (!pageType) return;
-        void createWithTemplate(space.space.id, pageType.id, {}, undefined, true).then((o) => {
-          if (!o) return;
+        // Blank, and straight to it: its own bar at the top offers the templates.
+        void createObject(space.space.id, pageType.id, {}, null).then((o) => {
           replaceOrInsert(mkBlock('link', '', { targetId: o.id }));
           flush();
           openObject(o.id);
@@ -771,6 +789,24 @@ function BlockList({
     patchBlock(sg.blockId, { text: sanitizeInline(item.html) }, { id: sg.blockId, at: 'end' });
   }
 
+  // Text copied or cut keeps its formatting (see textClipboard; across blocks, cut is spanSelect's).
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onClip = (e: ClipboardEvent) => {
+      const els = touchedEditables(root);
+      if (els.length !== 1 || els[0].closest('.editor') !== root || indexOf(els[0].dataset.blockId ?? '') < 0) return;
+      if (els[0].closest<HTMLElement>('.block-row')?.dataset.rowId !== els[0].dataset.blockId || els[0].classList.contains('b-code')) return;
+      if (copySelection(e, root, blocksRef.current) && e.type === 'cut') document.execCommand('delete');
+    };
+    root.addEventListener('copy', onClip);
+    root.addEventListener('cut', onClip);
+    return () => {
+      root.removeEventListener('copy', onClip);
+      root.removeEventListener('cut', onClip);
+    };
+  }, []);
+
   // Multi-line paste → one block per line.
   useEffect(() => {
     const root = rootRef.current;
@@ -783,15 +819,21 @@ function BlockList({
       const text = (ev as CustomEvent<string>).detail;
       const target = ev.target as HTMLElement;
       const id = target.dataset.blockId;
-      if (!id || target.closest('.editor') !== root) return;
-      const list = [...blocksRef.current];
-      const i = list.findIndex((b) => b.id === id);
-      const b = list[i];
-      if (!b) return;
+      if (!id || target.closest('.editor') !== root || indexOf(id) < 0) return;
       ev.stopPropagation();
-      // Blocks copied in selection mode paste as blocks (their types, colours, columns).
-      const clip = readBlockClip();
-      if (clip && clip.text.replace(/\r/g, '') === text.replace(/\r/g, '') && clip.blocks.length) {
+      if (!window.getSelection()?.isCollapsed) document.execCommand('delete'); // pasted over the selected text
+      const list = [...blocksRef.current];
+      const i = indexOf(id);
+      const b = list[i];
+      // Copied in EYES: pasted as blocks (their types, colours, columns).
+      const clip = clipFor(text);
+      if (clip?.inline) {
+        const [before, after] = splitAtCaret(target);
+        const { next, focus } = pasteInline(list, i, before, after, clip.blocks, clip.inline.firstWhole);
+        commit(next, focus);
+        return;
+      }
+      if (clip) {
         const copies = clip.blocks.map(cloneBlock);
         const empty = !htmlToText(b.text).trim() && b.type === 'text';
         list.splice(empty ? i : i + 1, empty ? 1 : 0, ...copies);
@@ -2513,7 +2555,7 @@ function SlashMenu({
             <div key={it.id}>
               {header && <div className="menu-header">{header}</div>}
               <button className={`menu-item slash-item ${i === index ? 'active' : ''}`} onMouseEnter={() => onHover(i)} onClick={() => onPick(it)}>
-                <span className="slash-icon">{it.icon}</span>
+                <span className="slash-icon"><MenuIcon icon={it.icon} /></span>
                 <span className="grow">{it.label}</span>
                 <span className="hint">{it.hint}</span>
               </button>

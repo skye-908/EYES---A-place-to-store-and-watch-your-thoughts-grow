@@ -11,6 +11,8 @@ const KEY = 'eyes.blockClipboard';
 export interface BlockClip {
   blocks: Block[];
   text: string;
+  /** Text selected in the page (not whole blocks): it goes on in the line it is pasted into. */
+  inline?: { firstWhole: boolean };
 }
 
 /** A copy with new ids all the way down, without what belongs to the original (稍後回來, template link). */
@@ -27,8 +29,8 @@ export function blocksText(blocks: Block[]): string {
     .join('\n');
 }
 
-export async function copyBlocks(blocks: Block[]): Promise<void> {
-  const clip: BlockClip = { blocks: blocks.map((b) => structuredClone(b)), text: blocksText(blocks) };
+/** Keep it for pasting in the app. */
+export function saveClip(clip: BlockClip): void {
   memory = clip;
   try {
     localStorage.setItem(KEY, JSON.stringify(clip));
@@ -36,6 +38,18 @@ export async function copyBlocks(blocks: Block[]): Promise<void> {
     // Too big for storage: kept for this session only.
     localStorage.removeItem(KEY);
   }
+}
+
+/** The copied blocks, if `text` (what is being pasted) is still theirs. */
+export function clipFor(text: string): BlockClip | null {
+  const clip = readBlockClip();
+  const plain = (t: string) => t.replace(/\r/g, '').replace(/\u00a0/g, ' ').trim();
+  return clip?.blocks.length && plain(clip.text) === plain(text) ? clip : null;
+}
+
+export async function copyBlocks(blocks: Block[]): Promise<void> {
+  const clip: BlockClip = { blocks: blocks.map((b) => structuredClone(b)), text: blocksText(blocks) };
+  saveClip(clip);
   await navigator.clipboard?.writeText(clip.text).catch(() => undefined);
 }
 

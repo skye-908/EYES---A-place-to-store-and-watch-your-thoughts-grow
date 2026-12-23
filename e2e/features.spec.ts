@@ -1916,3 +1916,105 @@ test('a page or object card in a page: held (phones) it is selected like any blo
   await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
   await expect(bars).toContainText('已選取 1 個');
 });
+
+/** The page's blocks: type and text. */
+const typed = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.editor > .block-row')]
+      .map((r) => `${[...r.classList].find((c) => c.startsWith('t-'))!.slice(2)}:${r.querySelector('.editable')?.textContent ?? ''}`)
+      .filter((x) => x !== 'text:'),
+  );
+
+test('phones: text copied across blocks keeps headings and lists where it is pasted', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await newPageTitled(page, '來源');
+  await page.keyboard.type('## 大綱標題');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- 第一點內容');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('第二點內容');
+  await page.waitForTimeout(400);
+  await selectAcross(page, '大綱標題', 0, '第二點內容', 3);
+  await page.keyboard.press('Control+c');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('大綱標題\n• 第一點內容\n• 第二點');
+  const html = await page.evaluate(async () => (await (await navigator.clipboard.read())[0].getType('text/html')).text());
+  expect(html).toContain('<h2>大綱標題</h2>');
+  expect(html).toContain('<li>第一點內容</li>');
+  // On another page: a heading and a list again.
+  await newPageTitled(page, '目的地');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => typed(page)).toEqual(['h2:大綱標題', 'bullet:第一點內容', 'bullet:第二點']);
+  await page.keyboard.type('結尾');
+  await expect.poll(() => typed(page)).toEqual(['h2:大綱標題', 'bullet:第一點內容', 'bullet:第二點結尾']);
+  // From the keyboard's clipboard strip (it types the text, no paste event).
+  await newPageTitled(page, '鍵盤貼上');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.insertText', { text: '大綱標題\n• 第一點內容\n• 第二點' });
+  await expect.poll(() => typed(page)).toEqual(['h2:大綱標題', 'bullet:第一點內容', 'bullet:第二點']);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect.poll(() => typed(page)).toEqual(['h2:大綱標題', 'bullet:第一點內容', 'bullet:第二點']);
+});
+
+test('text copied in one block keeps its formatting; inside a line it joins that line', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await newPageTitled(page, '單行複製');
+  await page.keyboard.type('# 標題文字');
+  await page.waitForTimeout(400);
+  const all = () =>
+    page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('.editor .editable')!;
+      el.focus();
+      getSelection()!.selectAllChildren(el);
+    });
+  await all();
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+c');
+  await newPageTitled(page, '貼到這裡');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => typed(page)).toEqual(['h1:標題文字']);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('前後');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => typed(page)).toEqual(['h1:標題文字', 'text:前標題文字後']);
+  // Cut takes it out.
+  await all();
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+x');
+  await expect.poll(() => typed(page)).toEqual(['h1:', 'text:前標題文字後']);
+});
+
+test('a new page from the / button: the menu closes, no sheet; the page offers its templates at the top', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  // The / button, which the toolbar can be set to have.
+  await page.addInitScript(() => localStorage.setItem('eyes.mobileToolbar', '["slash","bold","hide"]'));
+  await page.goto('/#/library/types');
+  await page.locator('.type-card', { hasText: '人物' }).click();
+  await page.getByRole('button', { name: '新範本' }).click();
+  await page.locator('.title-input').fill('人物範本');
+  await page.waitForTimeout(600);
+  await page.goto('/');
+  await page.locator('.fab').click();
+  const sheet = page.getByRole('alertdialog', { name: '選擇範本' });
+  await sheet.getByRole('button', { name: '頁面' }).click();
+  await sheet.getByRole('option', { name: '空白' }).click();
+  await page.locator('.title-input').fill('母頁');
+  await page.keyboard.press('Enter');
+  // A command that opens something: the menu is gone from over it.
+  await page.locator('.mobile-kbd-bar .kbd-tool-slash').click();
+  await page.locator('.slash .slash-item', { hasText: '連結到物件' }).click();
+  await expect(page.locator('.palette-input input')).toBeVisible();
+  await page.waitForTimeout(200);
+  await expect(page.locator('.slash')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.locator('.editor .editable').first().click();
+  await page.locator('.mobile-kbd-bar .kbd-tool-slash').click();
+  await page.locator('.slash .slash-item', { hasText: '新頁面' }).click();
+  await expect(page.locator('.slash')).toHaveCount(0);
+  await expect(page.locator('.title-input')).toHaveText('');
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('group', { name: '選擇範本' }).getByRole('button', { name: /選擇範本/ }).click();
+  await expect(sheet).toBeVisible();
+});
