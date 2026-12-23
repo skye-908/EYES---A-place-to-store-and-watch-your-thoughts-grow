@@ -155,13 +155,14 @@ To sign locally instead of in CI, set the same three variables in your shell and
 
 ### CI
 
-`.github/workflows/build.yml` runs the tests, then builds the Windows installers and an
-Android APK (signed release when the signing secrets are set, otherwise debug), and
-uploads them as workflow artifacts.
+`.github/workflows/build.yml` runs the tests, then builds an Android APK (signed release
+when the signing secrets are set, otherwise debug) and uploads it as a workflow artifact.
+The Windows installers are built only when the workflow is run with **windows** checked,
+because Windows minutes count double.
 
 To publish a downloadable release, push a `v*` tag (for example `v0.2.0`) or run the
-workflow with **publish** checked. The signed APK and the Windows installers are then
-attached to a GitHub release, so they can be downloaded from the Releases page, on the
+workflow with **publish** checked. The signed APK (and the Windows installers, if
+built) are then attached to a GitHub release, so they can be downloaded from the Releases page, on the
 phone too. Without the signing secrets, the APK is signed with a temporary preview key
 (file name ending in `-preview.apk`, release marked as pre-release): a later APK signed
 with your own key cannot update it, so export a backup, uninstall, install, and import.
