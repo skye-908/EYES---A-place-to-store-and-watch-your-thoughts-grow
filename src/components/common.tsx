@@ -278,7 +278,7 @@ export function Popover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useBackClose(backClose, onClose);
-  const [pos, setPos] = useState<{ left: number; top: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
+  const [pos, setPos] = useState<{ left: number; top: number; bottom?: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
 
   // Placed once, before it is first drawn, and then it stays where it is: the keyboard its
   // search field is about to open is counted already, and one that closes moves nothing.
@@ -323,15 +323,20 @@ export function Popover({
     const spaceBelow = bottom - top - 8;
     // An anchor the keyboard will cover: above it, but still above the keyboard.
     const above = Math.min(anchor.y - 6, bottom - 8);
-    const spaceAbove = above - 8;
+    // Not under the status bar.
+    const least = 8 + px('--native-top');
+    const spaceAbove = above - least;
     if (h > spaceBelow && spaceAbove > spaceBelow) {
       // Flip above the anchor.
-      top = Math.max(8, above - h);
+      // A menu that follows typing gets shorter as it is filtered: held by its lower edge,
+      // it stays by the text and never covers it.
+      if (!backClose) return setPos({ left, top: 0, bottom: vh - above, maxH: spaceAbove });
+      top = Math.max(least, above - h);
       setPos({ left, top, maxH: Math.max(above, bottom - 8) - top });
     } else {
       setPos({ left, top, maxH: Math.max(Math.min(120, spaceBelow), spaceBelow) });
     }
-  }, [anchor.x, anchor.y, anchor.w, anchor.h, width, placement, turned]);
+  }, [anchor.x, anchor.y, anchor.w, anchor.h, width, placement, turned, backClose]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());
@@ -344,7 +349,7 @@ export function Popover({
       <div
         ref={ref}
         className={`popover ${className}`}
-        style={{ left: pos.left, top: pos.top, width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxH }}
+        style={{ left: pos.left, ...(pos.bottom === undefined ? { top: pos.top } : { bottom: pos.bottom }), width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxH }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {children}

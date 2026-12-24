@@ -578,7 +578,12 @@ function BlockList({
         const off = el ? caretOffset(el) : 0;
         const q = el ? (el.textContent ?? '').slice(s.start, off) : '';
         if (off < s.start || q.length > 24 || /\s\s/.test(q) || (q.length > 2 && filterSlash(q, nested).length === 0)) setSlash(null);
-        else setSlash({ ...s, query: q, index: 0 });
+        else {
+          // The line moved since (the page scrolled for the keyboard): the menu goes with it.
+          const y = caretRect()?.top;
+          const anchor = y !== undefined && Math.abs(y - s.anchor.y) > 4 ? { ...s.anchor, y } : s.anchor;
+          setSlash({ ...s, query: q, index: 0, anchor });
+        }
       }
       const next = list.map((x) => (x.id === id ? { ...x, text: html } : x));
       commit(next);
@@ -2825,9 +2830,11 @@ function MobileBar({
     const root = document.documentElement;
     if (!active) return;
     const measure = () => {
-      const tops = [barRef.current, document.querySelector('.mobile-palette')].filter((x): x is HTMLElement => !!x).map((x) => x.getBoundingClientRect().top);
+      // Not shown on a computer: it takes no room there (measured, it would seem to take all of it).
+      const tops = [barRef.current, document.querySelector('.mobile-palette')].flatMap((x) => (x instanceof HTMLElement && x.offsetHeight ? [x.getBoundingClientRect().top] : []));
       const kbd = parseFloat(root.style.getPropertyValue('--kbd-h')) || 0;
-      if (tops.length) root.style.setProperty('--kbdbar-h', `${Math.max(0, Math.round(window.innerHeight - Math.min(...tops) - kbd))}px`);
+      if (!tops.length) root.style.removeProperty('--kbdbar-h');
+      else root.style.setProperty('--kbdbar-h', `${Math.max(0, Math.round(window.innerHeight - Math.min(...tops) - kbd))}px`);
     };
     measure();
     const ro = new ResizeObserver(measure);

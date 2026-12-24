@@ -706,6 +706,35 @@ test('text colour and background: the selection bar on computers, the toolbar on
   }
 });
 
+test('the / menu stays by what is typed when it opens above the line and gets shorter', async ({ page }) => {
+  await newPageTitled(page, '選單位置');
+  for (let i = 1; i <= 14; i++) {
+    await page.keyboard.type(`第 ${i} 行`);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  // A status bar at the top, as on a phone.
+  await page.evaluate(() => document.documentElement.style.setProperty('--native-top', '30px'));
+  await page.keyboard.type('/');
+  const menu = page.locator('.slash');
+  await expect(menu).toBeVisible();
+  const gap = async () => {
+    const line = await page.evaluate(() => document.activeElement!.getBoundingClientRect().top);
+    const m = (await menu.boundingBox())!;
+    expect(m.y).toBeGreaterThanOrEqual(30);
+    return Math.round(line - (m.y + m.height));
+  };
+  await page.waitForTimeout(250); // it opens with a small movement
+  const long = await gap();
+  expect(long).toBeGreaterThanOrEqual(-4);
+  expect(long).toBeLessThan(24);
+  const full = (await menu.boundingBox())!.height;
+  await page.keyboard.type('link', { delay: 20 });
+  await expect(menu.locator('.slash-item')).toHaveCount(1);
+  expect((await menu.boundingBox())!.height).toBeLessThan(full / 2);
+  expect(Math.abs((await gap()) - long)).toBeLessThanOrEqual(2);
+});
+
 test('the phone toolbar is set in 設定: buttons taken out, put back and reordered', async ({ page }) => {
   await page.goto('/#/settings');
   const card = page.locator('.toolbar-settings');
