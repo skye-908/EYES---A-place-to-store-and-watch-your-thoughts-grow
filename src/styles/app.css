@@ -4788,6 +4788,38 @@ button.activity-day:disabled {
   font-size: 14px;
   border-bottom: 2px dashed var(--line);
 }
+.activity-memory {
+  margin-top: 10px;
+  padding: 10px 10px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.activity-memory-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.activity-memory-day {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.word-count {
+  margin: 0 0 12px;
+}
+.word-count > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 2px;
+  border-bottom: 2px dashed var(--line);
+}
+.word-count dd {
+  margin: 0;
+  font-weight: 600;
+}
 .activity-page .activity-list {
   margin-top: 22px;
 }

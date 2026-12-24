@@ -33,6 +33,7 @@ import { openBinaryFiles } from '../lib/platform';
 import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
+import { openWordCount } from './WordCount';
 import { TemplateBar } from './TemplateBar';
 import { TaskBar } from './Tasks';
 import { getValue } from '../lib/query';
@@ -466,6 +467,7 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
         ui.showToast(tx('已加到側欄'));
       },
     },
+    { label: tx('字數…'), icon: 'words', onClick: () => openWordCount(obj.id) },
     { label: tx('版本記錄…'), icon: 'restore', onClick: () => openVersionHistory(obj.id) },
     {
       label: tx('匯出 Markdown'),

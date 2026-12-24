@@ -9,6 +9,7 @@ import { ObjectPage } from './components/ObjectPage';
 import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
+import { WordCountHost } from './components/WordCount';
 import { ContinueEditing } from './components/EditTodos';
 import { SharedPage, ShareReceiver } from './components/Shared';
 import { ActivityPage } from './components/Activity';
@@ -309,6 +310,7 @@ function Shell() {
       <DialogHost />
       <TemplateSheet />
       <VersionHistoryHost />
+      <WordCountHost />
       <ReminderScheduler />
       <ShareReceiver />
       <TaskDialogHost />

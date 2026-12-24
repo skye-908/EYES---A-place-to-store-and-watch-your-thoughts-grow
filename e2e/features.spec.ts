@@ -2901,6 +2901,60 @@ test('the 任務 widget: gets the tasks, and what is ticked in it is kept', asyn
   await expect(page.getByRole('button', { name: '把任務放到手機桌面' })).toHaveCount(0);
 });
 
+test('編輯紀錄: 那年今日 shows the three pages most was written on, a month and a year ago', async ({ page }) => {
+  await page.goto('/');
+  const block = page.locator('.activity-block');
+  await expect(block).toBeVisible();
+  await expect(block.getByRole('region', { name: '那年今日' })).toHaveCount(0);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((r) => {
+      const q = indexedDB.open('eyes');
+      q.onsuccess = () => r(q.result);
+    });
+    const all = await new Promise<Record<string, any>[]>((r) => {
+      db.transaction('objects').objectStore('objects').getAll().onsuccess = (e) => r((e.target as IDBRequest).result);
+    });
+    const home = all.find((o) => o.isHome)!;
+    const before = (months: number) => {
+      const n = new Date();
+      const last = new Date(n.getFullYear(), n.getMonth() + 1 - months, 0).getDate();
+      const d = new Date(n.getFullYear(), n.getMonth() - months, Math.min(n.getDate(), last));
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    home.relations = {
+      ...home.relations,
+      [`__acts:${before(1)}:devA`]: 'p1,p2,p3,p4,gone',
+      [`__actc:${before(1)}:devA`]: 'p1=5,p2=300,p3=40,gone=999',
+      [`__acts:${before(12)}:devA`]: 'p4',
+    };
+    const t = db.transaction('objects', 'readwrite');
+    t.objectStore('objects').put(home);
+    for (const [id, name] of [['p1', '雨天筆記'], ['p2', '第三章'], ['p3', '角色設定'], ['p4', '舊的想法']]) t.objectStore('objects').put({ ...home, id, name, isHome: false, blocks: [], relations: {}, links: [], clock: {}, updatedAt: Date.now() });
+    await new Promise((r) => (t.oncomplete = r));
+    db.close();
+  });
+  await page.reload();
+  for (const where of ['.activity-block', '.activity-page']) {
+    const memory = page.locator(where).getByRole('region', { name: '那年今日' });
+    await expect(memory.getByRole('group', { name: '一個月前' }).locator('.home-row')).toHaveText([/第三章.*＋300 字/, /角色設定.*＋40 字/, /雨天筆記.*＋5 字/]);
+    await expect(memory.getByRole('group', { name: '一年前' }).locator('.home-row')).toHaveText([/舊的想法$/]);
+    if (where === '.activity-block') await page.goto('/#/activity');
+  }
+  // Only beside this month.
+  await page.getByRole('button', { name: '上個月' }).click();
+  await expect(page.getByRole('region', { name: '那年今日' })).toHaveCount(0);
+  await page.getByRole('button', { name: '下個月' }).click();
+  await page.locator('.activity-memory .home-row', { hasText: '第三章' }).click();
+  await expect(page.locator('.title-input, h1[contenteditable], [aria-label="標題"]').first()).toBeVisible();
+  // 字數, in the page's ⋯ menu.
+  await page.getByRole('button', { name: '更多', exact: true }).first().click();
+  await page.getByText('字數…').click();
+  const count = page.getByRole('dialog', { name: '字數' });
+  await expect(count.locator('dd')).toHaveText(['0', '0', '0']);
+  await page.keyboard.press('Escape');
+  await expect(count).toHaveCount(0);
+});
+
 test('編輯紀錄: what was edited each day, in the block and on its page', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.activity-block')).toBeVisible();

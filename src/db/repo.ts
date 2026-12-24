@@ -2,7 +2,7 @@ import { doneChange, isDidKey } from '../lib/tasks';
 import { newId, now } from '../lib/id';
 import { computeLinks } from '../lib/query';
 import { stable, stampChanges } from '../lib/merge';
-import { dayKey, textLength } from '../lib/activity';
+import { dayKey, textLength, readChars } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
 import { saveVersion, versionSig } from './versions';
 import { allBlockIds, allBlocks, markTemplateBlocks, templateByBlocks } from '../lib/blocks';
@@ -819,16 +819,17 @@ export async function pinToHome(spaceId: Id, block: Block): Promise<void> {
 // ---------------------------------------------------------------- 編輯紀錄
 
 /** Today's edits on this device, waiting to be written to the home page (every 20 s). */
-const pending = new Map<string, { spaceId: Id; day: string; objects: Set<Id>; chars: number }>();
+const pending = new Map<string, { spaceId: Id; day: string; objects: Set<Id>; chars: number; each: Map<Id, number> }>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function noteActivity(obj: EyesObject, chars: number): void {
   const day = dayKey(Date.now());
   const key = `${obj.spaceId}|${day}`;
-  const p = pending.get(key) ?? { spaceId: obj.spaceId, day, objects: new Set<Id>(), chars: 0 };
+  const p = pending.get(key) ?? { spaceId: obj.spaceId, day, objects: new Set<Id>(), chars: 0, each: new Map<Id, number>() };
   p.objects.delete(obj.id); // the last edited last
   p.objects.add(obj.id);
   p.chars += chars;
+  if (chars) p.each.set(obj.id, (p.each.get(obj.id) ?? 0) + chars);
   pending.set(key, p);
   if (!flushTimer) flushTimer = setTimeout(() => void flushActivity(), 20_000);
 }
@@ -853,7 +854,14 @@ export async function flushActivity(): Promise<void> {
     const home = await ensureHome(p.spaceId);
     const k = `__act:${p.day}:${dev}`;
     const [items, chars] = String(home.relations[k] ?? '0,0').split(',').map((x) => Number(x) || 0);
-    await updateObject(home.id, { relations: { ...home.relations, [k]: `${items + fresh.length},${chars + p.chars}`, [`__acts:${p.day}:${dev}`]: [...seen].join(',') } });
+    const relations = { ...home.relations, [k]: `${items + fresh.length},${chars + p.chars}`, [`__acts:${p.day}:${dev}`]: [...seen].join(',') };
+    if (p.each.size) {
+      const ck = `__actc:${p.day}:${dev}`;
+      const each = readChars(home.relations[ck]);
+      p.each.forEach((n, id) => each.set(id, (each.get(id) ?? 0) + n));
+      relations[ck] = [...each].map(([id, n]) => `${id}=${n}`).join(',');
+    }
+    await updateObject(home.id, { relations });
   }
 }
 

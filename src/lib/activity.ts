@@ -58,3 +58,35 @@ export function readActivity(home: EyesObject | undefined): Map<string, DayActiv
   for (const [day, ids] of readEdited(home)) if (!partly.has(day)) out.set(day, { items: ids.length, chars: out.get(day)?.chars ?? 0 });
   return out;
 }
+
+/** "id=chars,id=chars" (ids have ":" in them). */
+export function readChars(v: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  if (typeof v !== 'string') return out;
+  for (const part of v.split(',')) {
+    const at = part.lastIndexOf('=');
+    const n = Number(part.slice(at + 1));
+    if (at > 0 && n > 0) out.set(part.slice(0, at), n);
+  }
+  return out;
+}
+
+export interface EditedPage {
+  id: string;
+  /** Characters written on it that day; 0 when not known (before 0.3.43) or only changed. */
+  chars: number;
+}
+
+/** A day's pages, the most written first; the last edited first where that is the same. */
+export function mostEdited(home: EyesObject | undefined, day: string): EditedPage[] {
+  const chars = new Map<string, number>();
+  for (const [k, v] of Object.entries(home?.relations ?? {})) if (k.startsWith(`__actc:${day}:`)) readChars(v).forEach((n, id) => chars.set(id, (chars.get(id) ?? 0) + n));
+  return (readEdited(home).get(day) ?? []).map((id) => ({ id, chars: chars.get(id) ?? 0 })).sort((a, b) => b.chars - a.chars);
+}
+
+/** The same day some months before: the month's last where it is shorter (3/31 → 2/28). */
+export function monthsBefore(day: string, months: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const last = new Date(y, m - months, 0).getDate();
+  return dayKey(new Date(y, m - 1 - months, Math.min(d, last)).getTime());
+}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { EyesObject } from '../db/schema';
 import { recordActivity } from '../db/repo';
-import { dayKey, readActivity, readEdited, type DayActivity } from '../lib/activity';
+import { dayKey, monthsBefore, mostEdited, readActivity, readEdited, type DayActivity } from '../lib/activity';
 import { pinWidget, useWidgetStatus } from '../lib/widget';
 import { navigate } from '../state/router';
 import { useSpace } from '../state/space';
@@ -15,6 +15,7 @@ import { TopBar } from './TopBar';
 import { lang, tx } from '../i18n';
 
 const PER_DAY = 8;
+const PER_MEMORY = 3;
 const NONE: DayActivity = { items: 0, chars: 0 };
 const dateOf = (day: string) => {
   const [y, m, d] = day.split('-').map(Number);
@@ -162,6 +163,52 @@ function DayList({ day, today, edited, counts, most }: { day: string; today: str
   );
 }
 
+/** 那年今日: what was edited most on this day a month and a year ago; nothing where there is nothing. */
+function OnThisDay({ today }: { today: string }) {
+  const space = useSpace();
+  const days = [
+    { name: tx('一個月前'), day: monthsBefore(today, 1) },
+    { name: tx('一年前'), day: monthsBefore(today, 12) },
+  ].map((d) => ({
+    ...d,
+    pages: mostEdited(space.home, d.day)
+      .flatMap(({ id, chars }) => {
+        const obj = space.objects.get(id);
+        return obj && !obj.isArchived && !obj.deletedAt ? [{ obj, chars }] : [];
+      })
+      .slice(0, PER_MEMORY),
+  }));
+  if (!days.some((d) => d.pages.length)) return null;
+  return (
+    <section className="activity-memory" aria-label={tx('那年今日')}>
+      <h3 className="activity-memory-title">
+        <EmoText text={tx('🕰️ 那年今日')} />
+      </h3>
+      {days.map(
+        (d) =>
+          d.pages.length > 0 && (
+            <div key={d.day} role="group" aria-label={d.name}>
+              <div className="activity-memory-day">
+                {d.name}
+                <span className="muted small">{dateOf(d.day).toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-TW', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+              </div>
+              {d.pages.map(({ obj, chars }) => {
+                const type = space.typeOf(obj);
+                return (
+                  <button key={obj.id} className="home-row" {...openProps(obj.id)}>
+                    <ObjIcon obj={obj} type={type} />
+                    <span className="ellipsis grow">{displayName(obj, type?.layout)}</span>
+                    {chars > 0 && <span className="muted small">{tx('＋{0} 字', chars)}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ),
+      )}
+    </section>
+  );
+}
+
 export function ActivityBlock() {
   const today = useToday();
   const { counts, edited } = useActivity();
@@ -186,6 +233,7 @@ export function ActivityBlock() {
         {open && open !== today ? tx('收起') : tx('今天編輯過的條目')}
       </button>
       {open && <DayList key={open} day={open} today={today} edited={edited} counts={counts} most={PER_DAY} />}
+      <OnThisDay today={today} />
     </div>
   );
 }
@@ -212,6 +260,7 @@ export function ActivityPage() {
             <Calendar month={month} counts={counts} today={today} chosen={day} onChoose={(d) => setDay(day === d ? null : d)} onMove={() => setDay(null)} />
             <Stats month={month} counts={counts} today={today} />
           </div>
+          {!day && month.last && <OnThisDay today={today} />}
           {day && (
             <button className="btn small" onClick={() => setDay(null)}>
               {tx('顯示整個月')}

@@ -164,6 +164,7 @@ const ICONS = {
     </>
   ),
   edit: <path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19zM14 6.5l3.5 3.5" />,
+  words: <path d="M5 8V5h14v3M12 5v14M9 19h6" />,
   bulb: <path d="M9 17c0-2.2-3-3.6-3-7.5a6 6 0 0 1 12 0c0 3.9-3 5.3-3 7.5zM9.5 20.5h5" />,
   home: <path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
@@ -367,7 +368,7 @@ export interface MenuItem {
  * symbols are drawn as the pixel pack's emoji that mean the same.
  */
 const PIXEL_FOR: Record<string, string> = {
-  copy: '📋', bin: '🗑️', restore: '♻️', export: '📤', pin: '📌', back: '⬅️', forward: '➡️', widget: '🧩',
+  words: '🔢', copy: '📋', bin: '🗑️', restore: '♻️', export: '📤', pin: '📌', back: '⬅️', forward: '➡️', widget: '🧩',
   template: '📑', close: '❌', tabs: '🗂️', star: '⭐', link: '🔗', plus: '➕', edit: '✏️', search: '🔍',
   settings: '⚙️', home: '🏠',
   '↑': '⬆️', '↓': '⬇️', '⇄': '🔄', '✕': '❌', '☑': '☑️', '▭': '➖', '▦': '🔲', '🗑': '🗑️', '↗': '↗️',
