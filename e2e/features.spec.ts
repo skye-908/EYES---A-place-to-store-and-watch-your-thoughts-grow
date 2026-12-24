@@ -2598,6 +2598,37 @@ test('任務: daily tasks open again each day, to-dos stay done, each on its own
   await expect(page.locator('.task-bar')).toContainText('3');
 });
 
+test('任務: a dialog with many subtasks scrolls inside, its buttons always in reach', async ({ page }) => {
+  await page.goto('/#/tasks');
+  await page.getByRole('tab', { name: '待辦事項' }).click();
+  await page.getByRole('button', { name: '新增任務', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '新增任務' });
+  await dialog.getByRole('textbox', { name: '任務名稱' }).fill('很多子任務');
+  const add = dialog.getByRole('textbox', { name: '新增子任務' });
+  const foot = dialog.locator('.dialog-actions');
+  const height = page.viewportSize()!.height;
+  const inside = async () => {
+    const d = (await dialog.boundingBox())!;
+    const f = (await foot.boundingBox())!;
+    const a = (await add.boundingBox())!;
+    expect(d.y + d.height).toBeLessThanOrEqual(height);
+    expect(f.y + f.height).toBeLessThanOrEqual(d.y + d.height + 1);
+    return { above: a.y >= d.y && a.y + a.height <= f.y + 1 };
+  };
+  await add.click();
+  for (let i = 1; i <= 20; i++) {
+    await page.keyboard.type(`第 ${i} 篇`);
+    await page.keyboard.press('Enter');
+  }
+  // The field for the next one is still in view above the buttons.
+  await expect.poll(async () => (await inside()).above).toBe(true);
+  await dialog.locator('.modal-body').evaluate((el) => (el.scrollTop = 0));
+  await inside();
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.task-card', { hasText: '很多子任務' })).toBeVisible();
+});
+
 test('任務: subtasks of a to-do are the checkboxes on its page', async ({ page }) => {
   await page.goto('/#/tasks');
   await page.getByRole('tab', { name: '待辦事項' }).click();

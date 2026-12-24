@@ -102,7 +102,10 @@ export function revealFocused(expectKbd = 0): void {
   const kbd = Math.max(parseFloat(root.getPropertyValue('--kbd-h')) || 0, expectKbd);
   const vv = window.visualViewport;
   // The visible bottom: above the keyboard and the editing bar (about 56px).
-  const bottom = (vv ? vv.height + vv.offsetTop : window.innerHeight) - kbd - (document.body.classList.contains('editing') || expectKbd ? 56 : 8);
+  let bottom = (vv ? vv.height + vv.offsetTop : window.innerHeight) - kbd - (document.body.classList.contains('editing') || expectKbd ? 56 : 8);
+  // A dialog's buttons stay at its bottom, over what scrolls under them.
+  const foot = el.closest('.modal')?.querySelector<HTMLElement>('.dialog-actions');
+  if (foot && !foot.contains(el)) bottom = Math.min(bottom - foot.offsetHeight, foot.getBoundingClientRect().top);
   const top = 56;
   const gap = 24;
   let delta = 0;

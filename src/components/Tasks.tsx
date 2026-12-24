@@ -1,7 +1,7 @@
 // 任務: 每日任務 (open again every day), and 待辦事項 (done once) under their categories, with subtasks.
 // A tool of the home page with a page of its own. Every one is a task object: its name,
 // icon and description are the card's; see lib/tasks for what else it keeps.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { createObject, setArchived, setRelationValue, updateObject } from '../db/repo';
 import { OPTION_COLORS, type EyesObject, type OptionColor, type SelectOption } from '../db/schema';
@@ -627,6 +627,13 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
   const [subs, setSubs] = useState<Subtask[]>(() => (obj ? subtasksOf(obj) : []));
   const [before] = useState(subs);
   const [newSub, setNewSub] = useState('');
+  // Another subtask pushes the field for the next one down: keep it in view.
+  const addRef = useRef<HTMLInputElement>(null);
+  const hadSubs = useRef(subs.length);
+  useEffect(() => {
+    if (subs.length > hadSubs.current) addRef.current?.scrollIntoView({ block: 'nearest' });
+    hadSubs.current = subs.length;
+  }, [subs.length]);
   const patchSub = (id: string, p: Partial<Subtask>) => setSubs((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const withNew = () => (newSub.trim() ? [...subs, { id: newId('b'), text: newSub.trim(), done: false, indent: 0 }] : subs);
   const [picking, setPicking] = useState(false);
@@ -720,6 +727,7 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
               ))}
               <div className="row gap">
                 <input
+                  ref={addRef}
                   className="input grow"
                   placeholder={tx('新增子任務，按 Enter 加下一個')}
                   aria-label={tx('新增子任務')}
