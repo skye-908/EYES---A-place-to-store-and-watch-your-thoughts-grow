@@ -35,6 +35,7 @@ import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
 import { TemplateBar } from './TemplateBar';
 import { TaskBar } from './Tasks';
+import { getValue } from '../lib/query';
 import { isDone } from '../lib/tasks';
 import { tx } from '../i18n';
 
@@ -72,6 +73,29 @@ export function ObjectPage({ id }: { id: string }) {
         <BrowseBar id={obj.id} />
       </div>
       {relationsOpen && <RelationsPanel obj={obj} />}
+    </div>
+  );
+}
+
+/** Lists the app makes itself, as long as the page is linked (pages from Anytype have them under the title). */
+const LINK_LISTS = ['links', 'backlinks'];
+
+/** One of them under the title: only how many, until it is opened. */
+function FoldedLinks({ obj, rel }: { obj: EyesObject; rel: Relation }) {
+  const ctx = useSpace();
+  const [open, setOpen] = useState(false);
+  const ids = getValue(obj, rel.key, ctx);
+  const n = Array.isArray(ids) ? ids.filter((id) => ctx.objects.has(id)).length : 0;
+  if (!n) return null;
+  return (
+    <div className={`featured-item featured-links ${open ? 'open' : ''}`}>
+      <button className="value" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {rel.name} {n}
+        <span className={`tree-toggle ${open ? 'open' : ''}`}>
+          <Icon name="chevron" size={11} />
+        </span>
+      </button>
+      {open && <ValueEditor obj={obj} rel={rel} />}
     </div>
   );
 }
@@ -184,7 +208,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
           {layout === 'todo' && !obj.isTemplate && <TaskBar obj={obj} />}
           {featured.length > 0 && (
             <div className="featured">
-              {featured.map((r) => (
+              {featured.map((r) => LINK_LISTS.includes(r.key) ? <FoldedLinks key={r.key} obj={obj} rel={r} /> : (
                 <div key={r.key} className="featured-item" title={r.name}>
                   <ValueEditor obj={obj} rel={r} placeholder={r.name} />
                 </div>

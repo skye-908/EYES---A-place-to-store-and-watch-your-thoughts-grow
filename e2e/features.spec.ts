@@ -2634,3 +2634,59 @@ test('a computer with a touch screen: holding a block neither drags nor selects 
   await expect(page.locator('.block-row.dragging')).toHaveCount(0);
   await ctx.close();
 });
+
+test('反向連結 under the title (pages from Anytype): only how many, until opened', async ({ page }) => {
+  await newPageTitled(page, '被連結的頁');
+  await page.waitForTimeout(400);
+  const id = decodeURIComponent(page.url().split('/obj/')[1]);
+  await page.evaluate(async (target) => {
+    const db = await new Promise<IDBDatabase>((res) => {
+      const r = indexedDB.open('eyes');
+      r.onsuccess = () => res(r.result);
+    });
+    const tx = db.transaction('objects', 'readwrite');
+    const s = tx.objectStore('objects');
+    s.get(target).onsuccess = (e) => {
+      const o = (e.target as IDBRequest).result;
+      s.put({ ...o, featuredKeys: ['type', 'backlinks'] });
+      for (let i = 1; i <= 12; i++) s.put({ ...o, id: `obj_from${i}`, name: `來源${i}`, featuredKeys: ['type'], links: [target], blocks: [{ id: `l${i}`, type: 'link', text: '', targetId: target }] });
+    };
+    await new Promise((res) => (tx.oncomplete = res));
+    db.close();
+  }, id);
+  await page.reload();
+  const fold = page.locator('.featured').getByRole('button', { name: '反向連結 12' });
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.featured')).not.toContainText('來源');
+  // The list at the end of the page is still there.
+  await expect(page.locator('.backlinks .backlink')).toHaveCount(12);
+  await fold.click();
+  await expect(page.locator('.featured .chip', { hasText: '來源' })).toHaveCount(12);
+  await fold.click();
+  await expect(page.locator('.featured')).not.toContainText('來源');
+});
+
+test('任務: the compact view shows names and notes only, on the home page and the 任務 page, and stays', async ({ page }) => {
+  await page.goto('/#/tasks');
+  await page.getByRole('button', { name: '新增任務', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '新增任務' });
+  await dialog.getByRole('textbox', { name: '任務名稱' }).fill('撰寫每日報告');
+  await dialog.getByRole('textbox', { name: '任務說明' }).fill('讓自己的記憶不中斷');
+  await dialog.getByLabel('提醒我').check();
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  const card = page.locator('.task-card', { hasText: '撰寫每日報告' });
+  await expect(card.locator('.task-icon')).toBeVisible();
+  await expect(card).toContainText('21:00');
+  await page.getByRole('button', { name: '精簡檢視' }).click();
+  await expect(card.locator('.task-icon')).toHaveCount(0);
+  await expect(card).not.toContainText('21:00');
+  await expect(card).toContainText('讓自己的記憶不中斷');
+  await page.goto('/');
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect(card.locator('.task-icon')).toHaveCount(0);
+  await card.getByRole('checkbox').click();
+  await expect(card.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: '顯示完整卡片' }).click();
+  await expect(card.locator('.task-icon')).toBeVisible();
+});

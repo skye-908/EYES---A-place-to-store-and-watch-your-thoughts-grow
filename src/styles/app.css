@@ -1390,6 +1390,15 @@ button.crumb:hover {
 .featured-item .value-empty {
   color: var(--text-3);
 }
+.featured-links > button.value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+}
+.featured-links.open {
+  flex-basis: 100%;
+}
 .layout-note .page-head {
   padding-top: 40px;
 }
@@ -6438,4 +6447,29 @@ html:not(.font-ready) .splash-text {
 .input.task-time {
   width: auto;
   margin-left: auto;
+}
+
+/* 精簡檢視: names and notes in tight rows */
+.task-card.compact .task-open {
+  padding: 7px 0 7px 12px;
+}
+.task-card.compact .task-name {
+  font-size: 15px;
+}
+.task-card.compact .task-note {
+  font-size: 12.5px;
+}
+.task-card.compact .task-check {
+  width: 52px;
+}
+.task-card.compact .task-box {
+  width: 16px;
+  height: 16px;
+}
+.task-card.compact .task-box svg {
+  width: 14px;
+  height: 11px;
+}
+.task-list:has(> .task-card.compact) {
+  gap: 4px;
 }

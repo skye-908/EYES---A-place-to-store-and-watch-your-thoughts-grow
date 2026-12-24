@@ -25,6 +25,26 @@ import { tx } from '../i18n';
 const PER_CATEGORY = 5;
 const COLLAPSED_KEY = 'eyes-tasks-collapsed';
 const WEEKDAYS = [tx('日'), tx('一'), tx('二'), tx('三'), tx('四'), tx('五'), tx('六')];
+const COMPACT_KEY = 'eyes-tasks-compact';
+/** 精簡檢視: names and notes only. For the home page's card and the page alike, kept on this device. */
+const useCompact = create<{ on: boolean }>(() => ({ on: localStorage.getItem(COMPACT_KEY) === '1' }));
+function CompactButton() {
+  const on = useCompact((s) => s.on);
+  const label = on ? tx('顯示完整卡片') : tx('精簡檢視');
+  return (
+    <button
+      className="icon-btn small"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        localStorage.setItem(COMPACT_KEY, on ? '0' : '1');
+        useCompact.setState({ on: !on });
+      }}
+    >
+      <Icon name={on ? 'gallery' : 'list'} size={16} />
+    </button>
+  );
+}
 const openTasks = () => navigate({ name: 'tasks' });
 
 /** Today, as a day key; changes when the day does, also while the app was in the background. */
@@ -110,14 +130,15 @@ function Check({ on, label, onClick }: { on: boolean; label: string; onClick: ()
 function TaskCard({ obj, cat }: { obj: EyesObject; cat?: SelectOption }) {
   const name = obj.name || tx('未命名');
   const done = isDone(obj);
+  const compact = useCompact((s) => s.on);
   return (
-    <div className={`task-card c-${cat?.color ?? 'none'} ${done ? 'done' : ''}`} role="listitem">
+    <div className={`task-card c-${cat?.color ?? 'none'} ${done ? 'done' : ''} ${compact ? 'compact' : ''}`} role="listitem">
       <button className="task-open" {...openProps(obj.id)}>
-        <span className="task-icon">{obj.icon ? <ObjIcon obj={obj} size={40} /> : <span className="task-emoji"><Emo e={cat?.icon ?? (isDaily(obj) ? '🔁' : '🎯')} /></span>}</span>
+        {!compact && <span className="task-icon">{obj.icon ? <ObjIcon obj={obj} size={40} /> : <span className="task-emoji"><Emo e={cat?.icon ?? (isDaily(obj) ? '🔁' : '🎯')} /></span>}</span>}
         <span className="task-text">
           <span className="task-name">{name}</span>
           {obj.description && <span className="task-note">{obj.description}</span>}
-          <Facts obj={obj} />
+          {!compact && <Facts obj={obj} />}
         </span>
       </button>
       <Check on={done} label={tx('完成：{0}', name)} onClick={() => void setRelationValue(obj.id, 'done', !done)} />
@@ -215,6 +236,7 @@ export function TasksSection() {
         </button>
         <span className="edit-todos-count">{left}</span>
         <span className="grow" />
+        <CompactButton />
         <button className="icon-btn small" aria-label={tx('新增任務')} title={tx('新增任務')} onClick={() => openTaskDialog({})}>
           <Icon name="plus" size={16} />
         </button>
@@ -257,6 +279,8 @@ export function TasksPage() {
             <h1 className="page-title">
               <EmoText text={tx('✅ 任務')} />
             </h1>
+            <span className="grow" />
+            <CompactButton />
             <button className="btn primary" onClick={() => openTaskDialog({ category: chosen ?? '', daily: shelf !== 'goal' })}>
               <Icon name="plus" size={14} /> {tx('新增任務')}
             </button>
