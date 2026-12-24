@@ -20,6 +20,15 @@ try {
   /* no storage */
 }
 
+/**
+ * How much of the screen the on-screen keyboard takes once it is up (when it is not up yet:
+ * as last time, or a guess on the tall side the first time). 0 on a computer.
+ */
+export function expectedKeyboard(): number {
+  if (!window.matchMedia('(pointer: coarse)').matches) return 0;
+  return lastKbd || Math.round(Math.min(window.innerHeight * 0.45, 400));
+}
+
 export function initNativeInsets(): void {
   const w = window as unknown as { EyesInsets?: Bridge; __eyesInsets?: (csv: string) => void };
   let fullHeight = window.innerHeight;

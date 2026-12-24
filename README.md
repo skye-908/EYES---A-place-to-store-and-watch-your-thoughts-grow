@@ -23,6 +23,7 @@ requirement. Backups can be exported and **merged** between devices.
 | **Graph** | Force-directed graph of all links: pan, zoom, pinch, drag, focus neighbours |
 | **Spaces** | Several independent spaces, each with its own types, relations and widgets |
 | **Import from Anytype** | Settings → 從 Anytype 匯入: reads an Any-Block **JSON** export (.zip or its .json files) into its own space on this device — pages, blocks (marks, mentions, colours, tables, columns, files, LaTeX, Mermaid, embeds, bookmarks), types, relations and options, relation blocks (fields shown in the page body), sets and collections with their views, each inline set's own views and filters, the sidebar widgets and each type's default template. Ids follow Anytype's, so importing a newer export updates the same objects. A preview lists what could not be matched exactly (calendar views, "or" filters, relative dates…) |
+| **Reminders** | Android: scheduled by the app itself, kept over restarts and updates (`scripts/EyesReminders.kt`); on a computer they come while EYES is open |
 | **Share to EYES** | Android: share text, links, pictures and files from any app; each becomes a page, listed in the home page's 已分享項目 tool until it is taken off (`scripts/android-share.mjs`) |
 | **Offline & data** | Local IndexedDB storage, persistent-storage request, JSON backup export / import with field- and view-level merge and deletion tombstones, Markdown export |
 | **Platforms** | Windows (MSI / NSIS installer) and Android (APK) via Tauri 2; also runs as an installable offline web app |

@@ -227,7 +227,7 @@ export function ValueEditor({ obj, rel, placeholder = tx('空白'), cell }: { ob
       {pop.anchor && (
         <Popover anchor={pop.anchor} onClose={pop.close} width={rel.format === 'date' ? 260 : 300}>
           {rel.format === 'date' && <DateEditor obj={obj} rel={rel} onClose={pop.close} />}
-          {(rel.format === 'select' || rel.format === 'tag') && <OptionsEditor obj={obj} rel={rel} />}
+          {(rel.format === 'select' || rel.format === 'tag') && <OptionsEditor obj={obj} rel={rel} onClose={pop.close} />}
           {rel.format === 'object' && rel.key === 'type' && <TypeChooser obj={obj} onClose={pop.close} />}
           {rel.format === 'object' && rel.key !== 'type' && <ObjectValueEditor obj={obj} rel={rel} />}
         </Popover>
@@ -308,7 +308,8 @@ function DateEditor({ obj, rel, onClose }: { obj: EyesObject; rel: Relation; onC
   );
 }
 
-function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
+/** The options of a 單選 / 多選 property. One choice closes it (單選); 多選 stays open. */
+function OptionsEditor({ obj, rel, onClose }: { obj: EyesObject; rel: Relation; onClose: () => void }) {
   const ctx = useSpace();
   const live = ctx.relations.get(rel.key) ?? rel;
   const [q, setQ] = useState('');
@@ -327,6 +328,7 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
     if (multi) next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
     else next = selected[0] === id ? null : id;
     void setRelationValue(obj.id, rel.key, next);
+    if (!multi) onClose();
   };
   const create = async () => {
     const label = q.trim();
@@ -334,6 +336,7 @@ function OptionsEditor({ obj, rel }: { obj: EyesObject; rel: Relation }) {
     const opt = await addOption(live.id, label);
     setQ('');
     void setRelationValue(obj.id, rel.key, multi ? [...selected, opt.id] : opt.id);
+    if (!multi) onClose();
   };
 
   return (

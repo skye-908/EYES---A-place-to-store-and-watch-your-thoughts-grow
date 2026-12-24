@@ -173,6 +173,8 @@ function BlockList({
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const blockMenu = usePopover();
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
+  /** The block menu was opened with text selected (or the caret in a linked word): 自動連結 comes first in it. */
+  const [menuSmart, setMenuSmart] = useState<{ range: Range; linked: boolean } | null>(null);
   /** Selection mode (a two-second long-press, or 選取 in the block menu): the selected blocks; null when off. */
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const selectedRef = useRef(selected);
@@ -1000,6 +1002,8 @@ function BlockList({
    */
   const rowTouchStart = (id: string, e: React.TouchEvent<HTMLDivElement>) => {
     if (isSpanning(rootRef.current)) return; // the system's own text selection
+    // A touch on a menu opened from this row reaches here through React, though it is not in the row.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     if (!nested && selected && e.touches.length === 1) {
       rangeTouch(id, e);
       return;
@@ -1077,6 +1081,8 @@ function BlockList({
     const cleanup = () => {
       clearTimeout(timer);
       clearTimeout(selTimer);
+      target0.removeEventListener('touchend', finish);
+      target0.removeEventListener('touchcancel', finish);
       document.removeEventListener('touchmove', move);
       document.removeEventListener('touchend', finish);
       document.removeEventListener('touchcancel', finish);
@@ -1090,6 +1096,10 @@ function BlockList({
       }
     };
     document.addEventListener('touchmove', move, { passive: false });
+    // On what was touched too: if the page redraws it meanwhile (a property just changed),
+    // the finger lifting is only told to that element, and the press would never end.
+    target0.addEventListener('touchend', finish, { passive: false });
+    target0.addEventListener('touchcancel', finish);
     document.addEventListener('touchend', finish, { passive: false });
     document.addEventListener('touchcancel', finish);
     document.addEventListener('selectstart', noSelect);
@@ -1265,10 +1275,10 @@ function BlockList({
   };
 
   /** 自動連結 on the selected word: its main page chosen, or, already linked, its choices. */
-  const smartLink = async () => {
+  const smartLink = async (from?: Range) => {
     const sel = window.getSelection();
-    if (!sel || !sel.rangeCount) return;
-    const range = sel.getRangeAt(0).cloneRange();
+    if (!from && !sel?.rangeCount) return;
+    const range = from ?? sel!.getRangeAt(0).cloneRange();
     const node = range.commonAncestorContainer;
     const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
     const host = el?.closest<HTMLElement>('.editable');
@@ -1630,9 +1640,25 @@ function BlockList({
     return id && list.some((x) => x.id === id) ? id : null;
   };
 
+  /** For the block's menu: the text selected in it, or the linked word the caret is in. */
+  const smartSelection = (el: HTMLElement | null): { range: Range; linked: boolean } | null => {
+    const sel = window.getSelection();
+    if (!el || !sel?.rangeCount) return null;
+    const range = sel.getRangeAt(0).cloneRange();
+    if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return null;
+    const linked =
+      [...el.querySelectorAll('[data-smart]')].some((x) => range.intersectsNode(x)) ||
+      (range.collapsed ? smartRanges.current.some((x) => x.range.isPointInRange(range.startContainer, range.startOffset)) : !!smartTarget(range.toString().trim()));
+    return linked || range.toString().trim() ? { range, linked } : null;
+  };
+
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
     const i = indexOf(b.id);
     const items: (MenuItem | 'sep')[] = [];
+    if (menuSmart) {
+      const { range, linked } = menuSmart;
+      items.push({ label: linked ? tx('連結選項') : tx('自動連結'), icon: '⇢', onClick: () => void smartLink(range) }, 'sep');
+    }
     if (TEXTLIKE.includes(b.type)) {
       for (const it of SLASH_ITEMS.filter((x) => x.type && x.type !== 'divider')) {
         items.push({ label: it.label, icon: it.icon, checked: b.type === it.type, onClick: () => turnInto(b.id, it.type!) });
@@ -1803,6 +1829,7 @@ function BlockList({
                 }}
                 onClick={(e) => {
                   setMenuBlockId(b.id);
+                  setMenuSmart(smartSelection(elOf(b.id)));
                   blockMenu.open(e);
                 }}
               >
@@ -1985,7 +2012,6 @@ function BlockList({
       <FormatBar root={rootRef} onSmart={() => void smartLink()} />
       <MobileBar
         root={rootRef}
-        onSmart={() => void smartLink()}
         onSlash={() => {
           const fid = liveFocus();
           if (!fid) return;
@@ -2008,6 +2034,7 @@ function BlockList({
           const el = elOf(fid);
           if (!el) return;
           setMenuBlockId(fid);
+          setMenuSmart(smartSelection(el));
           blockMenu.openAt(anchorOf(el));
         }}
         onTodo={() => {
@@ -2738,10 +2765,7 @@ function MobileBar({
   onMention,
   onMenu,
   onBlockColor,
-  onSmart,
 }: {
-  /** 自動連結 (text selected) or a linked word's choices (caret in it). */
-  onSmart: () => void;
   /** Colour the whole block (when no text is selected). */
   onBlockColor: (k: 'color' | 'bg', c: OptionColor | null) => void;
   root: React.RefObject<HTMLDivElement | null>;
@@ -2756,22 +2780,6 @@ function MobileBar({
   const [bottom, setBottom] = useState(0);
   const tools = useToolbar((s) => s.tools);
   const [palette, setPalette] = useState<'data-color' | 'data-bg' | null>(null);
-  // Text selected, or the caret in a linked word: the 自動連結 button shows.
-  const [smart, setSmart] = useState<'' | 'sel' | 'in'>('');
-  useEffect(() => {
-    const onSel = () => {
-      const sel = window.getSelection();
-      const n = sel?.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
-      const el = n ? (n.nodeType === 1 ? (n as Element) : n.parentElement) : null;
-      if (!el?.closest('.editable') || !root.current?.contains(el)) return setSmart('');
-      const r = sel!.getRangeAt(0);
-      const host = el.closest('.editable')!;
-      if (el.closest('[data-smart]') || (!r.collapsed && [...host.querySelectorAll('[data-smart]')].some((x) => r.intersectsNode(x)))) return setSmart('in');
-      setSmart(sel && !sel.isCollapsed && sel.toString().trim() ? 'sel' : '');
-    };
-    document.addEventListener('selectionchange', onSel);
-    return () => document.removeEventListener('selectionchange', onSel);
-  }, [root]);
   // The bars above it (previous / next) sit on its top edge, measured: its
   // height depends on the font size and the space for the system's navigation.
   const barRef = useRef<HTMLDivElement>(null);
@@ -2885,11 +2893,6 @@ function MobileBar({
         </div>
       )}
       <div className="mobile-kbd-bar" ref={barRef} style={{ bottom: `calc(${bottom}px + var(--kbd-h, 0px))` }}>
-        {smart && (
-          <button className="kbd-smart" aria-label={smart === 'in' ? tx('連結選項') : tx('自動連結')} {...tapProps(onSmart)}>
-            ⇢ {smart === 'in' ? tx('連結選項') : tx('自動連結')}
-          </button>
-        )}
         {tools.map((id) => btn(id, act[id], (id === 'color' && palette === 'data-color') || (id === 'bg' && palette === 'data-bg')))}
       </div>
     </>

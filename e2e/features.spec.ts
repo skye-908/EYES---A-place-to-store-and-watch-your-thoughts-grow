@@ -1145,9 +1145,13 @@ test('tags get an icon, and a view can show them as icons only', async ({ page }
   await page.locator('.set .grid tbody .name-cell').first().click();
   const panel = page.getByRole('complementary', { name: '關聯' });
   if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
-  await panel.locator('.rel-row', { hasText: '狀態' }).locator('.value, .rel-value, button').last().click();
-  // The option this task has (pick the first if it has none).
-  if (!(await page.locator('.option-row.selected').count())) await page.locator('.option-row').first().locator('.menu-item.grow').click();
+  const open = () => panel.locator('.rel-row', { hasText: '狀態' }).locator('.value, .rel-value, button').last().click();
+  await open();
+  // The option this task has (pick the first if it has none; that closes the list).
+  if (!(await page.locator('.option-row.selected').count())) {
+    await page.locator('.option-row').first().locator('.menu-item.grow').click();
+    await open();
+  }
   const row = page.locator('.option-row.selected').first();
   await row.getByRole('button', { name: '編輯選項' }).click();
   await page.getByRole('button', { name: /選項圖示/ }).first().click();
@@ -1685,10 +1689,17 @@ test('自動連結: once a word has a main page it is a link wherever it appears
       }
     }, word);
   const press = async () => {
-    const b = isMobile(page) ? page.locator('.mobile-kbd-bar').getByRole('button', { name: '自動連結' }) : page.locator('.format-bar .smart-btn');
+    if (isMobile(page)) {
+      // First in the block's ⋮ menu, while text is selected; nothing appears by itself.
+      await expect(page.locator('.mobile-kbd-bar')).not.toContainText('自動連結');
+      await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).tap();
+      await expect(page.locator('.popover .menu-item').first()).toHaveText(/自動連結|連結選項/);
+      await page.locator('.popover .menu-item').first().tap();
+      return;
+    }
+    const b = page.locator('.format-bar .smart-btn');
     await expect(b).toBeVisible();
-    if (isMobile(page)) await b.tap();
-    else await b.dispatchEvent('mousedown');
+    await b.dispatchEvent('mousedown');
   };
   /** The words drawn as links on the page. */
   const linked = () => page.evaluate(() => [...((CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart') ?? [])].map((r) => r.toString()));
@@ -2308,4 +2319,168 @@ test.describe('updates inside the Windows app', () => {
     await expect(page.locator('.update-card')).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).updates.calls)).toEqual([]);
   });
+});
+
+/** A task's page, with its properties beside it. */
+async function taskPanel(page: Page) {
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  await page.locator('.set .grid tbody .name-cell').first().click();
+  const panel = page.getByRole('complementary', { name: '關聯' });
+  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+test('properties: one choice closes a 單選 list; a 多選 list stays open', async ({ page }) => {
+  const panel = await taskPanel(page);
+  const value = (name: string) => panel.locator('.rel-row', { hasText: name }).locator('.value').first();
+  await value('狀態').click();
+  const label = (await page.locator('.option-row:not(.selected) .tag').first().textContent())!;
+  await page.locator('.option-row:not(.selected) .menu-item').first().click();
+  await expect(page.locator('.options-editor')).toHaveCount(0);
+  await expect(value('狀態')).toContainText(label);
+  await value('狀態').click();
+  await page.getByPlaceholder('搜尋或建立選項…').fill('新的狀態');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.options-editor')).toHaveCount(0);
+  await expect(value('狀態')).toContainText('新的狀態');
+  await value('標籤').click();
+  for (const t of ['甲標籤', '乙標籤']) {
+    await page.getByPlaceholder('搜尋或建立標籤…').fill(t);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.option-row.selected', { hasText: t })).toBeVisible();
+  }
+  await page.locator('.option-row.selected .menu-item', { hasText: '甲標籤' }).click();
+  await expect(page.locator('.option-row.selected', { hasText: '甲標籤' })).toHaveCount(0);
+  await expect(page.locator('.options-editor')).toBeVisible();
+});
+
+test('phones: a list of options is where it stays before the keyboard comes, clear of it', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await page.addInitScript(() => localStorage.setItem('eyes.kbdH', '320'));
+  const panel = await taskPanel(page);
+  await panel.locator('.rel-row', { hasText: '狀態' }).locator('.value').first().click();
+  const pop = page.locator('.popover', { has: page.locator('.options-editor') });
+  const box = async () => (await pop.boundingBox())!;
+  await pop.waitFor();
+  await page.waitForTimeout(250); // it fades in
+  const first = await box();
+  const vh = page.viewportSize()!.height;
+  expect(first.y).toBeGreaterThanOrEqual(0);
+  expect(first.y + first.height).toBeLessThanOrEqual(vh - 320);
+  // The keyboard comes up (as MainActivity tells it), then goes.
+  for (const ime of [320, 0]) {
+    await page.evaluate((k) => (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets(`0,0,0,0,${k}`), ime);
+    await page.waitForTimeout(900);
+    expect(await box()).toEqual(first);
+  }
+});
+
+test('phones: a touch whose element goes away meanwhile (a menu closed by it, a redrawn property) does not become a long press', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '長按誤觸');
+  await page.keyboard.type('一段文字');
+  await page.keyboard.press('Enter');
+  await slash(page, '關聯');
+  await page.locator('.popover .menu-item', { hasText: '標籤' }).first().click();
+  const row = page.locator('.block-row', { has: page.locator('.value') }).first();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchEnd', p?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+  // Outside the open list: it closes under the finger.
+  await row.locator('.value').first().click();
+  await expect(page.locator('.options-editor')).toBeVisible();
+  const list = (await page.locator('.popover').boundingBox())!;
+  await touch('touchStart', { x: 200, y: list.y + list.height + 40 });
+  await page.waitForTimeout(60);
+  await touch('touchEnd');
+  await expect(page.locator('.options-editor')).toHaveCount(0);
+  await page.waitForTimeout(1300);
+  await expect(page.locator('.select-bars')).toHaveCount(0);
+  // The value is drawn anew while the finger is on it.
+  const b = (await row.locator('.value').first().boundingBox())!;
+  await touch('touchStart', { x: b.x + 10, y: b.y + b.height / 2 });
+  await row.locator('.value').first().evaluate((el) => el.replaceChildren());
+  await page.waitForTimeout(60);
+  await touch('touchEnd');
+  await page.waitForTimeout(1300);
+  await expect(page.locator('.select-bars')).toHaveCount(0);
+  await expect(page.locator('.touch-dragging')).toHaveCount(0);
+});
+
+test('phones: text selected with the keyboard (Gboard arrows) leaves the focus where it is', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await newPageTitled(page, '鍵盤選字');
+  await page.keyboard.type('用箭頭選取文字');
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => {
+    const w = window as unknown as { moves: number };
+    w.moves = 0;
+    for (const t of ['focusin', 'focusout']) document.addEventListener(t, () => w.moves++);
+  });
+  const bar = page.locator('.mobile-kbd-bar');
+  const before = await bar.innerHTML();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await page.waitForTimeout(400);
+  expect(await selected(page)).toBe('取文字');
+  expect(await page.evaluate(() => (window as unknown as { moves: number }).moves)).toBe(0);
+  await expect(page.locator('.editor[data-span]')).toHaveCount(0);
+  expect(await bar.innerHTML()).toBe(before);
+});
+
+test('Android: reminders go to the system (EyesReminders.kt), with one to try and what stands in their way', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/140 Mobile' });
+    let cb = 0;
+    w.sent = [];
+    w.state = { next: 0, allowed: true, exact: true, restricted: true };
+    w.EyesReminders = {
+      sync: () =>
+        setTimeout(() => {
+          const d = JSON.parse(JSON.stringify(w.__eyesReminders()));
+          w.sent.push(d);
+          const times = d.items.map((i: any) => i.at).filter((t: number) => t > Date.now());
+          w.__eyesRemindersStatus({ ...w.state, next: times.length ? Math.min(...times) : 0 });
+        }, 20),
+    };
+    w.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => ++cb, unregisterCallback: () => undefined, invoke: async (c: string) => (c.includes('is_permission_granted') ? true : null) };
+    w.Notification = class { static permission = 'granted'; };
+  });
+  await newPageTitled(page, '提醒頁');
+  await page.keyboard.type('要記得改');
+  await page.waitForTimeout(400);
+  if (isMobile(page)) await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).tap();
+  else {
+    const line = page.locator('.block-row', { hasText: '要記得改' });
+    await line.hover();
+    await line.getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '稍後回來...' }).click();
+  const dlg = page.getByRole('alertdialog', { name: '稍後回來...' });
+  await dlg.locator('input[type="datetime-local"]').fill('2099-01-02T03:04');
+  await dlg.getByRole('button').last().click();
+  const last = () => page.evaluate(() => (window as any).sent.at(-1));
+  await expect.poll(async () => (await last())?.items.length, { timeout: 8000 }).toBe(1);
+  const d = await last();
+  expect(d.items[0].at).toBe(await page.evaluate(() => new Date(2099, 0, 2, 3, 4).getTime()));
+  expect(d.daily).toMatchObject({ hour: 21, minute: 0 });
+  expect(d.daily.body).toContain('1');
+  await page.locator('.page-scroll').first().waitFor();
+  await page.goto('/#/');
+  await page.getByRole('button', { name: '提醒設定' }).first().click();
+  const set = page.locator('.reminder-settings');
+  await expect(set).toContainText('下一次提醒：2099-01-02 03:04');
+  await expect(set).toContainText('手機限制了 EYES 在背景活動');
+  await expect(set).not.toContainText('手機關閉了 EYES 的通知');
+  await set.getByRole('button', { name: '30 秒後提醒我' }).click();
+  await expect.poll(async () => (await last()).items.length).toBe(2);
+  const wait = (await last()).items[1].at - Date.now();
+  expect(wait).toBeGreaterThan(20_000);
+  expect(wait).toBeLessThanOrEqual(30_000);
+  await set.getByRole('button', { name: '手機的 App 設定' }).click();
+  await expect.poll(async () => (await last()).settings).toBe(true);
 });

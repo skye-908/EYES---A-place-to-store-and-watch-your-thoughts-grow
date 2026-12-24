@@ -5860,16 +5860,6 @@ html:not(.font-ready) .splash-text {
 .fmt-btn.smart-btn {
   font-weight: 700;
 }
-.kbd-smart {
-  flex: none;
-  padding: 0 10px;
-  margin-right: 4px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-  white-space: nowrap;
-}
 
 /* Choosing a template (like Anytype): a sheet from the bottom, a card per template with its preview. */
 .sheet-backdrop {
@@ -6167,4 +6157,20 @@ html:not(.font-ready) .splash-text {
 .update-steps {
   margin: 0 0 12px;
   padding-left: 22px;
+}
+
+/* Reminders on the phone: how they stand */
+.reminder-status {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.reminder-status p {
+  margin: 0;
+}
+.reminder-status .warn {
+  color: var(--c-red);
 }

@@ -36,6 +36,8 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
     let hadRange = false;
     let composing = false;
     let timer = 0;
+    /** When a finger last touched the text. */
+    let touchedAt = 0;
     let before: HTMLElement[] = [];
 
     /** The text box being edited, if it can be part of one big box. */
@@ -119,6 +121,7 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
     // Ready before the system's long-press (0.5 s) selects a word.
     const onTouchStart = (e: TouchEvent) => {
       clearTimeout(timer);
+      touchedAt = Date.now();
       if (on && !hadRange) exit();
       const el = editing();
       if (!el || e.touches.length !== 1 || !el.contains(e.target as Node) || !el.textContent) return;
@@ -129,7 +132,9 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       const sel = window.getSelection();
       const range = !!sel?.rangeCount && !sel.isCollapsed;
       if (!on) {
-        if (range && !composing && editing()?.contains(sel!.anchorNode)) enter();
+        // Only for text selected by finger (a double tap). Moving the focus starts the keyboard's
+        // connection again, and Gboard's own selection tools (the arrows) stop when that happens.
+        if (range && !composing && Date.now() - touchedAt < 800 && editing()?.contains(sel!.anchorNode)) enter();
         if (on) hadRange = true;
         return;
       }

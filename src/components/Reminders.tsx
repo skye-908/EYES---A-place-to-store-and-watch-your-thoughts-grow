@@ -8,7 +8,9 @@ import { create } from 'zustand';
 import { getMeta, setMeta } from '../db/db';
 import { isTauri } from '../lib/platform';
 import { Modal } from './common';
+import { useUI } from '../state/ui';
 import { useEditTodoGroups } from './EditTodos';
+import { hasNativeReminders, openAndroidSettings, refreshReminderStatus, setReminders, testReminder, useReminderStatus } from '../lib/reminders';
 import { tx } from '../i18n';
 
 export interface ReminderSettings {
@@ -21,7 +23,6 @@ export interface ReminderSettings {
 
 const DEFAULTS: ReminderSettings = { summaryOn: true, time: '21:00', message: tx('還有【{n}】個條目還沒編輯，今天要不要動筆？') };
 const KEY = 'reminders';
-const SUMMARY_ID = 900001;
 
 export const loadReminderSettings = async (): Promise<ReminderSettings> => ({ ...DEFAULTS, ...(await getMeta<Partial<ReminderSettings>>(KEY, {})) });
 
@@ -51,7 +52,7 @@ export async function ensureNotifyPermission(): Promise<boolean> {
 async function notifyNow(title: string, body: string): Promise<void> {
   if (isTauri()) {
     const n = await import('@tauri-apps/plugin-notification');
-    if (await n.isPermissionGranted()) n.sendNotification({ title, body, ...LOOK });
+    if (await n.isPermissionGranted()) n.sendNotification({ title, body, ...(isAndroid() ? LOOK : {}) });
   } else if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
 }
 
@@ -84,22 +85,20 @@ async function schedule(items: Item[], left: number): Promise<void> {
   const s = await loadReminderSettings();
   const now = Date.now();
   const future = items.filter((i) => i.at > now);
-  if (isTauri() && isAndroid()) {
-    const n = await import('@tauri-apps/plugin-notification');
-    if (!(await n.isPermissionGranted())) return;
+  const [h, m] = s.time.split(':').map(Number);
+  if (isTauri() && isAndroid() && hasNativeReminders()) {
+    // Up to 0.3.39 the notification plugin scheduled them: take its ones back.
     const before = await getMeta<number[]>('reminders.ids', []);
-    if (before.length) await n.cancel(before);
-    const ids: number[] = [];
-    for (const i of future) {
-      n.sendNotification({ id: i.id, title: tx('該編輯「{0}」了', i.name), body: i.note || tx('稍後回來的提醒'), schedule: n.Schedule.at(new Date(i.at), false, true), ...LOOK });
-      ids.push(i.id);
+    if (before.length) {
+      const n = await import('@tauri-apps/plugin-notification');
+      await n.cancel(before).catch(() => {});
+      await setMeta('reminders.ids', []);
     }
-    if (s.summaryOn && left > 0) {
-      const [h, m] = s.time.split(':').map(Number);
-      n.sendNotification({ id: SUMMARY_ID, title: tx('EYES 繼續編輯'), body: summaryText(s, left), schedule: n.Schedule.interval({ hour: h, minute: m }, true), ...LOOK });
-      ids.push(SUMMARY_ID);
-    }
-    await setMeta('reminders.ids', ids);
+    setReminders({
+      channel: tx('稍後回來的提醒'),
+      items: items.map((i) => ({ id: i.id, at: i.at, title: tx('該編輯「{0}」了', i.name), body: i.note || tx('稍後回來的提醒') })),
+      daily: s.summaryOn && left > 0 ? { hour: h, minute: m, title: tx('EYES 繼續編輯'), body: summaryText(s, left) } : null,
+    });
     return;
   }
   // The computer (and the browser): timers while the app is open.
@@ -108,11 +107,15 @@ async function schedule(items: Item[], left: number): Promise<void> {
     timers.push(window.setTimeout(() => void notifyNow(tx('該編輯「{0}」了', i.name), i.note || tx('稍後回來的提醒')), i.at - now));
   }
   if (s.summaryOn && left > 0) {
-    const [h, m] = s.time.split(':').map(Number);
     const next = new Date();
     next.setHours(h, m, 0, 0);
     if (next.getTime() <= now) next.setDate(next.getDate() + 1);
-    timers.push(window.setTimeout(() => void notifyNow(tx('EYES 繼續編輯'), summaryText(s, left)), next.getTime() - now));
+    timers.push(
+      window.setTimeout(() => {
+        void notifyNow(tx('EYES 繼續編輯'), summaryText(s, left));
+        void schedule(items, left); // tomorrow's
+      }, next.getTime() - now),
+    );
   }
 }
 
@@ -142,6 +145,17 @@ function ReminderSettingsDialog({ left }: { left: number }) {
   useEffect(() => {
     void loadReminderSettings().then(setS);
   }, []);
+  const native = hasNativeReminders();
+  const status = useReminderStatus((x) => x.status);
+  useEffect(() => {
+    if (!native) return;
+    refreshReminderStatus();
+    // Back from Android's settings.
+    const onShow = () => document.visibilityState === 'visible' && refreshReminderStatus();
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, [native]);
+  const showToast = useUI((x) => x.showToast);
   const close = () => useReminderUI.setState({ open: false });
   if (!s) return null;
   const save = async () => {
@@ -166,6 +180,32 @@ function ReminderSettingsDialog({ left }: { left: number }) {
         </label>
         <p className="muted small">{tx('預覽：')}{summaryText(s, left)}</p>
         <p className="muted small">{tx('個別條目的提醒時間，在條目的「修改稍後回來…」裡設定。')}{isTauri() && !isAndroid() ? tx('電腦版在 EYES 開著時提醒。') : ''}</p>
+        {native && status && (
+          <div className="reminder-status">
+            <p className="small">{status.next ? tx('下一次提醒：{0}', localInput(status.next).replace('T', ' ')) : tx('目前沒有排定的提醒')}</p>
+            {!status.allowed && <p className="small warn">{tx('手機關閉了 EYES 的通知，提醒不會出現。')}</p>}
+            {status.restricted && <p className="small warn">{tx('手機限制了 EYES 在背景活動，關掉 App 後提醒不會出現。')}</p>}
+            {!status.exact && <p className="small warn">{tx('手機不允許準時提醒，可能會晚一些才出現。')}</p>}
+            <p className="muted small">{tx('如果關掉 EYES 後收不到，請在手機的 App 設定把電池用量改為「不受限制」，並允許自動啟動（部分品牌才有）。')}</p>
+            <div className="row gap wrap">
+              <button
+                className="btn small"
+                onClick={() =>
+                  void ensureNotifyPermission().then((ok) => {
+                    if (!ok) return refreshReminderStatus();
+                    testReminder(30, tx('EYES 測試提醒'), tx('提醒可以準時出現了。'));
+                    showToast(tx('30 秒後會有一個提醒，可以先關掉 EYES 試試'));
+                  })
+                }
+              >
+                {tx('30 秒後提醒我')}
+              </button>
+              <button className="btn small ghost" onClick={openAndroidSettings}>
+                {tx('手機的 App 設定')}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="row gap end dialog-actions">
           <button className="btn ghost" onClick={() => void ensureNotifyPermission().then((ok) => (ok ? notifyNow(tx('EYES 繼續編輯'), summaryText(s, left)) : undefined))}>
             {tx('測試通知')}

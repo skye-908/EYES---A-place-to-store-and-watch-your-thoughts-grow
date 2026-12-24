@@ -6,6 +6,7 @@ import { fileRef, useFile } from './useFile';
 import { PIXYMOJI } from '../data/pixymoji';
 import { NOTO_PIXEL } from '../data/notoPixel';
 import { useUI } from '../state/ui';
+import { expectedKeyboard } from '../lib/insets';
 import { tx } from '../i18n';
 
 // ---------------------------------------------------------------- icons
@@ -275,21 +276,22 @@ export function Popover({
   useBackClose(backClose, onClose);
   const [pos, setPos] = useState<{ left: number; top: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
 
-  // Placed again when the keyboard opens or closes (the room left changes).
-  const [viewTick, setViewTick] = useState(0);
+  // Placed once, before it is first drawn, and then it stays where it is: the keyboard its
+  // search field is about to open is counted already, and one that closes moves nothing.
+  // Only a new anchor or a turned screen places it again.
+  const [turned, setTurned] = useState(0);
   useEffect(() => {
-    const vv = window.visualViewport;
-    const bump = () => setViewTick((n) => n + 1);
-    vv?.addEventListener('resize', bump);
-    window.addEventListener('resize', bump);
-    const t = window.setInterval(bump, 400); // the keyboard inset can change without a resize (Android)
-    const stop = window.setTimeout(() => clearInterval(t), 1600);
-    return () => {
-      vv?.removeEventListener('resize', bump);
-      window.removeEventListener('resize', bump);
-      clearInterval(t);
-      clearTimeout(stop);
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    const onResize = () => {
+      // On a phone a change of height alone is the keyboard.
+      if (window.innerWidth === w && (window.innerHeight === h || window.matchMedia('(pointer: coarse)').matches)) return;
+      w = window.innerWidth;
+      h = window.innerHeight;
+      setTurned((n) => n + 1);
     };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   useLayoutEffect(() => {
@@ -301,7 +303,13 @@ export function Popover({
     const css = getComputedStyle(document.documentElement);
     const px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
     const vv = window.visualViewport;
-    const bottom = Math.min(vv ? vv.offsetTop + vv.height : vh, vh - px('--kbd-h'), vh - px('--kbdbar-top'));
+    const visible = vv ? vv.offsetTop + vv.height : vh;
+    const up = px('--kbd-h') > 0 || visible < vh - 100;
+    // Its own text field has the focus already (autoFocus): the keyboard is coming.
+    const a = document.activeElement;
+    const types = !!a && el.contains(a) && a.matches('textarea, input:not([type="date"], [type="checkbox"], [type="range"], [type="color"], [type="file"])');
+    const coming = !up && types ? expectedKeyboard() : 0;
+    const bottom = Math.min(visible, vh - px('--kbd-h'), vh - px('--kbdbar-top'), vh - coming);
     const w = Math.min(width, vw - 16);
     let left = placement === 'right' ? anchor.x + (anchor.w ?? 0) + 4 : anchor.x;
     let top = placement === 'right' ? anchor.y : anchor.y + (anchor.h ?? 0) + 6;
@@ -309,16 +317,17 @@ export function Popover({
     // Its full height (not cut short by the last placement).
     const h = el.scrollHeight + (el.offsetHeight - el.clientHeight);
     const spaceBelow = bottom - top - 8;
-    const above = anchor.y - 6;
+    // An anchor the keyboard will cover: above it, but still above the keyboard.
+    const above = Math.min(anchor.y - 6, bottom - 8);
     const spaceAbove = above - 8;
     if (h > spaceBelow && spaceAbove > spaceBelow) {
       // Flip above the anchor.
       top = Math.max(8, above - h);
-      setPos({ left, top, maxH: spaceAbove });
+      setPos({ left, top, maxH: Math.max(above, bottom - 8) - top });
     } else {
       setPos({ left, top, maxH: Math.max(Math.min(120, spaceBelow), spaceBelow) });
     }
-  }, [anchor.x, anchor.y, anchor.w, anchor.h, width, placement, viewTick]);
+  }, [anchor.x, anchor.y, anchor.w, anchor.h, width, placement, turned]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());
