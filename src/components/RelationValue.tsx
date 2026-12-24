@@ -3,6 +3,7 @@ import type { EyesObject, OptionColor, Relation, RelationValue } from '../db/sch
 import { OPTION_COLORS } from '../db/schema';
 import { addOption, changeType, setRelationValue, updateRelation } from '../db/repo';
 import { getValue, isEmpty } from '../lib/query';
+import { useKept } from '../lib/useKept';
 import { useSpace } from '../state/space';
 import { openObject, navigate } from '../state/router';
 import { EmojiPicker, Emo, Icon, Modal, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
@@ -242,13 +243,17 @@ function InlineInput({ obj, rel, onDone }: { obj: EyesObject; rel: Relation; onD
   const [text, setText] = useState(cur == null ? '' : String(cur));
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
-  const save = () => {
+  const kept = useKept();
+  const write = (text: string) => {
     let value: RelationValue = text.trim();
     const numeric = rel.format === 'number' || rel.format === 'progress';
     if (numeric) value = text.trim() === '' ? null : Number(text);
     if (numeric && Number.isNaN(value)) value = null;
     if (rel.format === 'url' && value && !/^[a-z]+:/i.test(String(value))) value = `https://${value}`;
     if (value !== cur) void setRelationValue(obj.id, rel.key, value === '' ? null : value);
+  };
+  const done = () => {
+    kept.flush();
     onDone();
   };
   return (
@@ -257,12 +262,21 @@ function InlineInput({ obj, rel, onDone }: { obj: EyesObject; rel: Relation; onD
       className="input value-input"
       type={rel.format === 'number' || rel.format === 'progress' ? 'number' : rel.format === 'email' ? 'email' : rel.format === 'phone' ? 'tel' : 'text'}
       value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={save}
+      onChange={(e) => {
+        const v = e.target.value;
+        setText(v);
+        // Not a number yet ("-", "1e"): what was there stays.
+        if (e.target.validity.badInput) kept.drop();
+        else kept.touch(() => write(v));
+      }}
+      onBlur={done}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') save();
-        if (e.key === 'Escape') onDone();
+        if (e.key === 'Enter') done();
+        if (e.key === 'Escape') {
+          kept.drop();
+          onDone();
+        }
       }}
     />
   );
@@ -510,7 +524,6 @@ const openProgressSettings = new Set<string>();
  */
 export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) {
   const ctx = useSpace();
-  const [min] = progressRange(rel);
   const raw = getValue(obj, rel.key, ctx);
   const value = isEmpty(raw) ? null : Number(raw);
   const shown = value === null ? '' : formatProgress(rel, value);
@@ -522,9 +535,22 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
     else openProgressSettings.delete(openKey);
     setEditState(v);
   };
-  const num = (v: string, fallback: number) => {
-    const n = Number(v);
-    return v.trim() !== '' && Number.isFinite(n) ? n : fallback;
+  // Typed: on the bar at once, saved after a pause (the keyboard put away or a swipe to
+  // the next page takes no focus from the field).
+  const [typed, setTyped] = useState<number | null>();
+  const field = useRef<HTMLInputElement>(null);
+  const kept = useKept();
+  useEffect(() => setTyped((t) => (t === value ? undefined : t)), [value]);
+  // Not controlled: the field keeps what is typed ("4.", "4.0"), and shows the saved number when left.
+  useEffect(() => {
+    if (field.current && field.current !== document.activeElement) field.current.value = shown;
+  }, [shown]);
+  const onType = (el: HTMLInputElement) => {
+    const t = el.value.trim();
+    const n = t === '' ? null : Number(t);
+    if (el.validity.badInput || (n !== null && !Number.isFinite(n))) return;
+    setTyped(n);
+    kept.touch(() => void setRelationValue(obj.id, rel.key, n), 400);
   };
   return (
     <div className="progress-block progress-rel" onKeyDown={(e) => e.stopPropagation()}>
@@ -533,7 +559,7 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
           <span className="rel-icon">{FORMAT_ICON.progress}</span> {rel.name}
         </span>
         <input
-          key={`v${value}:${rel.decimals}`}
+          ref={field}
           className="progress-value"
           type="number"
           inputMode="decimal"
@@ -541,11 +567,11 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
           aria-label={tx('{0}數值', rel.name)}
           placeholder="—"
           defaultValue={shown}
+          onInput={(e) => onType(e.currentTarget)}
           onBlur={(e) => {
-            const t = e.target.value.trim();
-            if (t === shown) return;
-            const n = t === '' ? null : num(t, value ?? min);
-            if (n !== value) void setRelationValue(obj.id, rel.key, n);
+            kept.flush();
+            const n = typed === undefined ? value : typed;
+            e.target.value = n === null ? '' : formatProgress(rel, n);
           }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
@@ -554,7 +580,7 @@ export function ProgressValue({ obj, rel }: { obj: EyesObject; rel: Relation }) 
         </button>
       </div>
       <div className="progress-meter-row">
-        <ProgressMeter rel={rel} value={value} big />
+        <ProgressMeter rel={rel} value={typed === undefined ? value : typed} big />
       </div>
       {edit && <ProgressRangeEditor rel={rel} />}
     </div>

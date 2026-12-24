@@ -10,6 +10,7 @@ import { fileKind, formatSize } from '../../lib/files';
 import { allBlocks } from '../../lib/blocks';
 import { openBinaryFiles, saveBinaryFile, type PickKind } from '../../lib/platform';
 import { escapeHtml, htmlToText } from '../../lib/sanitize';
+import { useKept } from '../../lib/useKept';
 import { useSpace } from '../../state/space';
 import { useUI } from '../../state/ui';
 import { EmoText, Icon, ObjIcon, relativeTime } from '../common';
@@ -643,7 +644,16 @@ export function TocBlock({ id, blocks }: { id: string; blocks: Block[] }) {
 export function ProgressBlock({ block: b, patch }: BlockProps) {
   const min = b.min ?? 0;
   const max = b.max ?? 100;
-  const value = b.value ?? min;
+  // Shown on the bar while it is typed; saved with the page (see ProgressValue).
+  const [typed, setTyped] = useState<number>();
+  const kept = useKept();
+  const saved = b.value ?? min;
+  const value = typed ?? saved;
+  useEffect(() => setTyped((t) => (t === saved ? undefined : t)), [saved]);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (field.current && field.current !== document.activeElement) field.current.value = String(saved);
+  }, [saved]);
   const span = max - min;
   const pct = span > 0 ? Math.max(0, Math.min(100, ((value - min) / span) * 100)) : 0;
   const [edit, setEdit] = useState(false);
@@ -656,15 +666,22 @@ export function ProgressBlock({ block: b, patch }: BlockProps) {
       <div className="progress-top">
         <SubText id={`${b.id}:label`} html={b.text} placeholder={tx('名稱')} className="progress-label" onChange={(text) => patch({ text })} />
         <input
-          key={`v${value}`}
+          ref={field}
           className="progress-value"
           type="number"
           inputMode="decimal"
           aria-label={tx('數值')}
-          defaultValue={value}
+          defaultValue={saved}
+          onInput={(e) => {
+            const t = e.currentTarget.value.trim();
+            const n = Number(t);
+            if (t === '' || !Number.isFinite(n)) return;
+            setTyped(n);
+            kept.touch(() => patch({ value: n }), 400);
+          }}
           onBlur={(e) => {
-            const n = num(e.target.value, value);
-            if (n !== value) patch({ value: n });
+            kept.flush();
+            e.target.value = String(value);
           }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />

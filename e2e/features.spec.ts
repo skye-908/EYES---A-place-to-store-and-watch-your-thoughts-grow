@@ -392,6 +392,49 @@ test('數字條 properties: the range is set on the property and shared; pages s
   await expect(page.locator('.rel-table-sub', { hasText: '「好感度」' }).getByLabel('上限')).toHaveValue('60');
 });
 
+test('數字條: a number typed shows on the bar at once and is kept without leaving the field', async ({ page }) => {
+  await newPageTitled(page, '數值頁');
+  for (const [i, name] of ['好感度', '體力'].entries()) {
+    if (i) await page.locator('.editor .editable').last().click();
+    await slash(page, '數字條');
+    const d = page.getByRole('alertdialog');
+    await expect(d).toBeVisible();
+    if (await d.getByRole('option').count()) await d.getByRole('option', { name: /新增數字條屬性/ }).click();
+    await d.getByRole('textbox').fill(name);
+    await d.getByRole('button', { name: '建立' }).click();
+    await expect(page.locator('.progress-rel')).toHaveCount(i + 1);
+  }
+  const url = page.url();
+  const field = (name: string) => page.getByLabel(`${name}數值`);
+  const meter = (i: number) => page.locator('.progress-rel').nth(i).getByRole('meter');
+  // Shown while typing; the field keeps the focus and what is typed.
+  await field('好感度').click();
+  await page.keyboard.type('4');
+  await expect(meter(0)).toHaveAttribute('aria-valuenow', '4');
+  await page.waitForTimeout(900);
+  await page.keyboard.type('2');
+  await expect(field('好感度')).toBeFocused();
+  await expect(field('好感度')).toHaveValue('42');
+  await expect(meter(0)).toHaveAttribute('aria-valuenow', '42');
+  // To another page at once, as a swipe or the back gesture does: nothing took the focus away.
+  await page.evaluate(() => (location.hash = '#/tasks'));
+  await expect(field('好感度')).toHaveCount(0);
+  await page.evaluate((u) => (location.hash = new URL(u).hash), url);
+  await expect(field('好感度')).toHaveValue('42');
+  await expect(meter(0)).toHaveAttribute('aria-valuenow', '42');
+  // One right after the other: both are kept, also when the app is closed on the second.
+  await field('好感度').fill('55');
+  await field('體力').fill('70');
+  await page.waitForTimeout(900);
+  await page.reload();
+  await expect(field('好感度')).toHaveValue('55');
+  await expect(field('體力')).toHaveValue('70');
+  // Emptied: no value.
+  await field('體力').fill('');
+  await field('體力').press('Enter');
+  await expect(meter(1)).not.toHaveAttribute('aria-valuenow', '70');
+});
+
 /** Drag a card by its ⠿ grip onto another card (pointer events, as a finger or the mouse sends them). */
 async function dragCard(page: Page, grip: string, onto: string, where: 'above' | 'below') {
   const from = (await page.getByLabel(grip).boundingBox())!;

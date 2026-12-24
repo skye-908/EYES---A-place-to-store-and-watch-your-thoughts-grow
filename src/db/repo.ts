@@ -183,22 +183,25 @@ async function defaultTemplate(typeIdValue: Id): Promise<EyesObject | undefined>
   return tpls.find((t) => t.isTemplate && !t.deletedAt && t.relations.__defaultTemplate === true);
 }
 
-export async function updateObject(id: Id, patch: Partial<EyesObject>): Promise<void> {
+/** `change`: what to set, or worked out from the object as it is when it is written. */
+export async function updateObject(id: Id, change: Partial<EyesObject> | ((cur: EyesObject) => Partial<EyesObject> | null)): Promise<void> {
   const dev = await getDeviceId();
   // Read and write in one transaction: two updates of one object at once (an edit and
   // the 編輯紀錄 count on the home page) must not overwrite each other.
   const done = await db.transaction('rw', [db.objects, db.relations], async () => {
     const cur = await db.objects.get(id);
     if (!cur) return null;
+    const patch = typeof change === 'function' ? change(cur) : change;
+    if (!patch) return null;
     const t = now();
     const next: EyesObject = { ...cur, ...patch, updatedAt: t, device: dev };
     next.clock = stampChanges(cur, next, t);
     if (patch.blocks || patch.relations || patch.items) next.links = computeLinks(next, await relationMap(cur.spaceId));
     await db.objects.put(next);
-    return { cur, next };
+    return { cur, next, patch };
   });
   if (!done) return;
-  const { cur, next } = done;
+  const { cur, next, patch } = done;
   // 版本記錄: the page as it was before this edit (at most every 10 minutes).
   if (!cur.isHome && (patch.blocks || patch.name !== undefined || patch.icon !== undefined || patch.relations) && versionSig(cur) !== versionSig(next)) {
     await saveVersion(cur, 'edit').catch(() => false);
@@ -444,13 +447,15 @@ export async function setBlocks(id: Id, blocks: Block[]): Promise<void> {
 }
 
 export async function setRelationValue(id: Id, key: string, value: RelationValue): Promise<void> {
-  const cur = await db.objects.get(id);
-  if (!cur) return;
   if (key === 'name' || key === 'description') {
     await updateObject(id, { [key]: String(value ?? '') });
     return;
   }
-  await updateObject(id, { relations: key === 'done' ? doneChange(cur.relations, value) : { ...cur.relations, [key]: value } });
+  // From the page as it is when this is written: two properties set at once are both kept.
+  await updateObject(id, (cur) => {
+    if (key === 'done') return { relations: doneChange(cur.relations, value) };
+    return (cur.relations[key] ?? null) === value ? null : { relations: { ...cur.relations, [key]: value } };
+  });
 }
 
 export async function touchOpened(id: Id): Promise<void> {

@@ -149,6 +149,9 @@ function onLocation() {
   direction = 'back'; // a popstate is the back (or forward) button
   if (next === target) return;
   target = next;
+  // A field being edited saves when it loses the focus; going away does not take it by itself.
+  const el = document.activeElement;
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.blur();
   rememberScroll(shown);
   const after = () => (dir === 'back' ? restoreScroll(next) : ++restoring);
   const commit = () => {
