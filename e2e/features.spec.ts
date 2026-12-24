@@ -250,7 +250,7 @@ test('稍後回來: mark a block, named after its headings; listed in 繼續編�
   await expect(page.getByRole('region', { name: '繼續編輯...' }).locator('.edit-todo-item')).toHaveCount(0);
 });
 
-test('稍後回來: up to three pinned on top, five more on home, 顯示更多 opens the 繼續編輯 page', async ({ page }) => {
+test('稍後回來: three at most on home, pinned or not, 顯示更多 opens the 繼續編輯 page', async ({ page }) => {
   test.setTimeout(90_000);
   await newPageTitled(page, '長篇');
   const lines = ['第一段', '第二段', '第三段', '第四段', '第五段', '第六段', '第七段', '第八段', '第九段', '第十段'];
@@ -275,14 +275,28 @@ test('稍後回來: up to three pinned on top, five more on home, 顯示更多 o
   await page.goto('/');
   const section = page.getByRole('region', { name: '繼續編輯...' });
   await expect(section.getByRole('group', { name: '已釘選' }).locator('.edit-todo-name')).toHaveText(['第三段', '第二段', '第一段']);
-  await expect(section.getByRole('group', { name: '稍後回來' }).locator('.edit-todo-name')).toHaveText(['第十段', '第九段', '第八段', '第七段', '第六段']);
+  await expect(section.locator('.edit-todo-item')).toHaveCount(3);
   await expect(section.locator('.edit-todos-count')).toHaveText('10');
-  await section.getByRole('button', { name: /顯示更多（還有 2 個）/ }).click();
+  // 編輯提示: switched off, and stays off.
+  await expect(section.locator('.edit-todo-prompt')).toBeVisible();
+  await section.getByRole('button', { name: '編輯提示' }).click();
+  await expect(section.locator('.edit-todo-prompt')).toHaveCount(0);
+  await page.reload();
+  await expect(section.getByRole('button', { name: '編輯提示' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(section.locator('.edit-todo-prompt')).toHaveCount(0);
+  await section.getByRole('button', { name: '編輯提示' }).click();
+  await expect(section.locator('.edit-todo-prompt')).toBeVisible();
+  // One unpinned: the latest of the rest takes its place.
+  await section.getByRole('button', { name: '取消釘選：第一段' }).click();
+  await expect(section.locator('.edit-todo-name')).toHaveText(['第三段', '第二段', '第十段']);
+  await section.getByRole('button', { name: '釘選：第十段' }).click();
+  await section.getByRole('button', { name: '取消釘選：第十段' }).click();
+  await section.getByRole('button', { name: /顯示更多（還有 7 個）/ }).click();
   await expect(page).toHaveURL(/#\/continue$/);
   const stats = page.getByRole('group', { name: '統計' });
   await expect(stats).toContainText('10待編輯區塊');
   await expect(stats).toContainText('1頁面');
-  await expect(stats).toContainText('3/3已釘選');
+  await expect(stats).toContainText('2/3已釘選');
   // Not under a sidebar page: 其他, folding like a widget.
   const other = page.getByRole('group', { name: '其他' });
   await expect(other.locator('.edit-todo-item')).toHaveCount(10);
@@ -291,8 +305,10 @@ test('稍後回來: up to three pinned on top, five more on home, 顯示更多 o
   await other.getByRole('button', { name: '展開 其他' }).click();
   // Unpin one from the page, pin another.
   await page.getByRole('region', { name: '已釘選' }).getByRole('button', { name: '取消釘選：第二段' }).click();
-  await expect(stats).toContainText('2/3已釘選');
+  await expect(stats).toContainText('1/3已釘選');
   await other.getByRole('button', { name: '釘選：第十段' }).click();
+  await expect(stats).toContainText('2/3已釘選');
+  await other.getByRole('button', { name: '釘選：第八段' }).click();
   await expect(stats).toContainText('3/3已釘選');
   await other.getByRole('button', { name: '釘選：第九段' }).click();
   await expect(page.getByText('最多釘選 3 個')).toBeVisible();

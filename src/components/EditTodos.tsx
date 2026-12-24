@@ -1,8 +1,9 @@
 // 繼續編輯...: blocks marked 「稍後回來...」, gathered from every page. The home
-// page shows the pinned ones (at most three) and the five latest; 顯示更多 opens
-// the 繼續編輯 page, where they are filed under the sidebar's pages. Ticking one
+// page shows three at most: the pinned ones, then the latest; 顯示更多 opens the
+// 繼續編輯 page, where they are filed under the sidebar's pages. Ticking one
 // off removes the mark.
 import { useMemo, useState } from 'react';
+import { create } from 'zustand';
 import type { Block, EyesObject } from '../db/schema';
 import { addWidget, updateObject } from '../db/repo';
 import { editTodos, patchBlockDeep, withoutEditTodo } from '../lib/blocks';
@@ -16,9 +17,31 @@ import { TopBar } from './TopBar';
 import { tx } from '../i18n';
 
 const COLLAPSED_KEY = 'eyes-edit-todos-collapsed';
-/** At most this many pinned to the top, and this many more on the home page. */
+const PROMPT_KEY = 'eyes-edit-todos-prompt';
+/** At most this many can be pinned to the top. */
 export const MAX_PINNED = 3;
-const HOME_MORE = 5;
+/** The home page's card shows this many at most, pinned or not. */
+const HOME_MOST = 3;
+
+/** 隨機編輯提示 on the home page's card: on unless switched off, kept on this device. */
+const usePrompt = create<{ on: boolean }>(() => ({ on: localStorage.getItem(PROMPT_KEY) !== '0' }));
+function PromptButton() {
+  const on = usePrompt((s) => s.on);
+  return (
+    <button
+      className={`icon-btn small ${on ? 'on' : ''}`}
+      aria-label={tx('編輯提示')}
+      aria-pressed={on}
+      title={on ? tx('關閉編輯提示') : tx('顯示編輯提示')}
+      onClick={() => {
+        localStorage.setItem(PROMPT_KEY, on ? '0' : '1');
+        usePrompt.setState({ on: !on });
+      }}
+    >
+      <Icon name="bulb" size={16} />
+    </button>
+  );
+}
 
 /** After opening a page from the list, the page scrolls to this block (see BlockEditor). */
 export const FOCUS_BLOCK_KEY = 'eyes-focus-block';
@@ -181,13 +204,15 @@ export function EditTodoList({ compact, onNavigate }: { compact?: boolean; onNav
 export function EditTodosSection() {
   const ctx = useSpace();
   const all = useTodoItems();
-  const pinnedItems = all.filter((x) => x.b.editTodo!.pinned).slice(0, MAX_PINNED);
+  const pinnedItems = all.filter((x) => x.b.editTodo!.pinned).slice(0, HOME_MOST);
   const rest = all.filter((x) => !pinnedItems.includes(x));
-  const shown = rest.slice(0, HOME_MORE);
+  const shown = rest.slice(0, HOME_MOST - pinnedItems.length);
+  const left = rest.length - shown.length;
+  const prompt = usePrompt((s) => s.on);
   const widgetPinned = ctx.widgets.some((w) => w.kind === 'editTodos');
   // 隨機編輯提示: one of the items, picked at random (another one on 換一個).
   const [seed, setSeed] = useState(() => Math.random());
-  const pick = all.length ? all[Math.floor(seed * all.length) % all.length] : null;
+  const pick = prompt && all.length ? all[Math.floor(seed * all.length) % all.length] : null;
   const go = (fn: () => void) => fn();
   return (
     <section className="edit-todos-section" aria-label={tx('繼續編輯...')}>
@@ -197,6 +222,7 @@ export function EditTodosSection() {
         </button>
         <span className="edit-todos-count">{all.length}</span>
         <span className="grow" />
+        <PromptButton />
         <button className="icon-btn small" aria-label={tx('提醒設定')} title={tx('提醒設定')} onClick={() => openReminderSettings()}>
           <Icon name="bell" size={16} />
         </button>
@@ -238,9 +264,9 @@ export function EditTodosSection() {
           ))}
         </div>
       )}
-      {rest.length > HOME_MORE && (
+      {left > 0 && (
         <button className="btn small ghost edit-todos-more" onClick={openContinue}>
-          {tx('顯示更多（還有')} {rest.length - HOME_MORE} {tx('個）')}
+          {tx('顯示更多（還有')} {left} {tx('個）')}
         </button>
       )}
     </section>

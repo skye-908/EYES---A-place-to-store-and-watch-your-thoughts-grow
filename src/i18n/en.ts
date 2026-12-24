@@ -1114,4 +1114,7 @@ export const EN: Record<string, string> = {
   "📱 把編輯紀錄放到手機桌面": "📱 Put writing activity on the home screen",
   "今天 {0} 個條目": "{0} items today",
   "更早的頁面": "Earlier pages",
+  "編輯提示": "Editing suggestion",
+  "關閉編輯提示": "Turn off the editing suggestion",
+  "顯示編輯提示": "Show the editing suggestion",
 };
