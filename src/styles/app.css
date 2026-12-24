@@ -6174,3 +6174,268 @@ html:not(.font-ready) .splash-text {
 .reminder-status .warn {
   color: var(--c-red);
 }
+
+/* ---- 任務: 每日任務 and 目標 as cards under their categories */
+.task-group,
+.task-card,
+.task-cats .chip {
+  --cat: var(--tc, var(--accent));
+}
+.task-group.c-none,
+.task-card.c-none {
+  --tc: var(--accent);
+}
+.task-group {
+  margin-top: 12px;
+}
+.task-group-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.task-group-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 2px;
+  text-align: left;
+  font-weight: 700;
+  color: var(--cat);
+}
+.task-group-count {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.task-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  background: var(--cat);
+}
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.task-card {
+  display: flex;
+  align-items: stretch;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.task-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0 12px 14px;
+  text-align: left;
+}
+.task-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+}
+.task-emoji {
+  font-size: 32px;
+  line-height: 1;
+}
+.task-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.task-name {
+  font-size: 16.5px;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.task-note {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.task-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.task-facts .overdue {
+  color: var(--c-red);
+}
+.task-card.done .task-name,
+.task-card.done .task-icon {
+  opacity: 0.55;
+}
+/* The whole end of the card takes the tap; the box has pixel corners (four shadows, none at the corners). */
+.task-check {
+  flex: none;
+  width: 64px;
+  display: grid;
+  place-items: center;
+}
+.task-box {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--panel);
+  --edge: var(--line-strong);
+  box-shadow: 0 -3px 0 0 var(--edge), 0 3px 0 0 var(--edge), -3px 0 0 0 var(--edge), 3px 0 0 0 var(--edge);
+}
+.task-check:hover .task-box {
+  --edge: var(--cat);
+}
+.task-check.on .task-box {
+  --edge: var(--cat);
+  background: var(--cat);
+  animation: check-pop 0.22s var(--ease-out);
+}
+.tasks-title .page-title {
+  margin: 0;
+}
+.tasks-title {
+  margin: 18px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.task-shelves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 6px 0 14px;
+}
+.task-shelf {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.task-shelf b {
+  font-size: 19px;
+}
+.task-shelf > span:last-child {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.task-shelf-icon {
+  font-size: 20px;
+}
+.task-shelf.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.task-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.task-cats .chip {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+}
+.task-cats .chip.on {
+  color: var(--cat);
+  border-color: var(--cat);
+  background: color-mix(in srgb, var(--cat) 14%, transparent);
+}
+.task-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 6px 0 4px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--hover);
+}
+.task-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.task-dialog-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.task-dialog-top .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.task-dialog-icon {
+  flex: none;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+.task-dialog .seg button {
+  justify-content: center;
+  text-align: center;
+  flex: 1;
+}
+.task-days,
+.task-week {
+  display: flex;
+  gap: 6px;
+}
+.task-days button,
+.task-week button {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+}
+.task-week button small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.task-days button.on,
+.task-week button.on {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.task-week button.rest:not(.on) {
+  opacity: 0.45;
+}
+.input.task-time {
+  width: auto;
+  margin-left: auto;
+}

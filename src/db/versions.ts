@@ -6,13 +6,16 @@ import Dexie from 'dexie';
 import type { EyesObject, PageVersion } from './schema';
 import { db } from './db';
 import { newId } from '../lib/id';
+import { isDidKey } from '../lib/tasks';
 
 export const VERSION_EVERY_MS = 10 * 60 * 1000;
 export const VERSIONS_KEPT = 50;
 
 /** A short signature of what a version shows (name, icon, blocks, properties). */
 export function versionSig(o: Pick<EyesObject, 'name' | 'icon' | 'blocks' | 'relations'>): string {
-  const s = JSON.stringify([o.name, o.icon, o.blocks, o.relations]);
+  // Ticking a daily task off is no new version of its page.
+  const relations = Object.fromEntries(Object.entries(o.relations ?? {}).filter(([k]) => !isDidKey(k)));
+  const s = JSON.stringify([o.name, o.icon, o.blocks, relations]);
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
   return `${s.length}:${h >>> 0}`;

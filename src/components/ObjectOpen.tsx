@@ -10,6 +10,7 @@ import { openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { openInNewTab } from '../state/tabs';
 import { MenuList, Popover, type MenuItem } from './common';
+import { openTaskDialog } from './Tasks';
 import { tx } from '../i18n';
 
 type Extra = () => (MenuItem | 'sep')[];
@@ -87,7 +88,7 @@ export function openProps(id: string, before?: () => void, container?: string, e
 /** The menu shown by right-click or long-press; rendered once by the app shell. */
 export function ObjectContextMenu() {
   const { at, hide } = useObjMenu();
-  const { objects } = useSpace();
+  const { objects, types } = useSpace();
   const o = at ? objects.get(at.id) : undefined;
   const coll = at?.container ? objects.get(at.container) : undefined;
   if (!at || !o) return null;
@@ -99,6 +100,7 @@ export function ObjectContextMenu() {
         items={[
           { label: tx('開啟'), icon: 'forward', onClick: () => openObject(o.id) },
           { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id) },
+          ...(types.get(o.typeId)?.layout === 'todo' && !o.isTemplate ? [{ label: tx('編輯任務'), icon: 'settings', onClick: () => openTaskDialog({ id: o.id }) }] : []),
           'sep',
           { label: o.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
           ...(inCollection && coll ? [{ label: tx('從收藏集移除'), icon: 'close', onClick: () => void removeFromCollection(coll.id, [o.id]) }] : []),

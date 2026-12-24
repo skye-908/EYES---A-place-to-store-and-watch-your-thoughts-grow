@@ -11,6 +11,7 @@ import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
 import { ContinueEditing } from './components/EditTodos';
 import { SharedPage, ShareReceiver } from './components/Shared';
+import { TaskDialogHost, TasksPage } from './components/Tasks';
 import { UpdateHost } from './components/Update';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
@@ -281,6 +282,9 @@ function Shell() {
     case 'shared':
       page = <SharedPage />;
       break;
+    case 'tasks':
+      page = <TasksPage />;
+      break;
     default:
       page = <Home />;
   }
@@ -302,6 +306,7 @@ function Shell() {
       <VersionHistoryHost />
       <ReminderScheduler />
       <ShareReceiver />
+      <TaskDialogHost />
       <UpdateHost />
       {toast && (
         <div className="toast" role="status" key={toast.id}>

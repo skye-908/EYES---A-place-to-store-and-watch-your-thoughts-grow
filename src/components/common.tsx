@@ -7,6 +7,7 @@ import { PIXYMOJI } from '../data/pixymoji';
 import { NOTO_PIXEL } from '../data/notoPixel';
 import { useUI } from '../state/ui';
 import { expectedKeyboard } from '../lib/insets';
+import { isDone } from '../lib/tasks';
 import { tx } from '../i18n';
 
 // ---------------------------------------------------------------- icons
@@ -22,7 +23,7 @@ export function ObjIcon({ obj, type, size = 18 }: { obj?: EyesObject; type?: Obj
       </span>
     );
   if (type?.layout === 'todo' && obj) {
-    return <span className={`obj-icon todo-box ${obj.relations.done ? 'done' : ''}`} style={style} />;
+    return <span className={`obj-icon todo-box ${isDone(obj) ? 'done' : ''}`} style={style} />;
   }
   if (type?.layout === 'profile' && obj) {
     const letter = (obj.name || '?').trim().charAt(0).toUpperCase() || '?';

@@ -34,6 +34,8 @@ import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
 import { TemplateBar } from './TemplateBar';
+import { TaskBar } from './Tasks';
+import { isDone } from '../lib/tasks';
 import { tx } from '../i18n';
 
 export function ObjectPage({ id }: { id: string }) {
@@ -165,13 +167,13 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
               <div className="title-row">
                 {layout === 'todo' && (
                   <button
-                    className={`checkbox big ${obj.relations.done ? 'on' : ''}`}
+                    className={`checkbox big ${isDone(obj) ? 'on' : ''}`}
                     role="checkbox"
-                    aria-checked={!!obj.relations.done}
+                    aria-checked={!!isDone(obj)}
                     aria-label={tx('完成')}
-                    onClick={() => void setRelationValue(obj.id, 'done', !obj.relations.done)}
+                    onClick={() => void setRelationValue(obj.id, 'done', !isDone(obj))}
                   >
-                    {obj.relations.done ? <Icon name="check" size={16} /> : null}
+                    {isDone(obj) ? <Icon name="check" size={16} /> : null}
                   </button>
                 )}
                 <Title obj={obj} autoFocus={isNew && !isSet} placeholder={isSet ? tx('未命名的') + (type?.name ?? '') : tx('未命名')} />
@@ -179,6 +181,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
               {showDescription && <Description obj={obj} />}
             </>
           )}
+          {layout === 'todo' && !obj.isTemplate && <TaskBar obj={obj} />}
           {featured.length > 0 && (
             <div className="featured">
               {featured.map((r) => (

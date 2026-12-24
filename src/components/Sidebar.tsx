@@ -11,6 +11,7 @@ import { sourceObjects, applyView } from '../lib/query';
 import { appPrompt } from './dialogs';
 import { createWithTemplate } from './newObject';
 import { EditTodoList, useEditTodoGroups } from './EditTodos';
+import { isDaily } from '../lib/tasks';
 import { tx } from '../i18n';
 
 export function Sidebar() {
@@ -198,7 +199,7 @@ function widgetItems(w: Widget, ctx: ReturnType<typeof useSpace>): EyesObject[] 
     case 'favorites':
       return live.filter((o) => o.isFavorite).sort((a, b) => a.createdAt - b.createdAt);
     case 'recent':
-      return [...live].sort((a, b) => b.updatedAt - a.updatedAt);
+      return live.filter((o) => !isDaily(o)).sort((a, b) => b.updatedAt - a.updatedAt);
     case 'editTodos':
       return [];
     case 'sets':

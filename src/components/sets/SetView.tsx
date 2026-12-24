@@ -24,6 +24,7 @@ import { Emo, Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type Ico
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, IconOnlyKeys, ValueEditor, ValueView } from '../RelationValue';
+import { isDone } from '../../lib/tasks';
 import { tx } from '../../i18n';
 
 /** Opening an object from a view remembers the view's objects, for previous / next on its page. */
@@ -817,20 +818,20 @@ function NameCell({ o, container }: { o: EyesObject; container?: string }) {
     <button className="name-cell" {...openProps(o.id, browse, container)}>
       {type?.layout === 'todo' && !o.icon ? (
         <span
-          className={`checkbox ${o.relations.done ? 'on' : ''}`}
+          className={`checkbox ${isDone(o) ? 'on' : ''}`}
           role="checkbox"
-          aria-checked={!!o.relations.done}
+          aria-checked={!!isDone(o)}
           onClick={(e) => {
             e.stopPropagation();
-            void setRelationValue(o.id, 'done', !o.relations.done);
+            void setRelationValue(o.id, 'done', !isDone(o));
           }}
         >
-          {o.relations.done ? <Icon name="check" size={12} /> : null}
+          {isDone(o) ? <Icon name="check" size={12} /> : null}
         </span>
       ) : (
         <ObjIcon obj={o} type={type} />
       )}
-      <span className={`ellipsis ${type?.layout === 'todo' && o.relations.done ? 'struck' : ''}`}>{displayName(o, type?.layout)}</span>
+      <span className={`ellipsis ${type?.layout === 'todo' && isDone(o) ? 'struck' : ''}`}>{displayName(o, type?.layout)}</span>
     </button>
   );
 }

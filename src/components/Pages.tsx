@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
+import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, addTasksToHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
 import { ImageCropper } from './ImageCropper';
 import type { Block, EyesObject, Space } from '../db/schema';
@@ -158,6 +158,7 @@ export function Home() {
     if (!home) void ensureHome(space.space.id);
     else if (!home.relations.__editTodosBlock) void moveEditTodosIntoHome(home.id);
     else if (!home.relations.__sharedBlock) void addSharedToHome(home.id);
+    else if (!home.relations.__tasksBlock) void addTasksToHome(home.id);
   }, [home, space.space.id]);
   const hidden = new Set(homeHidden(home));
 
@@ -395,6 +396,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
     if (b.type === 'activity') return { icon: '🗓️', text: tx('編輯紀錄') };
     if (b.type === 'editTodos') return { icon: '🔖', text: tx('繼續編輯...') };
     if (b.type === 'shared') return { icon: '📥', text: tx('已分享項目') };
+    if (b.type === 'tasks') return { icon: '✅', text: tx('任務') };
     if (b.type === 'set' || b.type === 'link') {
       const o = b.targetId ? space.objects.get(b.targetId) : undefined;
       return { icon: b.type === 'set' ? '▦' : '↗', text: o ? o.name || tx('未命名') : tx('已刪除的物件') };
@@ -464,6 +466,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
                 .map(([k, f]) => ({ label: f.label, icon: f.icon, onClick: () => setHidden(hidden.filter((x) => x !== k)) })),
               ...(blocks.some((b) => b.type === 'editTodos') ? [] : [{ label: tx('繼續編輯...'), icon: '🔖', onClick: () => add({ id: newId('b'), type: 'editTodos', text: '' }) }]),
               ...(blocks.some((b) => b.type === 'shared') ? [] : [{ label: tx('已分享項目'), icon: '📥', onClick: () => add({ id: newId('b'), type: 'shared', text: '' }) }]),
+              ...(blocks.some((b) => b.type === 'tasks') ? [] : [{ label: tx('任務'), icon: '✅', onClick: () => add({ id: newId('b'), type: 'tasks', text: '' }) }]),
               { label: tx('我的最愛'), icon: '⭐', onClick: () => add({ id: newId('b'), type: 'favorites', text: '', limit: 8 }) },
               { label: tx('最近編輯'), icon: '🕘', onClick: () => add({ id: newId('b'), type: 'recent', text: '', limit: 8 }) },
               { label: tx('編輯紀錄'), icon: '🗓️', onClick: () => add({ id: newId('b'), type: 'activity', text: '' }) },

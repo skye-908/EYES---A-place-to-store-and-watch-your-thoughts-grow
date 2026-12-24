@@ -20,6 +20,7 @@ export { useFile };
 import { insertHtmlAtCaret, placeCaret } from './caret';
 import { Editable } from './Editable';
 import { appAlert } from '../dialogs';
+import { isDaily } from '../../lib/tasks';
 import { tx } from '../../i18n';
 
 export type Patch = (patch: Partial<Block> | ((b: Block) => Partial<Block>)) => void;
@@ -721,7 +722,8 @@ export function ObjectListBlock({ block: b, patch }: BlockProps) {
   const space = useSpace();
   const limit = b.limit ?? 8;
   const live = space.all.filter((o) => !o.isArchived && !o.isTemplate && !o.isHome);
-  const list = b.type === 'favorites' ? live.filter((o) => o.isFavorite) : [...live].sort((x, y) => y.updatedAt - x.updatedAt);
+  const list = b.type === 'favorites' ? live.filter((o) => o.isFavorite) : // Ticking the daily tasks off would fill it every day.
+    live.filter((o) => !isDaily(o)).sort((x, y) => y.updatedAt - x.updatedAt);
   const shown = list.slice(0, limit);
   return (
     <div className="objlist-block" contentEditable={false}>

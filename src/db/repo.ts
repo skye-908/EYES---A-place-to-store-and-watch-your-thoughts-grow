@@ -1,3 +1,4 @@
+import { doneChange, isDidKey } from '../lib/tasks';
 import { newId, now } from '../lib/id';
 import { computeLinks } from '../lib/query';
 import { stable, stampChanges } from '../lib/merge';
@@ -449,7 +450,7 @@ export async function setRelationValue(id: Id, key: string, value: RelationValue
     await updateObject(id, { [key]: String(value ?? '') });
     return;
   }
-  await updateObject(id, { relations: { ...cur.relations, [key]: value } });
+  await updateObject(id, { relations: key === 'done' ? doneChange(cur.relations, value) : { ...cur.relations, [key]: value } });
 }
 
 export async function touchOpened(id: Id): Promise<void> {
@@ -496,6 +497,7 @@ export async function duplicateObject(id: Id): Promise<EyesObject | undefined> {
     name: cur.name ? tx('{0} 副本', cur.name) : '',
     blocks: cur.blocks.map((b) => ({ ...b, id: newId('b') })),
     views: cur.views?.map((v) => ({ ...v, id: newId('view') })),
+    relations: Object.fromEntries(Object.entries(structuredClone(cur.relations)).filter(([k]) => !isDidKey(k))),
     isFavorite: false,
     createdAt: t,
     updatedAt: t,
@@ -749,13 +751,14 @@ export async function ensureHome(spaceId: Id): Promise<EyesObject> {
       id,
       name: tx('首頁'),
       isHome: true,
-      relations: { __editTodosBlock: true, __sharedBlock: true },
+      relations: { __editTodosBlock: true, __sharedBlock: true, __tasksBlock: true },
       // Fixed dates: two devices that each make the home page make the same one.
       createdAt: 0,
       updatedAt: 0,
       lastOpenedAt: 0,
       blocks: [
         { id: `${id}:editTodos`, type: 'editTodos', text: '' },
+        { id: `${id}:tasks`, type: 'tasks', text: '' },
         { id: `${id}:shared`, type: 'shared', text: '' },
         { id: `${id}:fav`, type: 'favorites', text: '', limit: 8 },
         { id: `${id}:recent`, type: 'recent', text: '', limit: 8 },
@@ -789,6 +792,15 @@ export async function addSharedToHome(homeId: Id): Promise<void> {
   const blocks = [...home.blocks];
   if (!blocks.some((b) => b.type === 'shared')) blocks.splice(blocks.findIndex((b) => b.type === 'editTodos') + 1, 0, { id: `${homeId}:shared`, type: 'shared', text: '' });
   await updateObject(homeId, { blocks, relations: { ...home.relations, __sharedBlock: true } });
+}
+
+/** 任務 joins home pages made before it, once: under 繼續編輯 (first without it), with the same id on every device. */
+export async function addTasksToHome(homeId: Id): Promise<void> {
+  const home = await db.objects.get(homeId);
+  if (!home || home.relations.__tasksBlock) return;
+  const blocks = [...home.blocks];
+  if (!blocks.some((b) => b.type === 'tasks')) blocks.splice(blocks.findIndex((b) => b.type === 'editTodos') + 1, 0, { id: `${homeId}:tasks`, type: 'tasks', text: '' });
+  await updateObject(homeId, { blocks, relations: { ...home.relations, __tasksBlock: true } });
 }
 
 /** Copy a block to the end of the home page (an inline set keeps showing the same set). */

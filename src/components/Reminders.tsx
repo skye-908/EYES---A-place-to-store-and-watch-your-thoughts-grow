@@ -11,6 +11,9 @@ import { Modal } from './common';
 import { useUI } from '../state/ui';
 import { useEditTodoGroups } from './EditTodos';
 import { hasNativeReminders, openAndroidSettings, refreshReminderStatus, setReminders, testReminder, useReminderStatus } from '../lib/reminders';
+import { useTasks, useToday } from './Tasks';
+import { dayKey } from '../lib/activity';
+import { isDaily, reminderTimes } from '../lib/tasks';
 import { tx } from '../i18n';
 
 export interface ReminderSettings {
@@ -59,9 +62,12 @@ async function notifyNow(title: string, body: string): Promise<void> {
 interface Item {
   id: number;
   at: number;
-  name: string;
-  note: string;
+  title: string;
+  body: string;
 }
+
+/** Android takes at most 500 alarms from an app. */
+const MOST = 300;
 
 const idOf = (s: string) => {
   let h = 7;
@@ -96,7 +102,7 @@ async function schedule(items: Item[], left: number): Promise<void> {
     }
     setReminders({
       channel: tx('稍後回來的提醒'),
-      items: items.map((i) => ({ id: i.id, at: i.at, title: tx('該編輯「{0}」了', i.name), body: i.note || tx('稍後回來的提醒') })),
+      items: items.map((i) => ({ id: i.id, at: i.at, title: i.title, body: i.body })),
       daily: s.summaryOn && left > 0 ? { hour: h, minute: m, title: tx('EYES 繼續編輯'), body: summaryText(s, left) } : null,
     });
     return;
@@ -104,7 +110,7 @@ async function schedule(items: Item[], left: number): Promise<void> {
   // The computer (and the browser): timers while the app is open.
   for (const i of future) {
     if (i.at - now > 2 ** 31 - 1) continue;
-    timers.push(window.setTimeout(() => void notifyNow(tx('該編輯「{0}」了', i.name), i.note || tx('稍後回來的提醒')), i.at - now));
+    timers.push(window.setTimeout(() => void notifyNow(i.title, i.body), i.at - now));
   }
   if (s.summaryOn && left > 0) {
     const next = new Date();
@@ -126,9 +132,26 @@ export const openReminderSettings = () => useReminderUI.setState({ open: true })
 export function ReminderScheduler() {
   const groups = useEditTodoGroups();
   const version = useReminderUI((s) => s.version);
-  const items: Item[] = groups.flatMap((g) =>
-    g.todos.filter((b) => b.editTodo?.remindAt).map((b) => ({ id: idOf(`${g.obj.id}:${b.id}`), at: b.editTodo!.remindAt!, name: b.editTodo!.name, note: b.editTodo!.note })),
-  );
+  const tasks = useTasks();
+  useToday(); // the daily tasks' next days
+  const wanted: Item[] = [
+    ...groups.flatMap((g) =>
+      g.todos
+        .filter((b) => b.editTodo?.remindAt)
+        .map((b) => ({ id: idOf(`${g.obj.id}:${b.id}`), at: b.editTodo!.remindAt!, title: tx('該編輯「{0}」了', b.editTodo!.name), body: b.editTodo!.note || tx('稍後回來的提醒') })),
+    ),
+    ...tasks.flatMap((o) =>
+      reminderTimes(o).map((at) => ({ id: idOf(`${o.id}:${dayKey(at)}`), at, title: o.name || tx('未命名'), body: o.description || (isDaily(o) ? tx('今天的每日任務還沒完成') : tx('目標今天截止')) })),
+    ),
+  ].sort((a, b) => a.at - b.at);
+  const next = wanted.findIndex((i) => i.at > Date.now());
+  const items = next < 0 ? wanted : wanted.slice(0, next + MOST);
+  // Two that came to the same number would replace each other.
+  const used = new Set<number>();
+  for (const i of items) {
+    while (used.has(i.id)) i.id++;
+    used.add(i.id);
+  }
   const left = groups.reduce((n, g) => n + g.todos.length, 0);
   const key = JSON.stringify([items, left, version]);
   useEffect(() => {

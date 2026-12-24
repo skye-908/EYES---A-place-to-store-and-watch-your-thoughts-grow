@@ -50,6 +50,7 @@ import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs'
 import { allBlocks, editTodoName, editTodos } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
 import { SharedSection } from '../Shared';
+import { TasksSection } from '../Tasks';
 import { EditTodosSection, FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 import { clipFor, cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
@@ -2206,6 +2207,12 @@ function BlockBody({
       return (
         <div contentEditable={false}>
           <SharedSection />
+        </div>
+      );
+    case 'tasks':
+      return (
+        <div contentEditable={false}>
+          <TasksSection />
         </div>
       );
     case 'relation':

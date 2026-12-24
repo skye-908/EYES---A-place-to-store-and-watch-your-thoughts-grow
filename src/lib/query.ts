@@ -1,3 +1,4 @@
+import { isDaily, isDone } from './tasks';
 import { allBlocks, blockHtml, blockPlain } from './blocks';
 import type { EyesObject, Filter, RelDate, ObjectType, Relation, RelationValue, Sort, View } from '../db/schema';
 import { mentionIds } from './sanitize';
@@ -28,6 +29,8 @@ export function getValue(obj: EyesObject, key: string, ctx?: QueryContext): Rela
       return obj.lastOpenedAt;
     case 'links':
       return obj.links;
+    case 'done':
+      return isDaily(obj) ? isDone(obj) : (obj.relations.done ?? null);
     case 'backlinks':
       return ctx?.backlinks?.get(obj.id) ?? [];
     default:

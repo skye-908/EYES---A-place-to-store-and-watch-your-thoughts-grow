@@ -132,7 +132,9 @@ export type BlockType =
   /** 繼續編輯...: the 稍後回來 items (on the home page, where it can be moved like any block). */
   | 'editTodos'
   /** 已分享項目: what was shared from other apps (on the home page). */
-  | 'shared';
+  | 'shared'
+  /** 任務: 每日任務 and 目標 by category (on the home page). */
+  | 'tasks';
 
 export type BlockAlign = 'left' | 'center' | 'right';
 
