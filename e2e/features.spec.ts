@@ -2518,7 +2518,7 @@ test('任務: daily tasks open again each day, to-dos stay done, each on its own
   await dialog.getByRole('button', { name: '儲存' }).click();
   await expect(dialog).toHaveCount(0);
   // One for every day but Wednesday: not today.
-  await card.getByRole('button', { name: '在「每日任務」新增任務' }).click();
+  await card.getByRole('button', { name: '新增任務', exact: true }).click();
   await make('倒垃圾');
   await dialog.getByRole('button', { name: '星期三' }).click();
   await dialog.getByRole('button', { name: '儲存' }).click();
@@ -2544,21 +2544,31 @@ test('任務: daily tasks open again each day, to-dos stay done, each on its own
   await expect(dialog.locator('.chip.c-purple')).toHaveText('生活');
   await expect(dialog.getByRole('button', { name: '生活' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('button', { name: '儲存' }).click();
+  // On the home page too: a tab each, 每日任務 first.
+  const dailyTab = card.getByRole('tab', { name: '每日任務' });
+  const todoTab = card.getByRole('tab', { name: '待辦事項' });
+  await expect(dailyTab).toHaveAttribute('aria-selected', 'true');
   const daily = card.getByRole('group', { name: '每日任務' });
   const life = card.getByRole('group', { name: '生活' });
   await expect(daily.locator('.task-name')).toHaveText(['找時間外出散步']);
   await expect(daily.locator('.task-note')).toHaveText('只有繼續行走，世界線才能繼續下去');
+  await expect(life).toHaveCount(0);
+  await todoTab.click();
   await expect(life.locator('.task-name')).toHaveText(['整理書櫃']);
+  await expect(daily).toHaveCount(0);
+  await dailyTab.click();
   // Both ticked.
   const walk = card.getByRole('checkbox', { name: '完成：找時間外出散步' });
   await walk.click();
   await expect(walk).toHaveAttribute('aria-checked', 'true');
+  await todoTab.click();
   await card.getByRole('checkbox', { name: '完成：整理書櫃' }).click();
   await expect(life.locator('.task-group-count')).toHaveText('1/1');
   // The next day, without a reload: the daily ones are open, the to-do is gone from the list.
   await page.clock.fastForward(24 * 3600_000);
-  await expect(daily.locator('.task-name')).toHaveText(['找時間外出散步', '倒垃圾']);
   await expect(life).toHaveCount(0);
+  await dailyTab.click();
+  await expect(daily.locator('.task-name')).toHaveText(['找時間外出散步', '倒垃圾']);
   await expect(walk).toHaveAttribute('aria-checked', 'false');
   await walk.click();
   await expect(daily.locator('.task-facts').first()).toContainText('2');
@@ -2573,8 +2583,12 @@ test('任務: daily tasks open again each day, to-dos stay done, each on its own
   await page.locator('.task-shelf', { hasText: '已完成' }).click();
   await expect(names).toHaveText(['整理書櫃', '備份筆記到隨身碟']);
   await page.getByRole('tab', { name: '每日任務' }).click();
-  // Its own page has the same checkbox, for today; a past day can be corrected.
+  // Tapped, its dialog opens over the list, not its page; the page from there.
   await page.locator('.task-open', { hasText: '找時間外出散步' }).click();
+  await expect(page.getByRole('dialog', { name: '編輯任務' }).getByRole('textbox', { name: '任務名稱' })).toHaveValue('找時間外出散步');
+  await expect(page).toHaveURL(/#\/tasks$/);
+  await page.getByRole('dialog', { name: '編輯任務' }).getByRole('button', { name: '開啟頁面' }).click();
+  // Its own page has the same checkbox, for today; a past day can be corrected.
   await expect(page.locator('.title-row').getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: '編輯任務設定' }).click();
   const edit = page.getByRole('dialog', { name: '編輯任務' });
@@ -2603,6 +2617,7 @@ test('任務: subtasks of a to-do are the checkboxes on its page', async ({ page
   await expect(card.getByRole('button', { name: '準備展覽 的子任務' })).toContainText('1/3');
   // Ticked on the page itself.
   await card.locator('.task-open').click();
+  await page.getByRole('dialog', { name: '編輯任務' }).getByRole('button', { name: '開啟頁面' }).click();
   const boxes = page.locator('.editor .block-row.t-todo');
   await expect(boxes).toHaveCount(3);
   await expect(page.locator('.editor .editable')).toHaveText(['選畫 <A>', '印海報', '訂場地']);
@@ -2854,11 +2869,12 @@ test('the 任務 widget: gets the tasks, and what is ticked in it is kept', asyn
       { id: a, daily: true, day, on: true, at: +y, seq: 1 },
       { id: b, daily: false, day, on: true, at: Date.now(), seq: 2 },
     ];
-    w.want = 'new';
+    w.want = 'newtodo';
     w.EyesWidget.sync();
     return day;
   }, ids);
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '待辦事項' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('checkbox', { name: '完成：準備展覽' })).toHaveAttribute('aria-checked', 'true');
   await expect.poll(async () => (await task('散步'))?.did).toEqual([day]);

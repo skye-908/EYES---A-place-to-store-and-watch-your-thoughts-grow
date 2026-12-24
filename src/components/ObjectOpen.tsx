@@ -30,7 +30,8 @@ let suppressClickUntil = 0;
  * Props for anything that opens an object. `before` runs first (e.g. closing a drawer).
  * `container`: the collection or set it is shown in (its menu can take it out of a collection).
  */
-export function openProps(id: string, before?: () => void, container?: string, extra?: Extra) {
+/** `open`: what a click does in place of opening the page (a task: its dialog). */
+export function openProps(id: string, before?: () => void, container?: string, extra?: Extra, open?: () => void) {
   return {
     onClick: (e: MouseEvent) => {
       if (Date.now() < suppressClickUntil) {
@@ -41,6 +42,7 @@ export function openProps(id: string, before?: () => void, container?: string, e
       e.stopPropagation();
       before?.();
       if (e.ctrlKey || e.metaKey) openInNewTab(id);
+      else if (open) open();
       else openObject(id);
     },
     onAuxClick: (e: MouseEvent) => {

@@ -11,7 +11,7 @@ import { navigate } from '../state/router';
 import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
 import { formatDate } from './common';
-import { openTaskDialog, useCategories, useTasks, useToday } from './Tasks';
+import { openTaskDialog, setTab, useCategories, useTasks, useToday } from './Tasks';
 import { lang, tx } from '../i18n';
 
 /** The theme's colours as #rrggbb (Android reads nothing else). */
@@ -80,8 +80,12 @@ function Sync() {
   useEffect(
     () =>
       startWidget(applyTick, (want) => {
-        navigate({ name: want === 'activity' ? 'activity' : 'tasks' });
-        if (want === 'new') openTaskDialog({});
+        if (want === 'activity') return navigate({ name: 'activity' });
+        // From the widget's own tab: tasks / new, or todo / newtodo.
+        const todo = want.endsWith('todo');
+        setTab(todo ? 'todo' : 'daily');
+        navigate({ name: 'tasks' });
+        if (want.startsWith('new')) openTaskDialog({ daily: !todo });
       }),
     [],
   );

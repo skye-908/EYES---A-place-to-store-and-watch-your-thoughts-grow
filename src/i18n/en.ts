@@ -1082,7 +1082,6 @@ export const EN: Record<string, string> = {
   "頁面標題或內文標題（H1–H3）有它。選一個作為主要連結：所有頁面裡的「{0}」都會連到那裡。": "These page titles and headings (H1–H3) have it. Choose where it leads: every “{0}” in every page will link there.",
   "精簡檢視": "Compact view",
   "顯示完整卡片": "Show full cards",
-  "今天沒有任務。按 ＋ 新增每日任務或待辦事項。": "No tasks today. Tap ＋ to add a daily task or a to-do.",
   "📝 待辦事項": "📝 To-dos",
   "待辦事項今天截止": "This to-do is due today",
   "{0} 的子任務": "Subtasks of {0}",
@@ -1124,4 +1123,6 @@ export const EN: Record<string, string> = {
   "下移 {0}": "Move {0} down",
   "刪除分類 {0}": "Delete category {0}",
   "還沒有分類。": "No categories yet.",
+  "沒有待辦事項。": "No to-dos.",
+  "今天沒有每日任務。": "No daily tasks today.",
 };

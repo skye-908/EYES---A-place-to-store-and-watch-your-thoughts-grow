@@ -135,7 +135,7 @@ function Check({ on, label, onClick }: { on: boolean; label: string; onClick: ()
   return (
     <button className={`task-check ${on ? 'on' : ''}`} role="checkbox" aria-checked={on} aria-label={label} onClick={onClick}>
       <span className="task-box">
-        {on && <Tick size={18} />}
+        {on && <Tick size={14} />}
       </span>
     </button>
   );
@@ -147,8 +147,8 @@ function TaskCard({ obj, cat }: { obj: EyesObject; cat?: SelectOption }) {
   const compact = useCompact((s) => s.on);
   return (
     <div className={`task-card c-${cat?.color ?? 'none'} ${done ? 'done' : ''} ${compact ? 'compact' : ''}`} role="listitem">
-      <button className="task-open" {...openProps(obj.id)}>
-        {!compact && <span className="task-icon">{obj.icon ? <ObjIcon obj={obj} size={40} /> : <span className="task-emoji"><Emo e={cat?.icon ?? (isDaily(obj) ? '🔁' : '📝')} /></span>}</span>}
+      <button className="task-open" {...openProps(obj.id, undefined, undefined, undefined, () => openTaskDialog({ id: obj.id }))}>
+        {!compact && <span className="task-icon">{obj.icon ? <ObjIcon obj={obj} size={28} /> : <span className="task-emoji"><Emo e={cat?.icon ?? (isDaily(obj) ? '🔁' : '📝')} /></span>}</span>}
         <span className="task-text">
           <span className="task-name">{name}</span>
           {obj.description && <span className="task-note">{obj.description}</span>}
@@ -279,25 +279,30 @@ export function TasksSection() {
   const tasks = useTasks().filter(onHome);
   const cats = useCategories();
   const left = tasks.filter((o) => !isDone(o)).length;
+  const tab = useHomeTab((s) => s.tab);
   const daily = tasks.filter(isDaily);
-  const groups: Group[] = [
-    ...(daily.length ? [{ key: '__daily', name: tx('每日任務'), icon: '🔁', tasks: daily, add: { daily: true } }] : []),
-    ...byCategory(tasks.filter((o) => !isDaily(o)), cats),
-  ];
+  const todos = tasks.filter((o) => !isDaily(o));
+  const groups: Group[] =
+    tab === 'todo' ? byCategory(todos, cats) : daily.length ? [{ key: '__daily', name: tx('每日任務'), icon: '🔁', tasks: daily, add: { daily: true } }] : [];
   return (
     <section className="edit-todos-section tasks-section" aria-label={tx('任務')}>
       <div className="edit-todos-head">
-        <button className="edit-todos-title" onClick={openTasks} title={tx('打開任務')}>
+        <button className="edit-todos-title" onClick={() => (setTab(tab), openTasks())} title={tx('打開任務')}>
           <EmoText text={tx('✅ 任務')} />
         </button>
         <span className="edit-todos-count">{left}</span>
         <span className="grow" />
         <CompactButton />
-        <button className="icon-btn small" aria-label={tx('新增任務')} title={tx('新增任務')} onClick={() => openTaskDialog({})}>
+        <button className="icon-btn small" aria-label={tx('新增任務')} title={tx('新增任務')} onClick={() => openTaskDialog({ daily: tab === 'daily' })}>
           <Icon name="plus" size={16} />
         </button>
       </div>
-      {tasks.length ? <TaskGroups groups={groups} limit={PER_CATEGORY} /> : <div className="menu-empty">{tx('今天沒有任務。按 ＋ 新增每日任務或待辦事項。')}</div>}
+      <TaskTabs tab={tab} onTab={(t) => useHomeTab.setState({ tab: t })} daily={daily} todos={todos} />
+      {groups.length ? (
+        <TaskGroups groups={groups} limit={PER_CATEGORY} heads={tab === 'todo' && cats.length > 0} />
+      ) : (
+        <div className="menu-empty">{tab === 'todo' ? tx('沒有待辦事項。') : tx('今天沒有每日任務。')}</div>
+      )}
     </section>
   );
 }
@@ -305,9 +310,30 @@ export function TasksSection() {
 type Tab = 'daily' | 'todo';
 const TAB_KEY = 'eyes-tasks-tab';
 const useTab = create<{ tab: Tab }>(() => ({ tab: localStorage.getItem(TAB_KEY) === 'todo' ? 'todo' : 'daily' }));
-function setTab(tab: Tab): void {
+export function setTab(tab: Tab): void {
   localStorage.setItem(TAB_KEY, tab);
   useTab.setState({ tab });
+}
+
+/** The home page's card: 每日任務 each time the app is opened. */
+const useHomeTab = create<{ tab: Tab }>(() => ({ tab: 'daily' }));
+
+/** 每日任務 | 待辦事項, each with how many are left. */
+function TaskTabs({ tab, onTab, daily, todos }: { tab: Tab; onTab: (tab: Tab) => void; daily: EyesObject[]; todos: EyesObject[] }) {
+  const tabs = [
+    { id: 'daily' as const, name: tx('🔁 每日任務'), left: daily.filter((o) => isToday(o) && !isDone(o)).length },
+    { id: 'todo' as const, name: tx('📝 待辦事項'), left: todos.filter((o) => !isDone(o)).length },
+  ];
+  return (
+    <div className="task-tabs" role="tablist" aria-label={tx('任務種類')}>
+      {tabs.map((t) => (
+        <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => onTab(t.id)}>
+          <EmoText text={t.name} />
+          {t.left > 0 && <span className="task-tab-count">{t.left}</span>}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** The 任務 page: 每日任務 and 待辦事項, each a tab. */
@@ -319,10 +345,6 @@ export function TasksPage() {
   const todos = tasks.filter((o) => !isDaily(o));
   const [cat, setCat] = useState<string | null>(null);
   const chosen = useCategories().some((c) => c.id === cat) ? cat : null;
-  const tabs = [
-    { id: 'daily' as const, name: tx('🔁 每日任務'), left: daily.filter((o) => isToday(o) && !isDone(o)).length },
-    { id: 'todo' as const, name: tx('📝 待辦事項'), left: todos.filter((o) => !isDone(o)).length },
-  ];
   return (
     <div className="main">
       <TopBar title={tx('任務')} />
@@ -338,14 +360,7 @@ export function TasksPage() {
               <Icon name="plus" size={14} /> {tx('新增任務')}
             </button>
           </div>
-          <div className="task-tabs" role="tablist" aria-label={tx('任務種類')}>
-            {tabs.map((t) => (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
-                <EmoText text={t.name} />
-                {t.left > 0 && <span className="task-tab-count">{t.left}</span>}
-              </button>
-            ))}
-          </div>
+          <TaskTabs tab={tab} onTab={setTab} daily={daily} todos={todos} />
           {tab === 'daily' ? <DailyTab tasks={daily} /> : <TodoTab tasks={todos} cat={chosen} setCat={setCat} />}
           <WidgetOffer />
         </div>

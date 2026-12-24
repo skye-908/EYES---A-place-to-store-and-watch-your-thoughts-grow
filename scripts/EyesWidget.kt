@@ -44,8 +44,7 @@ object EyesWidget {
   /** The page, while the app is open: told when something is ticked here. */
   @Volatile var page: WeakReference<() -> Unit>? = null
 
-  /** A task, or the head of a kind of them (`first`: no line above it). */
-  class Row(val head: String?, val task: JSONObject?, val done: Boolean, val part: String = "", val icon: String = "", val first: Boolean = false)
+  class Row(val task: JSONObject, val done: Boolean)
 
   private fun prefs(ctx: Context) = ctx.getSharedPreferences("eyes_widget", Context.MODE_PRIVATE)
   private fun data(ctx: Context): JSONObject? = prefs(ctx).getString("data", null)?.let {
@@ -93,10 +92,17 @@ object EyesWidget {
     String.format(Locale.ROOT, "%04d-%02d-%02d", it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH))
   }
 
-  /** What the widget lists now. */
+  /** The tab a widget shows: 每日任務, unless 待辦事項 was chosen today. */
+  fun todoTab(ctx: Context, id: Int): Boolean = prefs(ctx).getString("tab$id", null) == today()
+  fun choose(ctx: Context, id: Int, todo: Boolean) {
+    prefs(ctx).edit().putString("tab$id", if (todo) today() else null).commit()
+    update(ctx)
+  }
+
+  /** Today's: the daily tasks, and the to-dos. */
   @Synchronized
-  fun rows(ctx: Context): List<Row> {
-    val d = data(ctx) ?: return emptyList()
+  fun rows(ctx: Context): Pair<List<Row>, List<Row>> {
+    val d = data(ctx) ?: return emptyList<Row>() to emptyList()
     val day = today()
     val weekday = Calendar.getInstance().apply { timeInMillis = clock() }.get(Calendar.DAY_OF_WEEK) - 1
     val ticks = each(ticks(ctx))
@@ -109,16 +115,14 @@ object EyesWidget {
         val did = t.optJSONArray("did")
         val done = ticks.lastOrNull { it.optString("id") == id && it.optString("day") == day }?.optBoolean("on")
           ?: (did != null && (0 until did.length()).any { did.optString(it) == day })
-        if (done || days.contains(weekday.toString())) daily.add(Row(null, t, done))
+        if (done || days.contains(weekday.toString())) daily.add(Row(t, done))
       } else {
         val tick = ticks.lastOrNull { it.optString("id") == id }
         val done = tick?.optBoolean("on") ?: t.optBoolean("done")
-        if (!done || (tick?.optString("day") ?: t.optString("doneDay")) == day) todo.add(Row(null, t, done))
+        if (!done || (tick?.optString("day") ?: t.optString("doneDay")) == day) todo.add(Row(t, done))
       }
     }
-    val head = { name: String, icon: String, list: List<Row>, first: Boolean -> Row(d.optString(name), null, false, "${list.count { it.done }}/${list.size}", icon, first) }
-    return (if (daily.isEmpty()) daily else listOf(head("dailyName", "🔁", daily, true)) + daily) +
-      (if (todo.isEmpty()) todo else listOf(head("todoName", "📝", todo, daily.isEmpty())) + todo)
+    return daily to todo
   }
 
   internal fun color(ctx: Context, name: String, other: String): Int = parse(data(ctx)?.optJSONObject("colors")?.optString(name), Color.parseColor(other))
@@ -215,7 +219,10 @@ object EyesWidget {
     val v = RemoteViews(ctx.packageName, R.layout.eyes_widget)
     val d = data(ctx)
     val wide = width(ctx, id)
-    val rows = rows(ctx).filter { it.task != null }
+    val (daily, todo) = rows(ctx)
+    val rows = daily + todo
+    val todoTab = todoTab(ctx, id)
+    val kind = if (todoTab) "todo" else "tasks"
     val done = rows.count { it.done }
     val accent = accentColor(ctx)
     val bg = color(ctx, "bg", "#1C2F15")
@@ -223,7 +230,7 @@ object EyesWidget {
     v.setInt(R.id.eyes_widget_edge, "setColorFilter", accent)
     v.setInt(R.id.eyes_widget_mark, "setColorFilter", accent)
     v.setInt(R.id.eyes_widget_mark, "setImageAlpha", 26)
-    v.setViewVisibility(R.id.eyes_widget_mark, if (rows.isEmpty()) View.VISIBLE else View.GONE)
+    v.setViewVisibility(R.id.eyes_widget_mark, if ((if (todoTab) todo else daily).isEmpty()) View.VISIBLE else View.GONE)
     v.setViewVisibility(R.id.eyes_widget_eye, if (wide < NARROW) View.GONE else View.VISIBLE)
     v.setInt(R.id.eyes_widget_eye, "setColorFilter", accent)
     v.setInt(R.id.eyes_widget_new_back, "setColorFilter", accent)
@@ -249,9 +256,28 @@ object EyesWidget {
     v.setImageViewBitmap(R.id.eyes_widget_say, EyesArt.text(ctx, say, 14.5f, softColor(ctx), wide - 36, 3))
     v.setContentDescription(R.id.eyes_widget_empty, say)
 
-    v.setOnClickPendingIntent(R.id.eyes_widget_title, open(ctx, "tasks", 2))
-    v.setOnClickPendingIntent(R.id.eyes_widget_empty, open(ctx, "tasks", 2))
-    v.setOnClickPendingIntent(R.id.eyes_widget_new, open(ctx, "new", 3))
+    v.setViewVisibility(R.id.eyes_widget_tabs, if (d == null) View.GONE else View.VISIBLE)
+    val tab = { on: Boolean, isTodo: Boolean, list: List<Row>, name: String, icon: String, whole: Int, iconId: Int, nameId: Int, line: Int, solid: Int ->
+      val label = d?.optString(name) ?: ""
+      val part = "${list.count { it.done }}/${list.size}"
+      val picture = if (wide < NARROW) null else EyesArt.icon(ctx, icon)
+      v.setViewVisibility(iconId, if (picture == null) View.GONE else View.VISIBLE)
+      if (picture != null) v.setImageViewBitmap(iconId, picture)
+      v.setInt(iconId, "setImageAlpha", if (on) 255 else 130)
+      v.setImageViewBitmap(nameId, EyesArt.text(ctx, if (wide < NARROW || list.isEmpty()) label else "$label $part", 13f, if (on) accent else softColor(ctx), (wide - 28) / 2 - (if (picture == null) 4 else 26), bold = on))
+      v.setInt(line, "setColorFilter", softColor(ctx))
+      v.setViewVisibility(line, if (on) View.GONE else View.VISIBLE)
+      v.setInt(solid, "setBackgroundColor", if (on) accent else Color.TRANSPARENT)
+      v.setContentDescription(whole, "${if (on) "✓ " else ""}$label $part")
+      val choose = Intent(ctx, EyesWidgetProvider::class.java).setAction(EyesWidgetProvider.TAB).setData(Uri.parse("eyes-widget-tab:$id/$isTodo")).putExtra("widget", id).putExtra("todo", isTodo)
+      v.setOnClickPendingIntent(whole, PendingIntent.getBroadcast(ctx, 6, choose, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+    }
+    tab(!todoTab, false, daily, "dailyName", "🔁", R.id.eyes_widget_daily, R.id.eyes_widget_daily_icon, R.id.eyes_widget_daily_name, R.id.eyes_widget_daily_line, R.id.eyes_widget_daily_on)
+    tab(todoTab, true, todo, "todoName", "📝", R.id.eyes_widget_todo, R.id.eyes_widget_todo_icon, R.id.eyes_widget_todo_name, R.id.eyes_widget_todo_line, R.id.eyes_widget_todo_on)
+
+    v.setOnClickPendingIntent(R.id.eyes_widget_title, open(ctx, kind, 2))
+    v.setOnClickPendingIntent(R.id.eyes_widget_empty, open(ctx, kind, 2))
+    v.setOnClickPendingIntent(R.id.eyes_widget_new, open(ctx, if (todoTab) "newtodo" else "new", 3))
     // Each widget its own list: they can differ in width.
     v.setRemoteAdapter(R.id.eyes_widget_list, Intent(ctx, EyesWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).setData(Uri.parse("eyes-widget:$id")))
     v.setEmptyView(R.id.eyes_widget_list, R.id.eyes_widget_empty)
@@ -266,22 +292,11 @@ object EyesWidget {
   }
 
   fun view(ctx: Context, row: Row, wide: Int): RemoteViews {
-    if (row.task == null) {
-      return RemoteViews(ctx.packageName, R.layout.eyes_widget_head).apply {
-        setViewVisibility(R.id.eyes_widget_line, if (row.first) View.GONE else View.VISIBLE)
-        setInt(R.id.eyes_widget_line, "setColorFilter", accentColor(ctx))
-        icon(ctx, this, row.icon)
-        setImageViewBitmap(R.id.eyes_widget_head, EyesArt.text(ctx, row.head ?: "", 14f, accentColor(ctx), wide - 110, bold = true))
-        setImageViewBitmap(R.id.eyes_widget_part, EyesArt.text(ctx, row.part, 13f, softColor(ctx), 60))
-        setContentDescription(R.id.eyes_widget_section, "${row.head} ${row.part}")
-        setOnClickFillInIntent(R.id.eyes_widget_section, Intent().putExtra("open", true))
-      }
-    }
     val t = row.task
     val name = t.optString("name")
     val note = t.optString("note")
     // Beside the text: the widget's and the card's edges, the icon and the box.
-    val room = wide - 12 - 12 - 10 - (if (wide < NARROW) 0 else 30) - 11 - 48
+    val room = wide - 12 - 12 - 10 - (if (wide < NARROW) 0 else 24) - 9 - 48
     return RemoteViews(ctx.packageName, R.layout.eyes_widget_task).apply {
       setInt(R.id.eyes_widget_card, "setColorFilter", color(ctx, "panel", "#374914"))
       setInt(R.id.eyes_widget_card, "setImageAlpha", if (row.done) 120 else 255)
@@ -291,12 +306,12 @@ object EyesWidget {
       setImageViewResource(R.id.eyes_widget_box, if (row.done) R.drawable.eyes_widget_on else R.drawable.eyes_widget_off)
       val own = parse(t.optString("color"), accentColor(ctx))
       setInt(R.id.eyes_widget_box, "setColorFilter", if (row.done || t.optString("color").isNotEmpty()) own else softColor(ctx))
-      setImageViewBitmap(R.id.eyes_widget_name, EyesArt.text(ctx, name, 15.5f, if (row.done) softColor(ctx) else textColor(ctx), room, 2, strike = row.done))
+      setImageViewBitmap(R.id.eyes_widget_name, EyesArt.text(ctx, name, 14f, if (row.done) softColor(ctx) else textColor(ctx), room, 2, strike = row.done))
       setViewVisibility(R.id.eyes_widget_note, if (note.isEmpty()) View.GONE else View.VISIBLE)
-      if (note.isNotEmpty()) setImageViewBitmap(R.id.eyes_widget_note, EyesArt.text(ctx, note, 12f, softColor(ctx), room))
+      if (note.isNotEmpty()) setImageViewBitmap(R.id.eyes_widget_note, EyesArt.text(ctx, note, 11f, softColor(ctx), room))
       setContentDescription(R.id.eyes_widget_row, "$name $note".trim())
       setContentDescription(R.id.eyes_widget_tick, "${if (row.done) "☑" else "☐"} $name")
-      setOnClickFillInIntent(R.id.eyes_widget_row, Intent().putExtra("open", true))
+      setOnClickFillInIntent(R.id.eyes_widget_row, Intent().putExtra("open", if (t.optString("days").isEmpty()) "todo" else "tasks"))
       setOnClickFillInIntent(
         R.id.eyes_widget_tick,
         Intent().putExtra("id", t.optString("id")).putExtra("daily", t.optString("days").isNotEmpty()).putExtra("day", today()).putExtra("on", !row.done),
@@ -527,14 +542,15 @@ class EyesWidgetProvider : AppWidgetProvider() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
       TICK -> {
-        if (intent.getBooleanExtra("open", false)) {
+        intent.getStringExtra("open")?.let {
           // Allowed from here: the launcher, on screen, sent this.
-          context.startActivity(EyesWidget.opening(context, "tasks"))
+          context.startActivity(EyesWidget.opening(context, it))
           return
         }
         val id = intent.getStringExtra("id") ?: return
         EyesWidget.tick(context, id, intent.getBooleanExtra("daily", false), intent.getStringExtra("day") ?: return, intent.getBooleanExtra("on", true))
       }
+      TAB -> EyesWidget.choose(context, intent.getIntExtra("widget", 0), intent.getBooleanExtra("todo", false))
       DAY, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> EyesWidget.update(context)
       else -> super.onReceive(context, intent)
     }
@@ -547,6 +563,7 @@ class EyesWidgetProvider : AppWidgetProvider() {
 
   companion object {
     const val TICK = "app.eyes.WIDGET_TICK"
+    const val TAB = "app.eyes.WIDGET_TAB"
     const val DAY = "app.eyes.WIDGET_DAY"
   }
 }
@@ -567,7 +584,7 @@ class EyesWidgetRows(private val ctx: Context, private val id: Int) : RemoteView
 
   override fun onCreate() {}
   override fun onDataSetChanged() {
-    rows = EyesWidget.rows(ctx)
+    rows = EyesWidget.rows(ctx).let { if (EyesWidget.todoTab(ctx, id)) it.second else it.first }
     wide = EyesWidget.width(ctx, id)
   }
   override fun onDestroy() {}
@@ -575,7 +592,7 @@ class EyesWidgetRows(private val ctx: Context, private val id: Int) : RemoteView
   // The launcher can ask for a row that has just gone.
   override fun getViewAt(position: Int): RemoteViews? = rows.getOrNull(position)?.let { EyesWidget.view(ctx, it, wide) }
   override fun getLoadingView(): RemoteViews? = null
-  override fun getViewTypeCount() = 2
-  override fun getItemId(position: Int) = rows.getOrNull(position)?.let { (it.task?.optString("id") ?: "head${it.icon}").hashCode().toLong() } ?: position.toLong()
+  override fun getViewTypeCount() = 1
+  override fun getItemId(position: Int) = rows.getOrNull(position)?.let { it.task.optString("id").hashCode().toLong() } ?: position.toLong()
   override fun hasStableIds() = true
 }

@@ -87,7 +87,7 @@ replace('super.onNewIntent(intent)\n    eyesShareTake(intent)\n', 'super.onNewIn
 const members = `
   // EYES: the 任務 widget (see EyesWidget.kt, src/lib/widget.ts).
   private var eyesWidgetWeb: WebView? = null
-  /** What was tapped in the widget to open the app: "tasks", "new" or "activity". */
+  /** What was tapped in the widget to open the app: "tasks", "todo", "new", "newtodo" or "activity". */
   private var eyesWidgetWant = ""
   private val eyesWidgetTold: () -> Unit = { runOnUiThread { eyesWidgetSync() } }
 
@@ -102,8 +102,8 @@ const members = `
   private fun eyesWidgetOpen(intent: Intent?) {
     if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
     val want = intent.getStringExtra("eyesOpen")
-    if (want != "tasks" && want != "new" && want != "activity") return
-    eyesWidgetWant = want
+    if (want !in listOf("tasks", "todo", "new", "newtodo", "activity")) return
+    eyesWidgetWant = want ?: ""
     eyesWidgetSync()
   }
 

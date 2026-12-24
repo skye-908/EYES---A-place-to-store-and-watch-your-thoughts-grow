@@ -19,7 +19,30 @@
                 <ImageView android:id="@+id/eyes_widget_new_plus" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/eyes_widget_plus" android:importantForAccessibility="no" />
             </FrameLayout>
         </LinearLayout>
-        <ImageView android:id="@+id/eyes_widget_bar" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginBottom="6dp" android:scaleType="fitXY" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/eyes_widget_bar" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginBottom="2dp" android:scaleType="fitXY" android:importantForAccessibility="no" />
+        <!-- 每日任務 | 待辦事項: a whole line under the one shown, a dashed one under the other. -->
+        <LinearLayout android:id="@+id/eyes_widget_tabs" android:layout_width="match_parent" android:layout_height="38dp" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginBottom="6dp" android:orientation="horizontal">
+            <LinearLayout android:id="@+id/eyes_widget_daily" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="horizontal">
+                    <ImageView android:id="@+id/eyes_widget_daily_icon" android:layout_width="16dp" android:layout_height="16dp" android:layout_marginEnd="6dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                    <ImageView android:id="@+id/eyes_widget_daily_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
+                </LinearLayout>
+                <FrameLayout android:layout_width="match_parent" android:layout_height="3dp">
+                    <ImageView android:id="@+id/eyes_widget_daily_line" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/eyes_widget_line" android:importantForAccessibility="no" />
+                    <ImageView android:id="@+id/eyes_widget_daily_on" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+                </FrameLayout>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/eyes_widget_todo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="horizontal">
+                    <ImageView android:id="@+id/eyes_widget_todo_icon" android:layout_width="16dp" android:layout_height="16dp" android:layout_marginEnd="6dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                    <ImageView android:id="@+id/eyes_widget_todo_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
+                </LinearLayout>
+                <FrameLayout android:layout_width="match_parent" android:layout_height="3dp">
+                    <ImageView android:id="@+id/eyes_widget_todo_line" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/eyes_widget_line" android:importantForAccessibility="no" />
+                    <ImageView android:id="@+id/eyes_widget_todo_on" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <ListView android:id="@+id/eyes_widget_list" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingBottom="6dp" android:clipToPadding="false" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" />
             <FrameLayout android:id="@+id/eyes_widget_empty" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="10dp">

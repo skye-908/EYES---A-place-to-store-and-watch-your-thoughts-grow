@@ -6307,7 +6307,7 @@ html:not(.font-ready) .splash-text {
 .task-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .task-card {
   display: flex;
@@ -6322,44 +6322,44 @@ html:not(.font-ready) .splash-text {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 0 12px 14px;
+  gap: 10px;
+  padding: 6px 0 6px 11px;
   text-align: left;
 }
 .task-icon {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
 }
 .task-emoji {
-  font-size: 32px;
+  font-size: 23px;
   line-height: 1;
 }
 .task-text {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 .task-name {
-  font-size: 16.5px;
-  line-height: 1.35;
+  font-size: 14.5px;
+  line-height: 1.3;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 .task-note {
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 1.3;
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
 .task-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 10px;
-  font-size: 12px;
+  gap: 1px 10px;
+  font-size: 11.5px;
   color: var(--text-3);
 }
 .task-facts .overdue {
@@ -6372,13 +6372,14 @@ html:not(.font-ready) .splash-text {
 /* The whole end of the card takes the tap; the box has pixel corners (four shadows, none at the corners). */
 .task-check {
   flex: none;
-  width: 64px;
+  width: 52px;
+  min-height: 40px;
   display: grid;
   place-items: center;
 }
 .task-box {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
   color: #fff;
@@ -6575,30 +6576,21 @@ html:not(.font-ready) .splash-text {
 
 /* 精簡檢視: names and notes in tight rows */
 .task-card.compact .task-open {
-  padding: 7px 0 7px 12px;
-}
-.task-card.compact .task-name {
-  font-size: 15px;
-}
-.task-card.compact .task-note {
-  font-size: 12.5px;
-}
-.task-card.compact .task-check {
-  width: 52px;
+  padding: 5px 0 5px 11px;
 }
 .task-card.compact .task-box {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 .task-card.compact .task-box svg {
-  width: 14px;
-  height: 11px;
+  width: 12px;
+  height: 9px;
 }
 .task-list:has(> .task-card.compact) {
   gap: 4px;
 }
 
-/* 任務 page: its two tabs */
+/* 任務: its two tabs, on the page and the home page's card */
 .task-tabs {
   display: flex;
   gap: 4px;
@@ -6629,6 +6621,14 @@ html:not(.font-ready) .splash-text {
   line-height: 20px;
   text-align: center;
   background: var(--hover);
+}
+
+.tasks-section .task-tabs {
+  margin: 2px 0 10px;
+}
+.tasks-section .task-tabs button {
+  padding: 7px 6px;
+  font-size: 14px;
 }
 
 /* 子任務 */
