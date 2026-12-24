@@ -1,9 +1,11 @@
 // Task categories: the options of a 分類 property, made with the first category.
 import { newId, now } from '../lib/id';
-import { CATEGORY_KEY } from '../lib/tasks';
+import { CATEGORY_KEY, didKey, doneChange, isDaily } from '../lib/tasks';
+import type { WidgetTick } from '../lib/widget';
+import { editSubtasks, tickSubtask, type Subtask } from '../lib/subtasks';
 import { tx } from '../i18n';
 import { db } from './db';
-import { updateRelation, updateType } from './repo';
+import { updateObject, updateRelation, updateType } from './repo';
 import { OPTION_COLORS, type Id, type SelectOption } from './schema';
 import { relId, typeId } from './seed';
 
@@ -28,4 +30,24 @@ export async function addCategory(spaceId: Id, label: string): Promise<SelectOpt
   const opt: SelectOption = { id: newId('opt'), label, color: OPTION_COLORS[(options.length + 5) % OPTION_COLORS.length] };
   await updateRelation(id, { options: [...options, opt] });
   return opt;
+}
+
+/** Tick a subtask (a 待辦 block of the to-do's page). */
+export async function setSubtask(id: Id, blockId: string, done: boolean): Promise<void> {
+  const cur = await db.objects.get(id);
+  if (cur) await updateObject(id, { blocks: tickSubtask(cur.blocks, blockId, done) });
+}
+
+export async function saveSubtasks(id: Id, before: Subtask[], after: Subtask[]): Promise<void> {
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  const cur = await db.objects.get(id);
+  if (cur) await updateObject(id, { blocks: editSubtasks(cur.blocks, before, after) });
+}
+
+/** What was ticked in the phone's widget, for the day it was ticked. */
+export async function applyTick(t: WidgetTick): Promise<void> {
+  const cur = await db.objects.get(t.id);
+  if (!cur || cur.deletedAt || isDaily(cur) !== t.daily) return; // gone, or made the other kind since
+  if (t.daily) await updateObject(t.id, { relations: { ...cur.relations, [didKey(t.day)]: t.on ? true : null } });
+  else if (!!cur.relations.done !== t.on) await updateObject(t.id, { relations: doneChange(cur.relations, t.on, t.at) });
 }

@@ -1,6 +1,6 @@
-// 每日任務 and 目標: both are task objects. A daily task has its weekdays in `__daily`
+// 每日任務 and 待辦事項: both are task objects. A daily task has its weekdays in `__daily`
 // ("0123456", 0 = Sunday) and one mark per day it was done, so that it starts each day
-// open, and marks made on several devices add up when they sync. A goal has the plain
+// open, and marks made on several devices add up when they sync. A to-do has the plain
 // 完成 checkbox. Everything that shows or sets 完成 goes through isDone / doneChange.
 import type { EyesObject, RelationValue } from '../db/schema';
 import { dayKey } from './activity';
@@ -56,7 +56,7 @@ export function streak(o: Task, now = Date.now()): number {
   return n;
 }
 
-/** Listed for today: a daily task of this weekday, a goal due by today, and what was done today. */
+/** Listed for today: a daily task of this weekday, a to-do due by today, and what was done today. */
 export function isToday(o: Task, now = Date.now()): boolean {
   if (isDaily(o)) return onDay(o, now) || isDone(o, now);
   if (o.relations.done) return doneToday(o, now);
@@ -72,7 +72,7 @@ export const isOverdue = (o: Task, now = Date.now()): boolean => {
   return !isDaily(o) && !o.relations.done && due !== null && dayKey(due) < dayKey(now);
 };
 
-/** Daily tasks first, then goals by their date; the same order done or not. */
+/** Daily tasks first, then to-dos by their date; the same order done or not. */
 export function sortTasks<T extends EyesObject>(list: T[]): T[] {
   return [...list].sort(
     (a, b) => Number(isDaily(b)) - Number(isDaily(a)) || (isDaily(a) ? 0 : (dueOf(a) ?? Infinity) - (dueOf(b) ?? Infinity) || 0) || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
@@ -82,7 +82,7 @@ export function sortTasks<T extends EyesObject>(list: T[]): T[] {
 /** How many days ahead a daily task's reminders are scheduled (again each time EYES opens). */
 const AHEAD = 14;
 
-/** When to remind of a task: a daily one on each of its days not done yet, a goal on its date. */
+/** When to remind of a task: a daily one on each of its days not done yet, a to-do on its date. */
 export function reminderTimes(o: Task, now = Date.now()): number[] {
   const time = remindOf(o);
   if (!time) return [];

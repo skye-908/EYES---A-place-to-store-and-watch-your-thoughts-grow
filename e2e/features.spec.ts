@@ -795,14 +795,14 @@ test('selection mode: several blocks are copied, pasted, cut and deleted togethe
   const row = (t: string) => page.locator('.editor .block-row', { has: page.locator('.editable', { hasText: t }) });
   if (isMobile(page)) {
     await page.locator('.mobile-kbd-bar').getByRole('button', { name: '收起鍵盤' }).click();
-    // Held still for two seconds: selection mode (a shorter hold drags).
+    // Held still for a second: selection mode (a shorter hold drags, from 0.42 s on).
     await row('甲段').locator('.editable').evaluate(async (el) => {
       const r = el.getBoundingClientRect();
       const t = new Touch({ identifier: 3, target: el, clientX: r.left + 20, clientY: r.top + 8 });
       el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }));
+      await new Promise((res) => setTimeout(res, 700));
+      if (!document.querySelector('.block-row.dragging')) throw new Error('no drag before a second');
       await new Promise((res) => setTimeout(res, 1000));
-      if (!document.querySelector('.block-row.dragging')) throw new Error('no drag after a second');
-      await new Promise((res) => setTimeout(res, 1200));
       el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t] }));
     });
   } else {
@@ -2485,7 +2485,7 @@ test('Android: reminders go to the system (EyesReminders.kt), with one to try an
   await expect.poll(async () => (await last()).settings).toBe(true);
 });
 
-test('任務: daily tasks open again each day, goals stay done, both under their categories', async ({ page }) => {
+test('任務: daily tasks open again each day, to-dos stay done, each on its own tab', async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 5, 10, 9, 0) }); // a Wednesday
   await page.goto('/');
   const card = page.getByRole('region', { name: '任務' });
@@ -2494,49 +2494,57 @@ test('任務: daily tasks open again each day, goals stay done, both under their
     await dialog.getByRole('textbox', { name: '任務名稱' }).fill(name);
     if (note) await dialog.getByRole('textbox', { name: '任務說明' }).fill(note);
   };
-  // A daily task with an icon, in a category made on the way.
+  // A daily task: no categories.
   await card.getByRole('button', { name: '新增任務', exact: true }).click();
   await make('找時間外出散步', '只有繼續行走，世界線才能繼續下去');
+  await expect(dialog.getByRole('group', { name: '選擇分類' })).toHaveCount(0);
+  await expect(dialog.getByRole('group', { name: '子任務' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toHaveCount(0);
+  // One for every day but Wednesday: not today.
+  await card.getByRole('button', { name: '在「每日任務」新增任務' }).click();
+  await make('倒垃圾');
+  await dialog.getByRole('button', { name: '星期三' }).click();
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  // A to-do, due today, in a category made on the way.
+  await card.getByRole('button', { name: '新增任務', exact: true }).click();
+  await make('整理書櫃');
+  await dialog.getByRole('button', { name: '待辦事項' }).click();
+  await dialog.getByLabel('截止日期', { exact: true }).fill('2026-06-10');
   await dialog.getByRole('button', { name: '新增分類' }).click();
   await page.getByRole('alertdialog').getByRole('textbox').fill('生活');
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('button', { name: '生活' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('button', { name: '儲存' }).click();
-  await expect(dialog).toHaveCount(0);
-  // One for weekdays but Wednesday: not today.
-  await card.getByRole('button', { name: '在「生活」新增任務' }).click();
-  await make('倒垃圾');
-  await dialog.getByRole('button', { name: '星期三' }).click();
-  await dialog.getByRole('button', { name: '儲存' }).click();
-  // A goal, due today.
-  await card.getByRole('button', { name: '在「生活」新增任務' }).click();
-  await make('整理書櫃');
-  await dialog.getByRole('button', { name: '目標' }).click();
-  await dialog.getByLabel('截止日期', { exact: true }).fill('2026-06-10');
-  await dialog.getByRole('button', { name: '儲存' }).click();
-  const group = card.getByRole('group', { name: '生活' });
-  await expect(group.locator('.task-name')).toHaveText(['找時間外出散步', '整理書櫃']);
-  await expect(group.locator('.task-note')).toHaveText('只有繼續行走，世界線才能繼續下去');
+  const daily = card.getByRole('group', { name: '每日任務' });
+  const life = card.getByRole('group', { name: '生活' });
+  await expect(daily.locator('.task-name')).toHaveText(['找時間外出散步']);
+  await expect(daily.locator('.task-note')).toHaveText('只有繼續行走，世界線才能繼續下去');
+  await expect(life.locator('.task-name')).toHaveText(['整理書櫃']);
   // Both ticked.
   const walk = card.getByRole('checkbox', { name: '完成：找時間外出散步' });
   await walk.click();
   await expect(walk).toHaveAttribute('aria-checked', 'true');
   await card.getByRole('checkbox', { name: '完成：整理書櫃' }).click();
-  await expect(group.locator('.task-group-count')).toHaveText('2/2');
-  // The next day, without a reload: the daily ones are open, the goal is gone from the list.
+  await expect(life.locator('.task-group-count')).toHaveText('1/1');
+  // The next day, without a reload: the daily ones are open, the to-do is gone from the list.
   await page.clock.fastForward(24 * 3600_000);
-  await expect(group.locator('.task-name')).toHaveText(['找時間外出散步', '倒垃圾']);
+  await expect(daily.locator('.task-name')).toHaveText(['找時間外出散步', '倒垃圾']);
+  await expect(life).toHaveCount(0);
   await expect(walk).toHaveAttribute('aria-checked', 'false');
   await walk.click();
-  await expect(group.locator('.task-facts').first()).toContainText('2');
-  // The page: shelves and categories.
+  await expect(daily.locator('.task-facts').first()).toContainText('2');
+  // The page: a tab each.
   await card.getByRole('button', { name: '✅ 任務' }).click();
   await expect(page).toHaveURL(/#\/tasks$/);
-  const shelf = (name: string) => page.locator('.task-shelf', { hasText: name });
-  await shelf('已達成目標').click();
-  await expect(page.locator('.tasks-page .task-name')).toHaveText(['整理書櫃', '備份筆記到隨身碟']);
-  await shelf('每日任務').click();
-  await expect(page.locator('.tasks-page .task-name')).toHaveText(['找時間外出散步', '倒垃圾']);
+  const names = page.locator('.tasks-page .task-name');
+  await expect(names).toHaveText(['找時間外出散步', '倒垃圾']);
+  await expect(page.locator('.tasks-page .task-cats')).toHaveCount(0);
+  await page.getByRole('tab', { name: '待辦事項' }).click();
+  await expect(names).not.toContainText(['找時間外出散步']);
+  await page.locator('.task-shelf', { hasText: '已完成' }).click();
+  await expect(names).toHaveText(['整理書櫃', '備份筆記到隨身碟']);
+  await page.getByRole('tab', { name: '每日任務' }).click();
   // Its own page has the same checkbox, for today; a past day can be corrected.
   await page.locator('.task-open', { hasText: '找時間外出散步' }).click();
   await expect(page.locator('.title-row').getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
@@ -2548,8 +2556,44 @@ test('任務: daily tasks open again each day, goals stay done, both under their
   await expect(page.locator('.task-bar')).toContainText('3');
 });
 
+test('任務: subtasks of a to-do are the checkboxes on its page', async ({ page }) => {
+  await page.goto('/#/tasks');
+  await page.getByRole('tab', { name: '待辦事項' }).click();
+  await page.getByRole('button', { name: '新增任務', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '新增任務' });
+  await dialog.getByRole('textbox', { name: '任務名稱' }).fill('準備展覽');
+  const add = dialog.getByRole('textbox', { name: '新增子任務' });
+  await add.fill('選畫 <A>');
+  await add.press('Enter');
+  await add.fill('印海報');
+  await add.press('Enter');
+  await add.fill('訂場地'); // not entered: saved too
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  const card = page.locator('.task-card', { hasText: '準備展覽' });
+  await expect(card.locator('.task-sub')).toHaveText(['選畫 <A>', '印海報', '訂場地']);
+  await card.getByRole('checkbox', { name: '印海報' }).click();
+  await expect(card.getByRole('button', { name: '準備展覽 的子任務' })).toContainText('1/3');
+  // Ticked on the page itself.
+  await card.locator('.task-open').click();
+  const boxes = page.locator('.editor .block-row.t-todo');
+  await expect(boxes).toHaveCount(3);
+  await expect(page.locator('.editor .editable')).toHaveText(['選畫 <A>', '印海報', '訂場地']);
+  // Changed in the dialog while the page is open.
+  await page.getByRole('button', { name: '編輯任務設定' }).click();
+  const edit = page.getByRole('dialog', { name: '編輯任務' });
+  await edit.getByRole('textbox', { name: '子任務名稱' }).nth(0).fill('選十張畫');
+  await edit.getByRole('button', { name: '刪除子任務 訂場地' }).click();
+  await edit.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.editor .editable')).toHaveText(['選十張畫', '印海報']);
+  await page.goto('/#/tasks');
+  await expect(card.locator('.task-sub')).toHaveText(['選十張畫', '印海報']);
+  await card.getByRole('button', { name: '準備展覽 的子任務' }).click();
+  await expect(card.locator('.task-sub')).toHaveCount(0);
+});
+
 test('任務: a category is renamed, coloured and deleted; its tasks stay', async ({ page }) => {
   await page.goto('/#/tasks');
+  await page.getByRole('tab', { name: '待辦事項' }).click();
   await page.locator('.task-cats').getByRole('button', { name: '新增分類' }).click();
   await page.getByRole('alertdialog').getByRole('textbox').fill('寫作');
   await page.keyboard.press('Enter');
@@ -2566,7 +2610,7 @@ test('任務: a category is renamed, coloured and deleted; its tasks stay', asyn
   await expect(page.locator('.task-group.c-red')).toHaveAttribute('aria-label', '創作');
   await cat.getByRole('button', { name: '刪除分類' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '刪除' }).click();
-  await expect(page.locator('.tasks-page .task-name')).toHaveText(['撰寫每日報告']);
+  await expect(page.locator('.tasks-page .task-name', { hasText: '撰寫每日報告' })).toBeVisible();
   await expect(page.locator('.tasks-page .task-group')).toHaveCount(1);
 });
 
@@ -2689,4 +2733,68 @@ test('任務: the compact view shows names and notes only, on the home page and 
   await expect(card.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: '顯示完整卡片' }).click();
   await expect(card.locator('.task-icon')).toBeVisible();
+});
+
+test('the 任務 widget: gets the tasks, and what is ticked in it is kept', async ({ page }) => {
+  // A stand-in for scripts/EyesWidget.kt and its bridge.
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, any>;
+    w.ticks = [];
+    w.want = '';
+    w.EyesWidget = {
+      sync: () =>
+        setTimeout(() => {
+          const a = w.__eyesWidget?.(JSON.parse(JSON.stringify(w.ticks)), w.want) ?? null;
+          if (!a) return;
+          w.want = '';
+          w.got = a;
+          w.pinned ||= a.pin;
+          w.ticks = w.ticks.filter((t: { seq: number }) => t.seq > a.took);
+          w.__eyesWidgetStatus?.({ canPin: true, placed: w.pinned ? 1 : 0 });
+        }, 0),
+    };
+  });
+  await page.goto('/#/tasks');
+  const dialog = page.getByRole('dialog', { name: '新增任務' });
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: '新增任務', exact: true }).click();
+    await dialog.getByRole('textbox', { name: '任務名稱' }).fill(name);
+  };
+  await add('散步');
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await page.getByRole('tab', { name: '待辦事項' }).click();
+  await add('準備展覽');
+  await dialog.getByRole('textbox', { name: '新增子任務' }).fill('印海報');
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  type T = { id: string; name: string; note: string; days: string; did: string[]; done: boolean };
+  const got = () => page.evaluate(() => (window as unknown as { got?: { tasks: T[]; colors: Record<string, string> } }).got);
+  const task = async (name: string) => (await got())?.tasks.find((t) => t.name === name);
+  await expect.poll(async () => (await task('準備展覽'))?.note).toBe('0/1');
+  expect((await task('散步'))?.days).toBe('0123456');
+  for (const c of Object.values((await got())!.colors)) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+  // Ticked in the widget (the daily one yesterday, before midnight), then the app is opened from it.
+  const ids = [(await task('散步'))!.id, (await task('準備展覽'))!.id];
+  const day = await page.evaluate(([a, b]) => {
+    const w = window as unknown as Record<string, any>;
+    const y = new Date(Date.now() - 86400_000);
+    const day = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+    w.ticks = [
+      { id: a, daily: true, day, on: true, at: +y, seq: 1 },
+      { id: b, daily: false, day, on: true, at: Date.now(), seq: 2 },
+    ];
+    w.want = 'new';
+    w.EyesWidget.sync();
+    return day;
+  }, ids);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('checkbox', { name: '完成：準備展覽' })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(async () => (await task('散步'))?.did).toEqual([day]);
+  await expect.poll(async () => (await task('準備展覽'))?.done).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { ticks: unknown[] }).ticks)).toEqual([]);
+  await page.getByRole('tab', { name: '每日任務' }).click();
+  await expect(page.getByRole('checkbox', { name: '完成：散步' })).toHaveAttribute('aria-checked', 'false');
+  // Put on the home screen from the page; then no longer offered.
+  await page.getByRole('button', { name: '把任務放到手機桌面' }).click();
+  await expect(page.getByRole('button', { name: '把任務放到手機桌面' })).toHaveCount(0);
 });

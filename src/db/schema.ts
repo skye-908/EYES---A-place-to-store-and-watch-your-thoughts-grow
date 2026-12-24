@@ -133,7 +133,7 @@ export type BlockType =
   | 'editTodos'
   /** 已分享項目: what was shared from other apps (on the home page). */
   | 'shared'
-  /** 任務: 每日任務 and 目標 by category (on the home page). */
+  /** 任務: 每日任務, and 待辦事項 by category (on the home page). */
   | 'tasks';
 
 export type BlockAlign = 'left' | 'center' | 'right';

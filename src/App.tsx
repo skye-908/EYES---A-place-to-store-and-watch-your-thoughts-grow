@@ -12,6 +12,7 @@ import { VersionHistoryHost } from './components/VersionHistory';
 import { ContinueEditing } from './components/EditTodos';
 import { SharedPage, ShareReceiver } from './components/Shared';
 import { TaskDialogHost, TasksPage } from './components/Tasks';
+import { TaskWidgetSync } from './components/TaskWidget';
 import { UpdateHost } from './components/Update';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
@@ -307,6 +308,7 @@ function Shell() {
       <ReminderScheduler />
       <ShareReceiver />
       <TaskDialogHost />
+      <TaskWidgetSync />
       <UpdateHost />
       {toast && (
         <div className="toast" role="status" key={toast.id}>

@@ -41,6 +41,14 @@ object EyesReminders {
   private fun key(i: JSONObject) = "${i.optInt("id")}:${i.optLong("at")}"
   private fun fired(ctx: Context): Set<String> = prefs(ctx).getStringSet("fired", emptySet())!!.toSet()
 
+  /** Done in the widget with the app closed (`key`: of the reminders' items): no reminder, until the page's next list. */
+  @Synchronized
+  fun skip(ctx: Context, key: String, on: Boolean) {
+    val now = skipped(ctx)
+    prefs(ctx).edit().putStringSet("skip", if (on) now + key else now - key).commit()
+  }
+  private fun skipped(ctx: Context): Set<String> = prefs(ctx).getStringSet("skip", emptySet())!!.toSet()
+
   /** The page's list, in place of the one before. */
   @Synchronized
   fun set(ctx: Context, next: JSONObject) {
@@ -52,10 +60,12 @@ object EyesReminders {
     val now = clock()
     // Its time passed without the alarm: now. One the page only just added in the past: never.
     val list = items(next)
-    list.filter { it.optLong("at") <= now && key(it) in known && key(it) !in shown }.forEach { show(ctx, next, it) }
+    val skip = skipped(ctx)
+    list.filter { it.optLong("at") <= now && key(it) in known && key(it) !in shown && it.optString("key") !in skip }.forEach { show(ctx, next, it) }
     prefs(ctx).edit()
       .putString("data", next.toString())
       .putStringSet("fired", list.filter { it.optLong("at") <= now }.map { key(it) }.toSet())
+      .putStringSet("skip", skip intersect list.map { it.optString("key") }.toSet())
       .remove("dailyAt")
       .commit()
     schedule(ctx, next, now)
@@ -68,7 +78,8 @@ object EyesReminders {
     val now = clock()
     val shown = fired(ctx)
     val late = items(d).filter { it.optLong("at") <= now && key(it) !in shown }
-    late.forEach { show(ctx, d, it) }
+    val skip = skipped(ctx)
+    late.filter { it.optString("key") !in skip }.forEach { show(ctx, d, it) }
     val daily = d.optJSONObject("daily")
     val dailyAt = prefs(ctx).getLong("dailyAt", 0)
     if (daily != null && dailyAt in (now - DAILY_LATE)..now) show(ctx, d, daily)
@@ -90,7 +101,7 @@ object EyesReminders {
     val item = items(d).find { it.optInt("id") == id } ?: return
     val shown = fired(ctx)
     if (key(item) in shown) return
-    show(ctx, d, item)
+    if (item.optString("key") !in skipped(ctx)) show(ctx, d, item)
     prefs(ctx).edit().putStringSet("fired", shown + key(item)).commit()
   }
 

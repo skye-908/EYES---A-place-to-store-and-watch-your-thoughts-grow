@@ -9,6 +9,8 @@ export interface Reminder {
   at: number;
   title: string;
   body: string;
+  /** The task it is for (its day too, for a daily one): not shown once that is ticked in the widget. */
+  key?: string;
 }
 export interface ReminderList {
   /** The notifications' name in Android's settings. */

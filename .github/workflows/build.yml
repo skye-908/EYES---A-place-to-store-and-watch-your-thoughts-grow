@@ -127,6 +127,8 @@ jobs:
         run: node scripts/android-share.mjs
       - name: Reminders
         run: node scripts/android-reminders.mjs
+      - name: Home screen widget
+        run: node scripts/android-widget.mjs
       # `tauri android init` writes Tauri's default launcher icon; use the app's own.
       - name: Use the EYES launcher icon
         run: |

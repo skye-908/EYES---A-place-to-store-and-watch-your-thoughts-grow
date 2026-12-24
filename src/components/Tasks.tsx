@@ -1,4 +1,4 @@
-// 任務: 每日任務 (open again every day) and 目標 (done once), as cards under their categories.
+// 任務: 每日任務 (open again every day), and 待辦事項 (done once) under their categories, with subtasks.
 // A tool of the home page with a page of its own. Every one is a task object: its name,
 // icon and description are the card's; see lib/tasks for what else it keeps.
 import { useEffect, useMemo, useState } from 'react';
@@ -6,11 +6,14 @@ import { create } from 'zustand';
 import { createObject, setArchived, setRelationValue, updateObject, updateRelation } from '../db/repo';
 import { OPTION_COLORS, type EyesObject, type SelectOption } from '../db/schema';
 import { typeId } from '../db/seed';
-import { addCategory } from '../db/tasks';
+import { addCategory, saveSubtasks, setSubtask } from '../db/tasks';
 import { dayKey } from '../lib/activity';
 import {
   CATEGORY_KEY, DAILY_KEY, EVERY_DAY, REMIND_KEY, categoryOf, dailyDays, didKey, didOn, doneToday, dueOf, isDaily, isDone, isOverdue, isToday, noon, onDay, remindOf, sortTasks, streak,
 } from '../lib/tasks';
+import { subtasksOf, type Subtask } from '../lib/subtasks';
+import { newId } from '../lib/id';
+import { pinWidget, useWidgetStatus } from '../lib/widget';
 import { navigate, openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
@@ -68,24 +71,33 @@ export function useTasks(): EyesObject[] {
   return useMemo(() => sortTasks(all.filter((o) => !o.isArchived && !o.isTemplate && types.get(o.typeId)?.layout === 'todo')), [all, types]);
 }
 
-const useCategories = (): SelectOption[] => useSpace().relations.get(CATEGORY_KEY)?.options ?? [];
+const NONE: SelectOption[] = [];
+export const useCategories = (): SelectOption[] => useSpace().relations.get(CATEGORY_KEY)?.options ?? NONE;
 
 interface Group {
-  id: string;
+  /** What it is remembered folded by. */
+  key: string;
+  name: string;
+  icon?: string;
   cat?: SelectOption;
   tasks: EyesObject[];
+  /** What a task added here is. */
+  add?: Ask;
 }
-/** By category, in the categories' order; the rest under 未分類. */
-function groupTasks(tasks: EyesObject[], cats: SelectOption[]): Group[] {
-  const groups: Group[] = [...cats.map((cat) => ({ id: cat.id, cat, tasks: [] as EyesObject[] })), { id: '', tasks: [] }];
-  for (const o of tasks) (groups.find((g) => g.id === categoryOf(o)) ?? groups[groups.length - 1]).tasks.push(o);
+/** To-dos by category, in the categories' order; the rest under 未分類. */
+function byCategory(tasks: EyesObject[], cats: SelectOption[]): Group[] {
+  const groups: Group[] = [
+    ...cats.map((cat): Group => ({ key: cat.id, name: cat.label, icon: cat.icon, cat, tasks: [], add: { category: cat.id, daily: false } })),
+    { key: '__none', name: cats.length ? tx('未分類') : tx('待辦事項'), tasks: [], add: { daily: false } },
+  ];
+  for (const o of tasks) (groups.find((g) => g.cat && g.cat.id === categoryOf(o)) ?? groups[groups.length - 1]).tasks.push(o);
   return groups.filter((g) => g.tasks.length);
 }
 
 const daysText = (days: string): string =>
   days.length === 7 ? tx('每天') : days === '12345' ? tx('平日') : days === '06' ? tx('週末') : tx('每週{0}', [...days].map((d) => WEEKDAYS[Number(d)]).join(tx('、')));
 
-/** 每天 · 🔥 3 · ⏰ 21:00, or a goal's date. */
+/** 每天 · 🔥 3 · ⏰ 21:00, or a to-do's date. */
 function Facts({ obj, plain }: { obj: EyesObject; plain?: boolean }) {
   const daily = isDaily(obj);
   const n = streak(obj);
@@ -112,16 +124,18 @@ function Facts({ obj, plain }: { obj: EyesObject; plain?: boolean }) {
   return facts.length ? <span className="task-facts">{facts}</span> : null;
 }
 
+const Tick = ({ size }: { size: number }) => (
+  <svg viewBox="0 0 9 7" width={size} height={(size * 7) / 9} shapeRendering="crispEdges" fill="currentColor" aria-hidden>
+    <path d="M0 3h2v1h1v1h1V4h1V3h1V2h1V1h1V0h1v2H8v1H7v1H6v1H5v1H4v1H3V6H2V5H1V4H0z" />
+  </svg>
+);
+
 /** The pixel-cornered box, in the category's colour. */
 function Check({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
     <button className={`task-check ${on ? 'on' : ''}`} role="checkbox" aria-checked={on} aria-label={label} onClick={onClick}>
       <span className="task-box">
-        {on && (
-          <svg viewBox="0 0 9 7" width="18" height="14" shapeRendering="crispEdges" fill="currentColor" aria-hidden>
-            <path d="M0 3h2v1h1v1h1V4h1V3h1V2h1V1h1V0h1v2H8v1H7v1H6v1H5v1H4v1H3V6H2V5H1V4H0z" />
-          </svg>
-        )}
+        {on && <Tick size={18} />}
       </span>
     </button>
   );
@@ -134,7 +148,7 @@ function TaskCard({ obj, cat }: { obj: EyesObject; cat?: SelectOption }) {
   return (
     <div className={`task-card c-${cat?.color ?? 'none'} ${done ? 'done' : ''} ${compact ? 'compact' : ''}`} role="listitem">
       <button className="task-open" {...openProps(obj.id)}>
-        {!compact && <span className="task-icon">{obj.icon ? <ObjIcon obj={obj} size={40} /> : <span className="task-emoji"><Emo e={cat?.icon ?? (isDaily(obj) ? '🔁' : '🎯')} /></span>}</span>}
+        {!compact && <span className="task-icon">{obj.icon ? <ObjIcon obj={obj} size={40} /> : <span className="task-emoji"><Emo e={cat?.icon ?? (isDaily(obj) ? '🔁' : '📝')} /></span>}</span>}
         <span className="task-text">
           <span className="task-name">{name}</span>
           {obj.description && <span className="task-note">{obj.description}</span>}
@@ -142,62 +156,92 @@ function TaskCard({ obj, cat }: { obj: EyesObject; cat?: SelectOption }) {
         </span>
       </button>
       <Check on={done} label={tx('完成：{0}', name)} onClick={() => void setRelationValue(obj.id, 'done', !done)} />
+      {!isDaily(obj) && <Subtasks obj={obj} name={name} />}
     </div>
   );
 }
 
-function useCollapsed(): [Set<string>, (id: string) => void] {
-  const [set, setSet] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[]);
-    } catch {
-      return new Set();
-    }
-  });
-  const toggle = (id: string) => {
-    const next = new Set(set);
-    if (!next.delete(id)) next.add(id);
-    setSet(next);
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
-  };
-  return [set, toggle];
+/** Under a to-do's card: how many are done, folding, and each with its box. */
+function Subtasks({ obj, name }: { obj: EyesObject; name: string }) {
+  const [collapsed, toggle] = useCollapsed();
+  const subs = subtasksOf(obj);
+  if (!subs.length) return null;
+  const key = `sub:${obj.id}`;
+  const open = !collapsed.has(key);
+  return (
+    <div className="task-subs">
+      <button className="task-subs-head" aria-expanded={open} aria-label={tx('{0} 的子任務', name)} onClick={() => toggle(key)}>
+        <span className={`tree-toggle ${open ? 'open' : ''}`}>
+          <Icon name="chevron" size={11} />
+        </span>
+        {tx('子任務')} {subs.filter((s) => s.done).length}/{subs.length}
+      </button>
+      {open &&
+        subs.map((s) => (
+          <button
+            key={s.id}
+            className={`task-sub ${s.done ? 'on' : ''}`}
+            style={{ paddingLeft: 14 + s.indent * 18 }}
+            role="checkbox"
+            aria-checked={s.done}
+            onClick={() => void setSubtask(obj.id, s.id, !s.done)}
+          >
+            <span className="task-sub-box">{s.done && <Tick size={12} />}</span>
+            <span>{s.text}</span>
+          </button>
+        ))}
+    </div>
+  );
 }
 
-/** The cards under their categories, each folding. `limit`: at most this many each, the open ones first. */
-function TaskGroups({ tasks, limit }: { tasks: EyesObject[]; limit?: number }) {
-  const cats = useCategories();
+const useCollapsedStore = create<{ set: Set<string> }>(() => {
+  try {
+    return { set: new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[]) };
+  } catch {
+    return { set: new Set<string>() };
+  }
+});
+function toggleCollapsed(key: string): void {
+  const next = new Set(useCollapsedStore.getState().set);
+  if (!next.delete(key)) next.add(key);
+  useCollapsedStore.setState({ set: next });
+  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+}
+const useCollapsed = (): [Set<string>, (key: string) => void] => [useCollapsedStore((s) => s.set), toggleCollapsed];
+
+/** The cards in their groups, each folding. `limit`: at most this many each, the open ones first. */
+function TaskGroups({ groups, limit, heads = true }: { groups: Group[]; limit?: number; heads?: boolean }) {
   const [collapsed, toggle] = useCollapsed();
   const [editCat, setEditCat] = useState<string | null>(null);
-  const groups = groupTasks(tasks, cats);
   return (
     <>
       {groups.map((g) => {
-        const name = g.cat?.label ?? tx('未分類');
-        const key = g.id || '__none';
-        const open = !collapsed.has(key);
+        const open = !heads || !collapsed.has(g.key);
         const left = g.tasks.filter((o) => !isDone(o));
         const shown = !limit || g.tasks.length <= limit ? g.tasks : left.slice(0, limit);
         const more = g.tasks.length - shown.length;
         return (
-          <div key={key} className={`task-group c-${g.cat?.color ?? 'none'}`} role="group" aria-label={name}>
-            {(cats.length > 0 || g.cat) && (
+          <div key={g.key} className={`task-group c-${g.cat?.color ?? 'none'}`} role="group" aria-label={g.name}>
+            {heads && (
               <div className="task-group-head">
-                <button className="task-group-name" aria-expanded={open} onClick={() => toggle(key)}>
+                <button className="task-group-name" aria-expanded={open} onClick={() => toggle(g.key)}>
                   <span className={`tree-toggle ${open ? 'open' : ''}`}>
                     <Icon name="chevron" size={12} />
                   </span>
-                  {g.cat?.icon ? <Emo e={g.cat.icon} /> : <span className="task-dot" />}
-                  <span className="ellipsis">{name}</span>
+                  {g.icon ? <Emo e={g.icon} /> : <span className="task-dot" />}
+                  <span className="ellipsis">{g.name}</span>
                   <span className="task-group-count">{`${g.tasks.length - left.length}/${g.tasks.length}`}</span>
                 </button>
                 {g.cat && (
-                  <button className="icon-btn tiny" aria-label={tx('編輯分類 {0}', name)} onClick={() => setEditCat(g.id)}>
+                  <button className="icon-btn tiny" aria-label={tx('編輯分類 {0}', g.name)} onClick={() => setEditCat(g.cat!.id)}>
                     <Icon name="more" size={14} />
                   </button>
                 )}
-                <button className="icon-btn tiny" aria-label={tx('在「{0}」新增任務', name)} onClick={() => openTaskDialog({ category: g.id })}>
-                  <Icon name="plus" size={14} />
-                </button>
+                {g.add && (
+                  <button className="icon-btn tiny" aria-label={tx('在「{0}」新增任務', g.name)} onClick={() => openTaskDialog(g.add!)}>
+                    <Icon name="plus" size={14} />
+                  </button>
+                )}
               </div>
             )}
             {open && (
@@ -208,7 +252,13 @@ function TaskGroups({ tasks, limit }: { tasks: EyesObject[]; limit?: number }) {
               </div>
             )}
             {open && more > 0 && (
-              <button className="btn small ghost edit-todos-more" onClick={openTasks}>
+              <button
+                className="btn small ghost edit-todos-more"
+                onClick={() => {
+                  setTab(g.add?.daily === false ? 'todo' : 'daily');
+                  openTasks();
+                }}
+              >
                 {tx('顯示更多（還有 {0} 個）', more)}
               </button>
             )}
@@ -220,14 +270,20 @@ function TaskGroups({ tasks, limit }: { tasks: EyesObject[]; limit?: number }) {
   );
 }
 
-/** What the home page lists: today's daily tasks, the goals still open, and what was done today. */
+/** What the home page lists: today's daily tasks, the to-dos still open, and what was done today. */
 const onHome = (o: EyesObject) => (isDaily(o) ? isToday(o) : !o.relations.done || doneToday(o));
 
 /** The home page's card. */
 export function TasksSection() {
   useToday();
   const tasks = useTasks().filter(onHome);
+  const cats = useCategories();
   const left = tasks.filter((o) => !isDone(o)).length;
+  const daily = tasks.filter(isDaily);
+  const groups: Group[] = [
+    ...(daily.length ? [{ key: '__daily', name: tx('每日任務'), icon: '🔁', tasks: daily, add: { daily: true } }] : []),
+    ...byCategory(tasks.filter((o) => !isDaily(o)), cats),
+  ];
   return (
     <section className="edit-todos-section tasks-section" aria-label={tx('任務')}>
       <div className="edit-todos-head">
@@ -241,35 +297,32 @@ export function TasksSection() {
           <Icon name="plus" size={16} />
         </button>
       </div>
-      {tasks.length ? <TaskGroups tasks={tasks} limit={PER_CATEGORY} /> : <div className="menu-empty">{tx('今天沒有任務。按 ＋ 新增每日任務或目標。')}</div>}
+      {tasks.length ? <TaskGroups groups={groups} limit={PER_CATEGORY} /> : <div className="menu-empty">{tx('今天沒有任務。按 ＋ 新增每日任務或待辦事項。')}</div>}
     </section>
   );
 }
 
-type Shelf = 'today' | 'all' | 'daily' | 'goal' | 'done';
+type Tab = 'daily' | 'todo';
+const TAB_KEY = 'eyes-tasks-tab';
+const useTab = create<{ tab: Tab }>(() => ({ tab: localStorage.getItem(TAB_KEY) === 'todo' ? 'todo' : 'daily' }));
+function setTab(tab: Tab): void {
+  localStorage.setItem(TAB_KEY, tab);
+  useTab.setState({ tab });
+}
 
-/** The 任務 page: shelves on top, then the cards by category. */
+/** The 任務 page: 每日任務 and 待辦事項, each a tab. */
 export function TasksPage() {
   useToday();
   const tasks = useTasks();
-  const cats = useCategories();
-  const [shelf, setShelf] = useState<Shelf>('today');
+  const tab = useTab((s) => s.tab);
+  const daily = tasks.filter(isDaily);
+  const todos = tasks.filter((o) => !isDaily(o));
   const [cat, setCat] = useState<string | null>(null);
-  const open = (o: EyesObject) => isDaily(o) || !o.relations.done || doneToday(o);
-  const shelves: { id: Shelf; icon: string; name: string; has: (o: EyesObject) => boolean }[] = [
-    { id: 'today', icon: '☀️', name: tx('今天'), has: (o) => isToday(o) },
-    { id: 'daily', icon: '🔁', name: tx('每日任務'), has: isDaily },
-    { id: 'goal', icon: '🎯', name: tx('目標'), has: (o) => !isDaily(o) && open(o) },
-    { id: 'all', icon: '📋', name: tx('全部'), has: open },
-    { id: 'done', icon: '🏆', name: tx('已達成目標'), has: (o) => !isDaily(o) && !!o.relations.done },
+  const chosen = useCategories().some((c) => c.id === cat) ? cat : null;
+  const tabs = [
+    { id: 'daily' as const, name: tx('🔁 每日任務'), left: daily.filter((o) => isToday(o) && !isDone(o)).length },
+    { id: 'todo' as const, name: tx('📝 待辦事項'), left: todos.filter((o) => !isDone(o)).length },
   ];
-  const chosen = cats.some((c) => c.id === cat) ? cat : null;
-  const shown = tasks.filter((o) => shelves.find((s) => s.id === shelf)!.has(o) && (!chosen || categoryOf(o) === chosen));
-  const newCategory = async () => {
-    const label = (await appPrompt(tx('分類名稱'), '', { title: tx('新增分類') }))?.trim();
-    if (label) await addCategory(spaceId, label);
-  };
-  const spaceId = useSpace().space.id;
   return (
     <div className="main">
       <TopBar title={tx('任務')} />
@@ -281,40 +334,94 @@ export function TasksPage() {
             </h1>
             <span className="grow" />
             <CompactButton />
-            <button className="btn primary" onClick={() => openTaskDialog({ category: chosen ?? '', daily: shelf !== 'goal' })}>
+            <button className="btn primary" onClick={() => openTaskDialog(tab === 'daily' ? { daily: true } : { daily: false, category: chosen ?? '' })}>
               <Icon name="plus" size={14} /> {tx('新增任務')}
             </button>
           </div>
-          <div className="task-shelves" role="group" aria-label={tx('顯示')}>
-            {shelves.map((s) => (
-              <button key={s.id} className={`task-shelf ${shelf === s.id ? 'on' : ''}`} aria-pressed={shelf === s.id} onClick={() => setShelf(s.id)}>
-                <span className="task-shelf-icon">
-                  <Emo e={s.icon} />
-                </span>
-                <b>{tasks.filter((o) => s.has(o) && (s.id === 'done' || !isDone(o))).length}</b>
-                <span>{s.name}</span>
+          <div className="task-tabs" role="tablist" aria-label={tx('任務種類')}>
+            {tabs.map((t) => (
+              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+                <EmoText text={t.name} />
+                {t.left > 0 && <span className="task-tab-count">{t.left}</span>}
               </button>
             ))}
           </div>
-          <div className="task-cats" role="group" aria-label={tx('分類')}>
-            {cats.length > 0 && (
-              <button className={`chip ${chosen ? '' : 'on'}`} aria-pressed={!chosen} onClick={() => setCat(null)}>
-                {tx('所有分類')}
-              </button>
-            )}
-            {cats.map((c) => (
-              <button key={c.id} className={`chip c-${c.color} ${chosen === c.id ? 'on' : ''}`} aria-pressed={chosen === c.id} onClick={() => setCat(chosen === c.id ? null : c.id)}>
-                {c.icon ? <Emo e={c.icon} /> : <span className="task-dot" />} {c.label}
-              </button>
-            ))}
-            <button className="chip" onClick={() => void newCategory()}>
-              <Icon name="plus" size={12} /> {tx('新增分類')}
-            </button>
-          </div>
-          {shown.length ? <TaskGroups tasks={shown} /> : <div className="menu-empty">{tx('這裡沒有任務。')}</div>}
+          {tab === 'daily' ? <DailyTab tasks={daily} /> : <TodoTab tasks={todos} cat={chosen} setCat={setCat} />}
+          <WidgetOffer />
         </div>
       </div>
     </div>
+  );
+}
+
+/** On a phone without the widget: puts it on the home screen. */
+function WidgetOffer() {
+  const status = useWidgetStatus((s) => s.status);
+  if (!status?.canPin || status.placed) return null;
+  return (
+    <button className="btn small ghost task-widget-offer" onClick={pinWidget}>
+      <EmoText text={tx('📱 把任務放到手機桌面')} />
+    </button>
+  );
+}
+
+/** Today's, then those of other weekdays. */
+function DailyTab({ tasks }: { tasks: EyesObject[] }) {
+  const today = tasks.filter((o) => isToday(o));
+  const rest = tasks.filter((o) => !isToday(o));
+  const groups: Group[] = [
+    { key: '__today', name: tx('今天'), icon: '☀️', tasks: today },
+    { key: '__rest', name: tx('其他日子'), icon: '📅', tasks: rest },
+  ].filter((g) => g.tasks.length);
+  if (!groups.length) return <div className="menu-empty">{tx('還沒有每日任務。')}</div>;
+  return <TaskGroups groups={groups} heads={rest.length > 0} />;
+}
+
+/** To-dos: open or done, by category. */
+function TodoTab({ tasks, cat, setCat }: { tasks: EyesObject[]; cat: string | null; setCat: (id: string | null) => void }) {
+  const cats = useCategories();
+  const spaceId = useSpace().space.id;
+  const [shelf, setShelf] = useState<'open' | 'today' | 'done'>('open');
+  const shelves = [
+    { id: 'open' as const, icon: '📋', name: tx('進行中'), has: (o: EyesObject) => !o.relations.done || doneToday(o) },
+    { id: 'today' as const, icon: '☀️', name: tx('今天到期'), has: (o: EyesObject) => isToday(o) && dueOf(o) !== null },
+    { id: 'done' as const, icon: '🏆', name: tx('已完成'), has: (o: EyesObject) => !!o.relations.done },
+  ];
+  const shown = tasks.filter((o) => shelves.find((s) => s.id === shelf)!.has(o) && (!cat || categoryOf(o) === cat));
+  const newCategory = async () => {
+    const label = (await appPrompt(tx('分類名稱'), '', { title: tx('新增分類') }))?.trim();
+    if (label) await addCategory(spaceId, label);
+  };
+  return (
+    <>
+      <div className="task-shelves" role="group" aria-label={tx('顯示')}>
+        {shelves.map((s) => (
+          <button key={s.id} className={`task-shelf ${shelf === s.id ? 'on' : ''}`} aria-pressed={shelf === s.id} onClick={() => setShelf(s.id)}>
+            <span className="task-shelf-icon">
+              <Emo e={s.icon} />
+            </span>
+            <b>{tasks.filter((o) => s.has(o) && (s.id === 'done' || !isDone(o))).length}</b>
+            <span>{s.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="task-cats" role="group" aria-label={tx('分類')}>
+        {cats.length > 0 && (
+          <button className={`chip ${cat ? '' : 'on'}`} aria-pressed={!cat} onClick={() => setCat(null)}>
+            {tx('所有分類')}
+          </button>
+        )}
+        {cats.map((c) => (
+          <button key={c.id} className={`chip c-${c.color} ${cat === c.id ? 'on' : ''}`} aria-pressed={cat === c.id} onClick={() => setCat(cat === c.id ? null : c.id)}>
+            {c.icon ? <Emo e={c.icon} /> : <span className="task-dot" />} {c.label}
+          </button>
+        ))}
+        <button className="chip" onClick={() => void newCategory()}>
+          <Icon name="plus" size={12} /> {tx('新增分類')}
+        </button>
+      </div>
+      {shown.length ? <TaskGroups groups={byCategory(shown, cats)} heads={cats.length > 0} /> : <div className="menu-empty">{tx('這裡沒有任務。')}</div>}
+    </>
   );
 }
 
@@ -323,7 +430,7 @@ export function TaskBar({ obj }: { obj: EyesObject }) {
   useToday();
   return (
     <button className="task-bar" onClick={() => openTaskDialog({ id: obj.id })} aria-label={tx('編輯任務設定')}>
-      <EmoText text={isDaily(obj) ? tx('🔁 每日任務') : tx('🎯 目標')} />
+      <EmoText text={isDaily(obj) ? tx('🔁 每日任務') : tx('📝 待辦事項')} />
       <Facts obj={obj} plain />
       <Icon name="settings" size={14} />
     </button>
@@ -437,6 +544,11 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
   const [due, setDue] = useState(dateInput(obj ? dueOf(obj) : null));
   const [category, setCategory] = useState(obj ? categoryOf(obj) : (ask.category ?? ''));
   const [remind, setRemind] = useState(obj ? remindOf(obj) : '');
+  const [subs, setSubs] = useState<Subtask[]>(() => (obj ? subtasksOf(obj) : []));
+  const [before] = useState(subs);
+  const [newSub, setNewSub] = useState('');
+  const patchSub = (id: string, p: Partial<Subtask>) => setSubs((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const withNew = () => (newSub.trim() ? [...subs, { id: newId('b'), text: newSub.trim(), done: false, indent: 0 }] : subs);
   const [picking, setPicking] = useState(false);
   const close = () => useTaskDialog.setState({ ask: null });
   const toggleDay = (d: string) => {
@@ -451,25 +563,29 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
   const save = async () => {
     const relations: EyesObject['relations'] = {
       [DAILY_KEY]: daily ? days : null,
-      [CATEGORY_KEY]: category || null,
+      // A daily task has no category (one it had as a to-do is kept, for when it is one again).
+      ...(daily ? {} : { [CATEGORY_KEY]: category || null }),
       [REMIND_KEY]: remind && (daily || dueAt !== null) ? remind : null,
       ...(daily ? {} : { dueDate: dueAt }),
     };
     const description = note.trim();
     if (relations[REMIND_KEY]) void ensureNotifyPermission();
+    let id = obj?.id;
     if (obj) {
       const featuredKeys = description && !obj.featuredKeys.includes('description') ? [...obj.featuredKeys, 'description'] : obj.featuredKeys;
       // An uploaded picture stays unless another icon was picked.
       await updateObject(obj.id, { name: name.trim(), description, icon, featuredKeys, relations: { ...obj.relations, ...relations } });
     } else {
-      await createObject(spaceId, typeId(spaceId, 'task'), {
+      const made = await createObject(spaceId, typeId(spaceId, 'task'), {
         name: name.trim(),
         description,
         icon,
         featuredKeys: description ? ['type', 'description'] : ['type'],
         relations: { done: false, ...relations },
       });
+      id = made.id;
     }
+    if (id && !daily) await saveSubtasks(id, before, withNew());
     close();
   };
   const week = Array.from({ length: 7 }, (_, i) => noon(Date.now(), i - 6));
@@ -484,7 +600,7 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
       >
         <div className="task-dialog-top">
           <button type="button" className="task-dialog-icon" aria-label={tx('任務圖示')} onClick={() => setPicking(true)}>
-            {icon ? <ObjIcon obj={{ ...(obj ?? ({} as EyesObject)), icon }} size={34} /> : <Emo e={daily ? '🔁' : '🎯'} />}
+            {icon ? <ObjIcon obj={{ ...(obj ?? ({} as EyesObject)), icon }} size={34} /> : <Emo e={daily ? '🔁' : '📝'} />}
           </button>
           <div className="grow">
             <input className="input" autoFocus={!obj} placeholder={tx('任務名稱')} aria-label={tx('任務名稱')} value={name} onChange={(e) => setName(e.target.value)} />
@@ -496,7 +612,7 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
             {tx('每日任務')}
           </button>
           <button type="button" className={daily ? '' : 'on'} aria-pressed={!daily} onClick={() => setDaily(false)}>
-            {tx('目標')}
+            {tx('待辦事項')}
           </button>
         </div>
         {daily ? (
@@ -513,19 +629,64 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
             <input className="input" type="date" aria-label={tx('截止日期')} value={due} onChange={(e) => setDue(e.target.value)} />
           </label>
         )}
-        <div className="field">
-          <span>{tx('分類')}</span>
-          <div className="task-cats" role="group" aria-label={tx('選擇分類')}>
-            {cats.map((c) => (
-              <button key={c.id} type="button" className={`chip c-${c.color} ${category === c.id ? 'on' : ''}`} aria-pressed={category === c.id} onClick={() => setCategory(category === c.id ? '' : c.id)}>
-                {c.icon ? <Emo e={c.icon} /> : <span className="task-dot" />} {c.label}
-              </button>
-            ))}
-            <button type="button" className="chip" onClick={() => void newCategory()}>
-              <Icon name="plus" size={12} /> {tx('新增分類')}
-            </button>
+        {!daily && (
+          <div className="field">
+            <span>{tx('子任務')}</span>
+            <div className="task-sub-edit" role="group" aria-label={tx('子任務')}>
+              {subs.map((x) => (
+                <div key={x.id} className="row gap">
+                  <input type="checkbox" aria-label={tx('完成：{0}', x.text)} checked={x.done} onChange={(e) => patchSub(x.id, { done: e.target.checked })} />
+                  <input className="input grow" aria-label={tx('子任務名稱')} value={x.text} onChange={(e) => patchSub(x.id, { text: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
+                  <button type="button" className="icon-btn tiny" aria-label={tx('刪除子任務 {0}', x.text)} onClick={() => setSubs(subs.filter((y) => y.id !== x.id))}>
+                    <Icon name="close" size={13} />
+                  </button>
+                </div>
+              ))}
+              <div className="row gap">
+                <input
+                  className="input grow"
+                  placeholder={tx('新增子任務，按 Enter 加下一個')}
+                  aria-label={tx('新增子任務')}
+                  value={newSub}
+                  onChange={(e) => setNewSub(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    setSubs(withNew());
+                    setNewSub('');
+                  }}
+                />
+                <button
+                  type="button"
+                  className="icon-btn small"
+                  aria-label={tx('加入子任務')}
+                  disabled={!newSub.trim()}
+                  onClick={() => {
+                    setSubs(withNew());
+                    setNewSub('');
+                  }}
+                >
+                  <Icon name="plus" size={15} />
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
+        {!daily && (
+          <div className="field">
+            <span>{tx('分類')}</span>
+            <div className="task-cats" role="group" aria-label={tx('選擇分類')}>
+              {cats.map((c) => (
+                <button key={c.id} type="button" className={`chip c-${c.color} ${category === c.id ? 'on' : ''}`} aria-pressed={category === c.id} onClick={() => setCategory(category === c.id ? '' : c.id)}>
+                  {c.icon ? <Emo e={c.icon} /> : <span className="task-dot" />} {c.label}
+                </button>
+              ))}
+              <button type="button" className="chip" onClick={() => void newCategory()}>
+                <Icon name="plus" size={12} /> {tx('新增分類')}
+              </button>
+            </div>
+          </div>
+        )}
         <label className="check-line">
           <input type="checkbox" checked={!!remind} disabled={!daily && !due} onChange={(e) => setRemind(e.target.checked ? '21:00' : '')} />
           {daily ? tx('提醒我（當天已完成就不提醒）') : tx('在截止日期提醒我')}

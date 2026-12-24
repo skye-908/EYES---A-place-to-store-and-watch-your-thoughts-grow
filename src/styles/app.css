@@ -6184,7 +6184,7 @@ html:not(.font-ready) .splash-text {
   color: var(--c-red);
 }
 
-/* ---- 任務: 每日任務 and 目標 as cards under their categories */
+/* ---- 任務: 每日任務, and 待辦事項 as cards under their categories */
 .task-group,
 .task-card,
 .task-cats .chip {
@@ -6233,6 +6233,7 @@ html:not(.font-ready) .splash-text {
 }
 .task-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   border-radius: 10px;
   background: var(--panel);
@@ -6472,4 +6473,108 @@ html:not(.font-ready) .splash-text {
 }
 .task-list:has(> .task-card.compact) {
   gap: 4px;
+}
+
+/* 任務 page: its two tabs */
+.task-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.task-tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 8px;
+  color: var(--text-2);
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+.task-tabs button.on {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom-color: var(--accent);
+}
+.task-tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  background: var(--hover);
+}
+
+/* 子任務 */
+.task-subs {
+  flex: 0 0 100%;
+  padding: 2px 0 6px;
+  border-top: 1px dashed var(--line);
+}
+.task-subs-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 14px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.task-sub {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 6px 14px;
+  text-align: left;
+  font-size: 14.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.task-sub-box {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 3px 2px 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  --edge: var(--line-strong);
+  box-shadow: 0 -2px 0 0 var(--edge), 0 2px 0 0 var(--edge), -2px 0 0 0 var(--edge), 2px 0 0 0 var(--edge);
+}
+.task-sub.on .task-sub-box {
+  --edge: var(--cat);
+  background: var(--cat);
+}
+.task-sub.on > span:last-child {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.task-sub-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.task-sub-edit .row {
+  flex-wrap: nowrap;
+}
+.task-sub-edit .input {
+  min-width: 0;
+}
+.task-widget-offer {
+  display: block;
+  margin: 20px auto 0;
+}
+.task-sub-edit .row {
+  margin: 0;
+  padding: 0;
+}
+.task-dialog .seg button.on {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--accent-soft);
 }
