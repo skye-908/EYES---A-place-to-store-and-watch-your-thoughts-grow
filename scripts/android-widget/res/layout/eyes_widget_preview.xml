@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- In the phone's list of widgets (Android 12 and later). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/eyes_widget_bg" android:backgroundTint="#1C2F15" android:orientation="vertical" android:padding="14dp">
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="10dp" android:text="@string/eyes_widget_name" android:textColor="#68B327" android:textSize="16sp" android:textStyle="bold" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingBottom="10dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/eyes_widget_on" android:tint="#54A724" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="12dp" android:paddingEnd="0dp" android:text="@string/eyes_widget_sample1" android:textColor="#7E9382" android:textSize="15sp" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/eyes_widget_bg" android:tint="#1C2F15" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/eyes_widget_edge" android:tint="#54A724" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingBottom="10dp">
+            <ImageView android:layout_width="34dp" android:layout_height="28dp" android:src="@drawable/eyes_widget_eye" android:tint="#54A724" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="10dp" android:paddingEnd="0dp" android:text="@string/eyes_widget_name" android:textColor="#68B327" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+        <ImageView android:layout_width="match_parent" android:layout_height="3dp" android:layout_marginBottom="10dp" android:scaleType="fitXY" android:src="@drawable/eyes_widget_line" android:tint="#54A724" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingBottom="10dp">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/eyes_widget_on" android:tint="#54A724" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="12dp" android:paddingEnd="0dp" android:text="@string/eyes_widget_sample1" android:textColor="#7E9382" android:textSize="15sp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/eyes_widget_off" android:tint="#7E9382" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="12dp" android:paddingEnd="0dp" android:text="@string/eyes_widget_sample2" android:textColor="#68B327" android:textSize="15sp" />
+        </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/eyes_widget_off" android:tint="#7E9382" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="12dp" android:paddingEnd="0dp" android:text="@string/eyes_widget_sample2" android:textColor="#68B327" android:textSize="15sp" />
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>

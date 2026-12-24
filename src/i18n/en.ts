@@ -1101,4 +1101,6 @@ export const EN: Record<string, string> = {
   "加入子任務": "Add subtask",
   "今天沒有任務。": "No tasks today.",
   "📱 把任務放到手機桌面": "📱 Put tasks on the home screen",
+  "今天都完成了！": "All done today!",
+  "週{0}": "{0}",
 };

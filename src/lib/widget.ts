@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import type { EyesObject } from '../db/schema';
 import { dayKey } from './activity';
+import type { WidgetArt } from './widgetArt';
 import { DONE_AT_KEY, dailyDays, didOn, isDaily, noon } from './tasks';
 
 export interface WidgetTask {
@@ -20,6 +21,8 @@ export interface WidgetTask {
   doneDay: string;
   /** Of its category; '' = the app's own. */
   color: string;
+  /** In the art's icons. */
+  icon: string;
 }
 export interface WidgetTick {
   id: string;
@@ -35,13 +38,16 @@ export interface WidgetData {
   todoName: string;
   newName: string;
   empty: string;
-  colors: { bg: string; text: string; soft: string; accent: string };
+  allDone: string;
+  /** 週日 to 週六, for the date. */
+  days: string[];
+  colors: { bg: string; panel: string; line: string; text: string; soft: string; accent: string };
   tasks: WidgetTask[];
 }
 
 const w = window as unknown as {
   EyesWidget?: { sync: () => void };
-  __eyesWidget?: (ticks: WidgetTick[], want: string) => unknown;
+  __eyesWidget?: (ticks: WidgetTick[], want: string, have: string) => unknown;
   __eyesWidgetStatus?: (s: WidgetStatus) => void;
 };
 export interface WidgetStatus {
@@ -54,7 +60,7 @@ export const useWidgetStatus = create<{ status: WidgetStatus | null }>(() => ({ 
 export const hasWidget = (): boolean => typeof w.EyesWidget?.sync === 'function';
 
 /** As much of a task as the widget shows. `note`: under its name. */
-export function widgetTask(o: EyesObject, note: string, color: string, now = Date.now()): WidgetTask {
+export function widgetTask(o: EyesObject, note: string, color: string, icon: string, now = Date.now()): WidgetTask {
   const daily = isDaily(o);
   const doneAt = Number(o.relations[DONE_AT_KEY]) || 0;
   return {
@@ -67,10 +73,12 @@ export function widgetTask(o: EyesObject, note: string, color: string, now = Dat
     done: !daily && !!o.relations.done,
     doneDay: !daily && o.relations.done && doneAt ? dayKey(doneAt) : '',
     color,
+    icon,
   };
 }
 
 let data: WidgetData | null = null;
+let art: WidgetArt | null = null;
 let took = 0;
 let taking = Promise.resolve();
 let pin = false;
@@ -80,7 +88,7 @@ export function startWidget(take: (tick: WidgetTick) => Promise<void>, open: (wa
   if (!hasWidget()) return () => undefined;
   w.__eyesWidgetStatus = (status) => useWidgetStatus.setState({ status });
   let asked = 0;
-  w.__eyesWidget = (ticks, want) => {
+  w.__eyesWidget = (ticks, want, have) => {
     if (!data) return null; // not loaded yet: asked again with the first list
     const fresh = ticks.filter((t) => t.seq > Math.max(took, asked));
     if (fresh.length) {
@@ -99,7 +107,7 @@ export function startWidget(take: (tick: WidgetTick) => Promise<void>, open: (wa
         });
     }
     if (want) setTimeout(() => open(want), 0);
-    const answer = { ...data, took, pin };
+    const answer = { ...data, took, pin, ...(art && art.id !== have ? { art } : {}) };
     pin = false;
     return answer;
   };
@@ -111,8 +119,9 @@ export function startWidget(take: (tick: WidgetTick) => Promise<void>, open: (wa
   };
 }
 
-export function setWidget(next: WidgetData): void {
+export function setWidget(next: WidgetData, letters: WidgetArt): void {
   data = next;
+  art = letters;
   w.EyesWidget?.sync();
 }
 /** Ask the phone to put the widget on its home screen. */

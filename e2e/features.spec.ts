@@ -2744,10 +2744,11 @@ test('the 任務 widget: gets the tasks, and what is ticked in it is kept', asyn
     w.EyesWidget = {
       sync: () =>
         setTimeout(() => {
-          const a = w.__eyesWidget?.(JSON.parse(JSON.stringify(w.ticks)), w.want) ?? null;
+          const a = w.__eyesWidget?.(JSON.parse(JSON.stringify(w.ticks)), w.want, w.art?.id ?? '') ?? null;
           if (!a) return;
           w.want = '';
           w.got = a;
+          if (a.art) w.art = a.art;
           w.pinned ||= a.pin;
           w.ticks = w.ticks.filter((t: { seq: number }) => t.seq > a.took);
           w.__eyesWidgetStatus?.({ canPin: true, placed: w.pinned ? 1 : 0 });
@@ -2772,6 +2773,25 @@ test('the 任務 widget: gets the tasks, and what is ticked in it is kept', asyn
   await expect.poll(async () => (await task('準備展覽'))?.note).toBe('0/1');
   expect((await task('散步'))?.days).toBe('0123456');
   for (const c of Object.values((await got())!.colors)) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+  // Its letters and icons, in the app's font: a letter has ink, and room for it on the sheet.
+  const art = await page.evaluate(async () => {
+    const a = (window as unknown as { art: { sheet: string; glyphs: Record<string, number[]>; icons: Record<string, string>; height: number } }).art;
+    const img = new Image();
+    img.src = `data:image/png;base64,${a.sheet}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const [x, y, w] = a.glyphs['展'];
+    const ink = [...g.getImageData(x, y, w, a.height).data].filter((v, i) => i % 4 === 3 && v > 128).length;
+    return { ink, letters: Object.keys(a.glyphs).join(''), icons: Object.keys(a.icons), fits: Object.values(a.glyphs).every(([gx, gy, gw]) => gx + gw <= img.width && gy + a.height <= img.height) };
+  });
+  expect(art.ink).toBeGreaterThan(200);
+  expect(art.fits).toBe(true);
+  for (const c of '散步準備展覽週任務0189/…') expect(art.letters).toContain(c);
+  expect(art.icons).toEqual(expect.arrayContaining(['🔁', '📝']));
   // Ticked in the widget (the daily one yesterday, before midnight), then the app is opened from it.
   const ids = [(await task('散步'))!.id, (await task('準備展覽'))!.id];
   const day = await page.evaluate(([a, b]) => {

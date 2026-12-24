@@ -104,7 +104,7 @@ const members = `
   private fun eyesWidgetSync() {
     val web = eyesWidgetWeb ?: return
     val want = eyesWidgetWant
-    web.evaluateJavascript("window.__eyesWidget ? window.__eyesWidget(\${EyesWidget.ticks(applicationContext)}, '$want') : null") { answer ->
+    web.evaluateJavascript("window.__eyesWidget ? window.__eyesWidget(\${EyesWidget.ticks(applicationContext)}, '$want', '\${EyesArt.id(applicationContext)}') : null") { answer ->
       val next = try {
         JSONObject(answer ?: "null")
       } catch (e: Exception) {
