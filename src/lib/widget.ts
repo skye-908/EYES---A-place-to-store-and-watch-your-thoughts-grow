@@ -1,4 +1,4 @@
-// The 任務 widget on Android's home screen: the page hands over the tasks, and takes what was
+// The 任務 and 編輯紀錄 widgets on Android's home screen: the page hands over the tasks, and takes what was
 // ticked there. The bridge (scripts/android-widget.mjs) takes nothing, as any frame could
 // call it: sync() makes the app fetch the list from here.
 import { create } from 'zustand';
@@ -43,6 +43,8 @@ export interface WidgetData {
   days: string[];
   colors: { bg: string; panel: string; line: string; text: string; soft: string; accent: string };
   tasks: WidgetTask[];
+  /** The 編輯紀錄 widget: `counts` per day; `months` YYYY-MM → its name; {0} in `today` is a number. */
+  activity: { title: string; today: string; months: Record<string, string>; week: string[]; counts: Record<string, number> };
 }
 
 const w = window as unknown as {
@@ -55,6 +57,8 @@ export interface WidgetStatus {
   canPin: boolean;
   /** How many are on the home screen. */
   placed: number;
+  /** …of the 編輯紀錄 calendar. */
+  activity: number;
 }
 export const useWidgetStatus = create<{ status: WidgetStatus | null }>(() => ({ status: null }));
 export const hasWidget = (): boolean => typeof w.EyesWidget?.sync === 'function';
@@ -81,7 +85,7 @@ let data: WidgetData | null = null;
 let art: WidgetArt | null = null;
 let took = 0;
 let taking = Promise.resolve();
-let pin = false;
+let pin: '' | 'tasks' | 'activity' = '';
 
 /** Answer the app when it asks. `take` keeps one tick; `open` when the widget opened the app. */
 export function startWidget(take: (tick: WidgetTick) => Promise<void>, open: (want: string) => void): () => void {
@@ -108,7 +112,7 @@ export function startWidget(take: (tick: WidgetTick) => Promise<void>, open: (wa
     }
     if (want) setTimeout(() => open(want), 0);
     const answer = { ...data, took, pin, ...(art && art.id !== have ? { art } : {}) };
-    pin = false;
+    pin = '';
     return answer;
   };
   const onShow = () => document.visibilityState === 'visible' && w.EyesWidget?.sync();
@@ -125,7 +129,7 @@ export function setWidget(next: WidgetData, letters: WidgetArt): void {
   w.EyesWidget?.sync();
 }
 /** Ask the phone to put the widget on its home screen. */
-export function pinWidget(): void {
-  pin = true;
+export function pinWidget(which: 'tasks' | 'activity'): void {
+  pin = which;
   w.EyesWidget?.sync();
 }

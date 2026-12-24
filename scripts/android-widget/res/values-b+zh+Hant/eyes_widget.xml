@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="eyes_widget_name">EYES 任務</string>
-    <string name="eyes_widget_about">今天的每日任務和待辦事項，點一下就能打勾。</string>
+    <string name="eyes_widget_about">今天的每日任務和待辦事項，點方框打勾，點其他地方打開任務頁面。</string>
     <string name="eyes_widget_start">打開一次 EYES，任務就會顯示在這裡。</string>
     <string name="eyes_widget_sample1">外出散步</string>
     <string name="eyes_widget_sample2">撰寫每日報告</string>
+    <string name="eyes_widget_activity">EYES 編輯紀錄</string>
+    <string name="eyes_widget_activity_about">每天編輯了多少的月曆，點一下打開編輯紀錄頁面。</string>
 </resources>

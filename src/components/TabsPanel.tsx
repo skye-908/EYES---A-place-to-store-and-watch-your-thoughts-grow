@@ -13,12 +13,15 @@ const PAGE_LABEL: Record<string, [string, string]> = {
   bin: ['🗑️', tx('垃圾桶')],
   settings: ['⚙️', tx('設定')],
   continue: ['🔖', tx('繼續編輯...')],
+  shared: ['📥', tx('已分享項目')],
+  tasks: ['✅', tx('任務')],
+  activity: ['🗓️', tx('編輯紀錄')],
 };
 
 /** A tab's icon, title and subtitle. */
-function useTabLabel(tab: Tab): { icon: ReactNode; title: string; sub: string } {
-  const space = useSpace();
-  const route = parseHash(tab.hash);
+const useTabLabel = (tab: Tab) => pageLabel(useSpace(), tab.hash);
+export function pageLabel(space: ReturnType<typeof useSpace>, hash: string): { icon: ReactNode; title: string; sub: string } {
+  const route = parseHash(hash);
   let icon: ReactNode = '📄';
   let title = '';
   let sub = '';

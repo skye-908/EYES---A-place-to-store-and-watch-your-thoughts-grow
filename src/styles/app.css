@@ -1203,6 +1203,10 @@ select.input {
 button.crumb:hover {
   background: var(--hover);
 }
+.crumb.past {
+  max-width: 180px;
+  flex-shrink: 3;
+}
 .crumb.current {
   color: var(--text);
 }
@@ -4724,6 +4728,80 @@ html[lang='en'] .zh-line {
 }
 .activity-stats .muted {
   margin-left: 6px;
+}
+button.activity-day {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+button.activity-day:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.activity-day.chosen {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.activity-open {
+  color: inherit;
+  text-align: left;
+}
+.activity-open::after {
+  content: '›';
+  margin-left: 6px;
+  color: var(--text-3);
+}
+.activity-open:hover {
+  color: var(--accent);
+}
+.activity-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.activity-toggle:hover {
+  background: var(--hover);
+}
+.activity-chevron {
+  display: inline-flex;
+  transition: transform 0.15s;
+}
+.activity-chevron.open {
+  transform: rotate(90deg);
+}
+.activity-list {
+  margin-top: 8px;
+}
+.activity-date {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding-bottom: 4px;
+  font-size: 14px;
+  border-bottom: 2px dashed var(--line);
+}
+.activity-page .activity-list {
+  margin-top: 22px;
+}
+.activity-page .activity-body {
+  margin: 12px 0 14px;
+}
+.activity-page .activity-grid {
+  grid-template-columns: repeat(7, 34px);
+  gap: 6px;
+}
+.activity-page .activity-grid .activity-day {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
 }
 .activity-legend {
   display: flex;

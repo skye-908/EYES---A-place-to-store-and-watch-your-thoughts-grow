@@ -1,4 +1,4 @@
-// The 任務 widget on Android's home screen. Copied into the generated project by
+// The 任務 and 編輯紀錄 widgets on Android's home screen. Copied into the generated project by
 // scripts/android-widget.mjs, which adds the package line; the page's side is src/lib/widget.ts.
 //
 // The page hands over its tasks each time they change. What is ticked here is shown at
@@ -132,14 +132,17 @@ object EyesWidget {
   fun accentColor(ctx: Context) = color(ctx, "accent", "#54A724")
 
   private fun widgets(ctx: Context, manager: AppWidgetManager) = manager.getAppWidgetIds(ComponentName(ctx, EyesWidgetProvider::class.java))
+  private fun calendars(ctx: Context, manager: AppWidgetManager) = manager.getAppWidgetIds(ComponentName(ctx, EyesActivityWidgetProvider::class.java))
 
   @Suppress("DEPRECATION")
   fun update(ctx: Context) {
     val manager = AppWidgetManager.getInstance(ctx) ?: return
     val ids = widgets(ctx, manager)
-    if (ids.isEmpty()) return
+    val calendars = calendars(ctx, manager)
+    if (ids.isEmpty() && calendars.isEmpty()) return
     ids.forEach { manager.updateAppWidget(it, views(ctx, it)) }
-    manager.notifyAppWidgetViewDataChanged(ids, R.id.eyes_widget_list)
+    if (ids.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(ids, R.id.eyes_widget_list)
+    calendars.forEach { manager.updateAppWidget(it, calendar(ctx, it)) }
     // Again when the day changes (no need to wake the phone for it).
     val midnight = Calendar.getInstance().apply {
       timeInMillis = clock()
@@ -157,6 +160,54 @@ object EyesWidget {
     val o = AppWidgetManager.getInstance(ctx)?.getAppWidgetOptions(id)
     val key = if (ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
     return (o?.getInt(key) ?: 0).let { if (it > 0) it.coerceIn(130, 700) else 300 }
+  }
+
+  /** …and how high. */
+  private fun height(ctx: Context, id: Int): Int {
+    val o = AppWidgetManager.getInstance(ctx)?.getAppWidgetOptions(id)
+    val key = if (ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+    return (o?.getInt(key) ?: 0).let { if (it > 0) it.coerceIn(110, 700) else 220 }
+  }
+
+  /** 編輯紀錄: how much was edited each day of this month, 0 (nothing) to 4; days to come -1. */
+  fun levels(ctx: Context): List<Int> {
+    val counts = data(ctx)?.optJSONObject("activity")?.optJSONObject("counts")
+    val now = Calendar.getInstance().apply { timeInMillis = clock() }
+    val month = today().substring(0, 8)
+    val all = (1..now.getActualMaximum(Calendar.DAY_OF_MONTH)).map { counts?.optInt(month + String.format(Locale.ROOT, "%02d", it)) ?: 0 }
+    val most = maxOf(1, all.max())
+    return all.mapIndexed { i, n -> if (i >= now.get(Calendar.DAY_OF_MONTH)) -1 else if (n <= 0) 0 else minOf(4, (n * 4 + most - 1) / most) }
+  }
+
+  /** The 編輯紀錄 widget: this month; a tap anywhere opens the page. */
+  fun calendar(ctx: Context, id: Int): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.eyes_widget_activity)
+    val a = data(ctx)?.optJSONObject("activity")
+    val wide = width(ctx, id)
+    val accent = accentColor(ctx)
+    val bg = color(ctx, "bg", "#1C2F15")
+    v.setInt(R.id.eyes_widget_back, "setColorFilter", bg)
+    v.setInt(R.id.eyes_widget_edge, "setColorFilter", accent)
+    v.setInt(R.id.eyes_widget_eye, "setColorFilter", accent)
+    v.setViewVisibility(R.id.eyes_widget_eye, if (wide < NARROW) View.GONE else View.VISIBLE)
+    val now = Calendar.getInstance().apply { timeInMillis = clock() }
+    val title = a?.optString("title")?.ifEmpty { null } ?: ctx.getString(R.string.eyes_widget_activity)
+    val month = a?.optJSONObject("months")?.optString(today().substring(0, 7))?.ifEmpty { null } ?: "${now.get(Calendar.YEAR)}/${now.get(Calendar.MONTH) + 1}"
+    val count = a?.optString("today")?.ifEmpty { null }?.replace("{0}", "${a.optJSONObject("counts")?.optInt(today()) ?: 0}")
+    val room = wide - 28 - (if (wide < NARROW) 0 else 46)
+    v.setImageViewBitmap(R.id.eyes_widget_name, EyesArt.text(ctx, title, 17f, textColor(ctx), room, bold = true))
+    // Too narrow for both: today's.
+    val sub = if (count == null) month else if (wide < NARROW) count else "$month · $count"
+    v.setImageViewBitmap(R.id.eyes_widget_date, EyesArt.text(ctx, sub, 12.5f, softColor(ctx), room))
+    val lead = (Calendar.getInstance().apply { timeInMillis = clock(); set(Calendar.DAY_OF_MONTH, 1) }.get(Calendar.DAY_OF_WEEK) + 5) % 7 // weeks start on Monday
+    val week = a?.optJSONArray("week")
+    v.setImageViewBitmap(
+      R.id.eyes_widget_month,
+      EyesArt.month(ctx, levels(ctx), lead, now.get(Calendar.DAY_OF_MONTH), (0 until 7).map { week?.optString(it) ?: "" }, wide - 28, height(ctx, id) - 74, accent, color(ctx, "panel", "#374914"), textColor(ctx), softColor(ctx)),
+    )
+    v.setContentDescription(R.id.eyes_widget_open, "$title $sub")
+    v.setOnClickPendingIntent(R.id.eyes_widget_open, open(ctx, "activity", 5))
+    return v
   }
 
   @Suppress("DEPRECATION")
@@ -204,7 +255,8 @@ object EyesWidget {
     // Each widget its own list: they can differ in width.
     v.setRemoteAdapter(R.id.eyes_widget_list, Intent(ctx, EyesWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).setData(Uri.parse("eyes-widget:$id")))
     v.setEmptyView(R.id.eyes_widget_list, R.id.eyes_widget_empty)
-    // Each row adds which task it is: that needs a changeable intent (only ever to this app's own receiver).
+    // Each row adds which task it is, or that it opens the page (the receiver does both, as a list has one intent):
+    // that needs a changeable intent (only ever to this app's own receiver).
     val change = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
     v.setPendingIntentTemplate(
       R.id.eyes_widget_list,
@@ -222,13 +274,14 @@ object EyesWidget {
         setImageViewBitmap(R.id.eyes_widget_head, EyesArt.text(ctx, row.head ?: "", 14f, accentColor(ctx), wide - 110, bold = true))
         setImageViewBitmap(R.id.eyes_widget_part, EyesArt.text(ctx, row.part, 13f, softColor(ctx), 60))
         setContentDescription(R.id.eyes_widget_section, "${row.head} ${row.part}")
+        setOnClickFillInIntent(R.id.eyes_widget_section, Intent().putExtra("open", true))
       }
     }
     val t = row.task
     val name = t.optString("name")
     val note = t.optString("note")
     // Beside the text: the widget's and the card's edges, the icon and the box.
-    val room = wide - 12 - 12 - 22 - (if (wide < NARROW) 0 else 30) - 19 - 22
+    val room = wide - 12 - 12 - 10 - (if (wide < NARROW) 0 else 30) - 11 - 48
     return RemoteViews(ctx.packageName, R.layout.eyes_widget_task).apply {
       setInt(R.id.eyes_widget_card, "setColorFilter", color(ctx, "panel", "#374914"))
       setInt(R.id.eyes_widget_card, "setImageAlpha", if (row.done) 120 else 255)
@@ -241,9 +294,11 @@ object EyesWidget {
       setImageViewBitmap(R.id.eyes_widget_name, EyesArt.text(ctx, name, 15.5f, if (row.done) softColor(ctx) else textColor(ctx), room, 2, strike = row.done))
       setViewVisibility(R.id.eyes_widget_note, if (note.isEmpty()) View.GONE else View.VISIBLE)
       if (note.isNotEmpty()) setImageViewBitmap(R.id.eyes_widget_note, EyesArt.text(ctx, note, 12f, softColor(ctx), room))
-      setContentDescription(R.id.eyes_widget_row, "${if (row.done) "✓ " else ""}$name $note".trim())
+      setContentDescription(R.id.eyes_widget_row, "$name $note".trim())
+      setContentDescription(R.id.eyes_widget_tick, "${if (row.done) "☑" else "☐"} $name")
+      setOnClickFillInIntent(R.id.eyes_widget_row, Intent().putExtra("open", true))
       setOnClickFillInIntent(
-        R.id.eyes_widget_row,
+        R.id.eyes_widget_tick,
         Intent().putExtra("id", t.optString("id")).putExtra("daily", t.optString("days").isNotEmpty()).putExtra("day", today()).putExtra("on", !row.done),
       )
     }
@@ -255,21 +310,28 @@ object EyesWidget {
     if (picture != null) v.setImageViewBitmap(R.id.eyes_widget_icon, picture)
   }
 
+  fun opening(ctx: Context, what: String): Intent = Intent(ctx, MainActivity::class.java).setAction("app.eyes.OPEN_$what").putExtra("eyesOpen", what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
   private fun open(ctx: Context, what: String, code: Int): PendingIntent =
     PendingIntent.getActivity(
       ctx,
       code,
-      Intent(ctx, MainActivity::class.java).setAction("app.eyes.OPEN_$what").putExtra("eyesOpen", what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      opening(ctx, what),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
   /** Ask the phone to put one on its home screen. */
-  fun pin(ctx: Context) {
-    if (canPin(ctx)) AppWidgetManager.getInstance(ctx).requestPinAppWidget(ComponentName(ctx, EyesWidgetProvider::class.java), null, null)
+  fun pin(ctx: Context, which: String) {
+    val widget = when (which) {
+      "tasks" -> EyesWidgetProvider::class.java
+      "activity" -> EyesActivityWidgetProvider::class.java
+      else -> return
+    }
+    if (canPin(ctx)) AppWidgetManager.getInstance(ctx).requestPinAppWidget(ComponentName(ctx, widget), null, null)
   }
   private fun canPin(ctx: Context) = Build.VERSION.SDK_INT >= 26 && AppWidgetManager.getInstance(ctx)?.isRequestPinAppWidgetSupported == true
   fun status(ctx: Context): JSONObject =
     JSONObject().put("canPin", canPin(ctx)).put("placed", AppWidgetManager.getInstance(ctx)?.let { widgets(ctx, it).size } ?: 0)
+      .put("activity", AppWidgetManager.getInstance(ctx)?.let { calendars(ctx, it).size } ?: 0)
 }
 
 /** The app's letters and icons, drawn by the page (src/lib/widgetArt.ts): a widget has only the system's font. */
@@ -405,6 +467,41 @@ object EyesArt {
     return out
   }
 
+  /** A month as a calendar of blocks, `room` by `high` dp at most. `levels`: see EyesWidget.levels. */
+  fun month(ctx: Context, levels: List<Int>, lead: Int, today: Int, week: List<String>, room: Int, high: Int, on: Int, off: Int, frame: Int, soft: Int): Bitmap {
+    val m = ctx.resources.displayMetrics
+    val rows = (lead + levels.size + 6) / 7
+    val gap = Math.round(4 * m.density)
+    val names = week.map { if (it.isEmpty()) null else text(ctx, it, 10.5f, soft, 40) }
+    val top = (names.maxOfOrNull { it?.height ?: 0 } ?: 0) + gap / 2
+    val h = maxOf((((high * m.density) - top) / rows).toInt() - gap, Math.round(6 * m.density))
+    // A little wider than high in a wide widget.
+    val w = minOf(((room * m.density) / 7).toInt() - gap, h * 9 / 5).coerceAtLeast(1)
+    val tall = minOf(h, w * 6 / 5)
+    val edge = maxOf(2, Math.round(2 * m.density))
+    val out = Bitmap.createBitmap((w + gap) * 7 + edge, top + (tall + gap) * rows + edge, Bitmap.Config.ARGB_8888)
+    out.density = m.densityDpi
+    val c = Canvas(out)
+    val p = Paint()
+    val half = (gap + edge) / 2f
+    names.forEachIndexed { i, n -> if (n != null) c.drawBitmap(n, half + i * (w + gap) + (w - n.width) / 2f, 0f, null) }
+    levels.forEachIndexed { i, level ->
+      val x = half + (lead + i) % 7 * (w + gap)
+      val y = top + half + (lead + i) / 7 * (tall + gap)
+      if (i + 1 == today) {
+        p.color = frame
+        c.drawRect(x - edge, y - edge, x + w + edge, y + tall + edge, p)
+      }
+      // As the app's calendar: between the two colours.
+      val part = when (level) { 4 -> 100; 3 -> 78; 2 -> 55; 1 -> 30; else -> 0 }
+      val mix = { a: Int, b: Int -> (a * part + b * (100 - part)) / 100 }
+      p.color = Color.rgb(mix(Color.red(on), Color.red(off)), mix(Color.green(on), Color.green(off)), mix(Color.blue(on), Color.blue(off)))
+      if (level < 0) p.alpha = 90
+      c.drawRect(x, y, x + w, y + tall, p)
+    }
+    return out
+  }
+
   /** How much of today is done: a block for each task (at most 20 of them). */
   fun bar(ctx: Context, done: Int, of: Int, room: Int, on: Int, off: Int): Bitmap {
     val m = ctx.resources.displayMetrics
@@ -430,6 +527,11 @@ class EyesWidgetProvider : AppWidgetProvider() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
       TICK -> {
+        if (intent.getBooleanExtra("open", false)) {
+          // Allowed from here: the launcher, on screen, sent this.
+          context.startActivity(EyesWidget.opening(context, "tasks"))
+          return
+        }
         val id = intent.getStringExtra("id") ?: return
         EyesWidget.tick(context, id, intent.getBooleanExtra("daily", false), intent.getStringExtra("day") ?: return, intent.getBooleanExtra("on", true))
       }
@@ -447,6 +549,12 @@ class EyesWidgetProvider : AppWidgetProvider() {
     const val TICK = "app.eyes.WIDGET_TICK"
     const val DAY = "app.eyes.WIDGET_DAY"
   }
+}
+
+class EyesActivityWidgetProvider : AppWidgetProvider() {
+  override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle?) = EyesWidget.update(context)
+
+  override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = EyesWidget.update(context)
 }
 
 class EyesWidgetService : RemoteViewsService() {

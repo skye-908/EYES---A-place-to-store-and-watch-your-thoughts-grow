@@ -359,7 +359,7 @@ function WidgetOffer() {
   const status = useWidgetStatus((s) => s.status);
   if (!status?.canPin || status.placed) return null;
   return (
-    <button className="btn small ghost task-widget-offer" onClick={pinWidget}>
+    <button className="btn small ghost task-widget-offer" onClick={() => pinWidget('tasks')}>
       <EmoText text={tx('📱 把任務放到手機桌面')} />
     </button>
   );

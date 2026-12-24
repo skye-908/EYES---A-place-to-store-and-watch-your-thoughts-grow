@@ -11,6 +11,7 @@ import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
 import { ContinueEditing } from './components/EditTodos';
 import { SharedPage, ShareReceiver } from './components/Shared';
+import { ActivityPage } from './components/Activity';
 import { TaskDialogHost, TasksPage } from './components/Tasks';
 import { TaskWidgetSync } from './components/TaskWidget';
 import { UpdateHost } from './components/Update';
@@ -285,6 +286,9 @@ function Shell() {
       break;
     case 'tasks':
       page = <TasksPage />;
+      break;
+    case 'activity':
+      page = <ActivityPage />;
       break;
     default:
       page = <Home />;

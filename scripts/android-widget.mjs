@@ -1,4 +1,4 @@
-// The 任務 widget. Run after `tauri android init`, scripts/android-share.mjs and
+// The 任務 and 編輯紀錄 widgets. Run after `tauri android init`, scripts/android-share.mjs and
 // scripts/android-reminders.mjs.
 //
 // Copies scripts/EyesWidget.kt and scripts/android-widget/res into the generated project,
@@ -56,6 +56,12 @@ if (!manifest.includes('.EyesWidgetProvider')) {
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/eyes_widget_info" />
         </receiver>
+        <receiver android:name=".EyesActivityWidgetProvider" android:exported="false" android:label="@string/eyes_widget_activity">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/eyes_widget_activity_info" />
+        </receiver>
         <service android:name=".EyesWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />$&`,
   );
   writeFileSync(manifestPath, manifest);
@@ -81,7 +87,7 @@ replace('super.onNewIntent(intent)\n    eyesShareTake(intent)\n', 'super.onNewIn
 const members = `
   // EYES: the 任務 widget (see EyesWidget.kt, src/lib/widget.ts).
   private var eyesWidgetWeb: WebView? = null
-  /** What was tapped in the widget to open the app: "tasks" or "new". */
+  /** What was tapped in the widget to open the app: "tasks", "new" or "activity". */
   private var eyesWidgetWant = ""
   private val eyesWidgetTold: () -> Unit = { runOnUiThread { eyesWidgetSync() } }
 
@@ -96,7 +102,7 @@ const members = `
   private fun eyesWidgetOpen(intent: Intent?) {
     if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
     val want = intent.getStringExtra("eyesOpen")
-    if (want != "tasks" && want != "new") return
+    if (want != "tasks" && want != "new" && want != "activity") return
     eyesWidgetWant = want
     eyesWidgetSync()
   }
@@ -113,7 +119,7 @@ const members = `
       if (next != null) {
         if (eyesWidgetWant == want) eyesWidgetWant = ""
         EyesWidget.set(applicationContext, next)
-        if (next.optBoolean("pin")) EyesWidget.pin(this)
+        EyesWidget.pin(this, next.optString("pin"))
         web.evaluateJavascript("window.__eyesWidgetStatus && window.__eyesWidgetStatus(\${EyesWidget.status(applicationContext)})", null)
       }
     }

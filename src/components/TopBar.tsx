@@ -2,12 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { EyesObject } from '../db/schema';
 import { updateObject } from '../db/repo';
 import { useSpace } from '../state/space';
-import { navigate } from '../state/router';
+import { navigate, parseHash, useRoute, routeHash } from '../state/router';
+import { norm, pathOf, stepPath, useTabs } from '../state/tabs';
 import { useUI } from '../state/ui';
-import { Icon, ObjIcon, relativeTime } from './common';
+import { Emo, Icon, MenuList, ObjIcon, Popover, relativeTime, usePopover } from './common';
 import { ObjectMenuButton } from './ObjectPage';
 import { displayName } from './sets/SetView';
-import { TabsButton } from './TabsPanel';
+import { TabsButton, pageLabel } from './TabsPanel';
 import { useSync } from '../sync/controller';
 import { tx } from '../i18n';
 
@@ -24,6 +25,58 @@ function useOnline() {
     };
   }, []);
   return online;
+}
+
+/** A page gone through on the way here. */
+function Crumb({ hash }: { hash: string }) {
+  const { icon, title } = pageLabel(useSpace(), hash);
+  return (
+    <>
+      <button className="crumb past hide-mobile" title={title} onClick={() => navigate(parseHash(hash))}>
+        {typeof icon === 'string' ? <Emo e={icon} /> : icon} <span className="ellipsis">{title}</span>
+      </button>
+      <span className="crumb-sep hide-mobile">/</span>
+    </>
+  );
+}
+
+const PAST = 3;
+/** The pages gone through in this tab to the one shown (computer; the phone shows only that one). */
+function Path() {
+  const space = useSpace();
+  const here = norm(routeHash(useRoute()));
+  const tab = useTabs((s) => s.tabs.find((t) => t.id === s.activeId));
+  const more = usePopover();
+  const past = stepPath(tab ? pathOf(tab) : [], here)
+    .slice(0, -1)
+    .filter((h) => {
+      const r = parseHash(h);
+      if (r.name === 'type') return space.types.has(r.id);
+      if (r.name !== 'object') return true;
+      const o = space.objects.get(r.id);
+      return !!o && !o.isArchived;
+    });
+  const early = past.slice(0, -PAST);
+  return (
+    <>
+      {early.length > 0 && (
+        <>
+          <button className="crumb hide-mobile" aria-label={tx('更早的頁面')} title={tx('更早的頁面')} onClick={more.open}>
+            …
+          </button>
+          <span className="crumb-sep hide-mobile">/</span>
+        </>
+      )}
+      {past.slice(-PAST).map((h) => (
+        <Crumb key={h} hash={h} />
+      ))}
+      {more.anchor && (
+        <Popover anchor={more.anchor} onClose={more.close} width={240}>
+          <MenuList onClose={more.close} items={early.map((h) => ({ label: pageLabel(space, h).title, onClick: () => navigate(parseHash(h)) }))} />
+        </Popover>
+      )}
+    </>
+  );
 }
 
 export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: string; children?: ReactNode }) {
@@ -48,14 +101,9 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
           <Icon name="forward" />
         </button>
         <nav className="crumbs" aria-label={tx('路徑')}>
+          <Path />
           {obj ? (
             <>
-              {type && (
-                <button className="crumb hide-mobile" onClick={() => navigate({ name: 'type', id: type.id })}>
-                  {type.icon} {type.pluralName}
-                </button>
-              )}
-              {type && <span className="crumb-sep hide-mobile">/</span>}
               <span className="crumb current">
                 <ObjIcon obj={obj} type={type} size={16} /> <span className="ellipsis">{displayName(obj, type?.layout)}</span>
               </span>

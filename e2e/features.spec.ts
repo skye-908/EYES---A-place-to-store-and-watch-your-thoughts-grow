@@ -2749,9 +2749,9 @@ test('the 任務 widget: gets the tasks, and what is ticked in it is kept', asyn
           w.want = '';
           w.got = a;
           if (a.art) w.art = a.art;
-          w.pinned ||= a.pin;
+          if (a.pin) (w.pinned ??= {})[a.pin] = 1;
           w.ticks = w.ticks.filter((t: { seq: number }) => t.seq > a.took);
-          w.__eyesWidgetStatus?.({ canPin: true, placed: w.pinned ? 1 : 0 });
+          w.__eyesWidgetStatus?.({ canPin: true, placed: w.pinned?.tasks ?? 0, activity: w.pinned?.activity ?? 0 });
         }, 0),
     };
   });
@@ -2814,7 +2814,105 @@ test('the 任務 widget: gets the tasks, and what is ticked in it is kept', asyn
   expect(await page.evaluate(() => (window as unknown as { ticks: unknown[] }).ticks)).toEqual([]);
   await page.getByRole('tab', { name: '每日任務' }).click();
   await expect(page.getByRole('checkbox', { name: '完成：散步' })).toHaveAttribute('aria-checked', 'false');
+  // The 編輯紀錄 calendar: today's count; tapped, it opens the page.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.evaluate(() => {
+    const w = window as unknown as Record<string, any>;
+    w.want = 'activity';
+    w.EyesWidget.sync();
+  });
+  await expect(page.getByRole('heading', { name: '編輯紀錄', level: 1 })).toBeVisible();
+  const act = () => page.evaluate(() => (window as unknown as { got: { activity: { counts: Record<string, number>; months: Record<string, string>; week: string[] } } }).got.activity);
+  expect((await act()).week).toHaveLength(7);
+  expect(Object.keys((await act()).months)).toHaveLength(3);
+  await page.getByRole('button', { name: '把編輯紀錄放到手機桌面' }).click();
+  await expect(page.getByRole('button', { name: '把編輯紀錄放到手機桌面' })).toHaveCount(0);
+  await page.goto('/#/tasks');
   // Put on the home screen from the page; then no longer offered.
   await page.getByRole('button', { name: '把任務放到手機桌面' }).click();
   await expect(page.getByRole('button', { name: '把任務放到手機桌面' })).toHaveCount(0);
+});
+
+test('編輯紀錄: what was edited each day, in the block and on its page', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.activity-block')).toBeVisible();
+  const make = async (name: string) => {
+    await page.evaluate(async (name) => {
+      const db = await new Promise<IDBDatabase>((r) => {
+        const q = indexedDB.open('eyes');
+        q.onsuccess = () => r(q.result);
+      });
+      const all = await new Promise<Record<string, any>[]>((r) => {
+        db.transaction('objects').objectStore('objects').getAll().onsuccess = (e) => r((e.target as IDBRequest).result);
+      });
+      const home = all.find((o) => o.isHome)!;
+      const day = (back: number) => {
+        const d = new Date(Date.now() - back * 86400_000);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+      const page = (id: string, n: string, extra = {}) => ({ ...home, id, name: n, isHome: false, blocks: [], relations: {}, links: [], clock: {}, updatedAt: Date.now(), ...extra });
+      home.relations = {
+        ...home.relations,
+        [`__act:${day(0)}:devA`]: '2,30',
+        [`__acts:${day(0)}:devA`]: 'pageA,pageB',
+        [`__act:${day(0)}:devB`]: '2,5',
+        [`__acts:${day(0)}:devB`]: 'pageA,pageGone',
+      };
+      const t = db.transaction('objects', 'readwrite');
+      t.objectStore('objects').put(home);
+      t.objectStore('objects').put(page('pageA', name));
+      t.objectStore('objects').put(page('pageB', '第二頁'));
+      await new Promise((r) => (t.oncomplete = r));
+      db.close();
+    }, name);
+    await page.reload();
+  };
+  await make('第一頁');
+  const block = page.locator('.activity-block');
+  await expect(block).toBeVisible();
+  await expect(block.getByRole('button', { name: '字數', exact: true })).toHaveCount(0);
+  await expect(block.locator('.activity-list')).toHaveCount(0);
+  // Unfolded: today's pages, each once though edited on two devices.
+  await block.getByRole('button', { name: '今天編輯過的條目' }).click();
+  await expect(block.locator('.activity-list .home-row')).toHaveCount(2);
+  await expect(block.locator('.activity-date')).toContainText('3 個條目');
+  await expect(block.locator('.activity-list')).toContainText('另有 1 個已刪除或在垃圾桶。');
+  // Its day in the calendar folds it again.
+  await block.locator('.activity-day.today').click();
+  await expect(block.locator('.activity-list')).toHaveCount(0);
+  await block.locator('.activity-day.today').click();
+  // Really edited: written down at once when the page is opened.
+  await block.getByRole('button', { name: '第二頁' }).click();
+  await page.locator('.title-input, h1[contenteditable], [aria-label="標題"]').first().click();
+  await page.keyboard.type('改');
+  await page.waitForTimeout(800);
+  await page.goto('/#/activity');
+  const list = page.locator('.activity-page .activity-list').first();
+  await expect(list.locator('.home-row').first()).toContainText('改');
+  await list.locator('.home-row').nth(1).click();
+  await expect(page).toHaveURL(/#\/obj\/pageA/);
+});
+
+test('the top bar shows the pages gone through, not the type', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'computer only');
+  await page.goto('/#/');
+  const path = page.getByRole('navigation', { name: '路徑' });
+  const go = (hash: string) => page.evaluate((h) => (location.hash = h), hash);
+  await go('#/tasks');
+  await expect(path.locator('.crumb')).toHaveText([/首頁/, /任務/]);
+  await go('#/activity');
+  await go('#/graph');
+  await go('#/bin');
+  await expect(path.locator('.crumb')).toHaveText(['…', /任務/, /編輯紀錄/, /關係圖/, /垃圾桶/]);
+  // Back to a page on it: cut there. Kept by a reload.
+  await path.getByRole('button', { name: '編輯紀錄' }).click();
+  await expect(page).toHaveURL(/#\/activity/);
+  await expect(path.locator('.crumb')).toHaveText([/首頁/, /任務/, /編輯紀錄/]);
+  await page.reload();
+  await expect(path.locator('.crumb')).toHaveText([/首頁/, /任務/, /編輯紀錄/]);
+  await go('#/graph');
+  await go('#/bin');
+  await path.getByRole('button', { name: '更早的頁面' }).click();
+  await page.getByRole('menuitem', { name: '首頁' }).click();
+  await expect(path.locator('.crumb')).toHaveText([/首頁/]);
 });

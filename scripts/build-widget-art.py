@@ -61,3 +61,11 @@ for folder, scale in (("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)):
     im = Image.new("RGBA", (9 * scale, 3 * scale), NONE)
     im.paste(W, (0, 0, 6 * scale, 3 * scale))
     im.save(RES / f"drawable-{folder}" / "eyes_widget_dash.png", optimize=True)
+
+# A month of 編輯紀錄, for the phone's list of widgets: 7 by 5 days, some with more edits.
+DAYS = ["1032104", "0214302", "2401230", "1320041", "0142300"]
+im = Image.new("RGBA", (7 * 40 - 8, 5 * 40 - 8), (255, 255, 255, 0))
+for y, row in enumerate(DAYS):
+    for x, level in enumerate(row):
+        im.paste((255, 255, 255, (34, 90, 140, 195, 255)[int(level)]), (x * 40, y * 40, x * 40 + 32, y * 40 + 32))
+im.save(RES / "drawable-nodpi" / "eyes_widget_month.png", optimize=True)

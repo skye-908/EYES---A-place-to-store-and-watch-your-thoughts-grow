@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/eyes_widget_activity_about"
+    android:initialLayout="@layout/eyes_widget_activity"
+    android:minWidth="180dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="130dp"
+    android:minResizeHeight="130dp"
+    android:previewImage="@mipmap/ic_launcher"
+    android:previewLayout="@layout/eyes_widget_activity_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="10800000"
+    android:widgetCategory="home_screen" />

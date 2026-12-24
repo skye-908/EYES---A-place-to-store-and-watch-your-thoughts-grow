@@ -826,6 +826,7 @@ function noteActivity(obj: EyesObject, chars: number): void {
   const day = dayKey(Date.now());
   const key = `${obj.spaceId}|${day}`;
   const p = pending.get(key) ?? { spaceId: obj.spaceId, day, objects: new Set<Id>(), chars: 0 };
+  p.objects.delete(obj.id); // the last edited last
   p.objects.add(obj.id);
   p.chars += chars;
   pending.set(key, p);
@@ -844,13 +845,35 @@ export async function flushActivity(): Promise<void> {
     const seenKey = `act.seen.${p.spaceId}.${p.day}`;
     const seen = new Set(await getMeta<string[]>(seenKey, []));
     const fresh = [...p.objects].filter((id) => !seen.has(id));
-    fresh.forEach((id) => seen.add(id));
+    p.objects.forEach((id) => {
+      seen.delete(id);
+      seen.add(id);
+    });
     await setMeta(seenKey, [...seen]);
     const home = await ensureHome(p.spaceId);
     const k = `__act:${p.day}:${dev}`;
     const [items, chars] = String(home.relations[k] ?? '0,0').split(',').map((x) => Number(x) || 0);
-    await updateObject(home.id, { relations: { ...home.relations, [k]: `${items + fresh.length},${chars + p.chars}` } });
+    await updateObject(home.id, { relations: { ...home.relations, [k]: `${items + fresh.length},${chars + p.chars}`, [`__acts:${p.day}:${dev}`]: [...seen].join(',') } });
   }
+}
+
+/**
+ * Write down the edits still waiting, and which pages were edited on the days before that
+ * was kept on the home page (the device has them).
+ */
+export async function recordActivity(spaceId: Id): Promise<void> {
+  await flushActivity();
+  const prefix = `act.seen.${spaceId}.`;
+  const kept = await db.meta.where('key').startsWith(prefix).toArray();
+  if (!kept.length) return;
+  const dev = await getDeviceId();
+  const home = await ensureHome(spaceId);
+  const add: Record<string, string> = {};
+  for (const m of kept) {
+    const key = `__acts:${m.key.slice(prefix.length)}:${dev}`;
+    if (home.relations[key] === undefined && Array.isArray(m.value) && m.value.length) add[key] = m.value.join(',');
+  }
+  if (Object.keys(add).length) await updateObject(home.id, { relations: { ...home.relations, ...add } });
 }
 
 if (typeof document !== 'undefined') {

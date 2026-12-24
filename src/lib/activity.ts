@@ -27,6 +27,21 @@ export interface DayActivity {
   chars: number;
 }
 
+/**
+ * Per day, which pages were edited, the last edited first (`__acts:YYYY-MM-DD:<device>` =
+ * their ids; versions before 0.3.41 kept them only on the device).
+ */
+export function readEdited(home: EyesObject | undefined): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [k, v] of Object.entries(home?.relations ?? {})) {
+    if (!k.startsWith('__acts:') || typeof v !== 'string') continue;
+    const day = k.slice(7, 17);
+    const ids = v.split(',').filter(Boolean).reverse();
+    out.set(day, [...new Set([...(out.get(day) ?? []), ...ids])]);
+  }
+  return out;
+}
+
 /** Per day, the devices' counts added up. */
 export function readActivity(home: EyesObject | undefined): Map<string, DayActivity> {
   const out = new Map<string, DayActivity>();
@@ -37,5 +52,9 @@ export function readActivity(home: EyesObject | undefined): Map<string, DayActiv
     const cur = out.get(day) ?? { items: 0, chars: 0 };
     out.set(day, { items: cur.items + items, chars: cur.chars + chars });
   }
+  // A page edited on two devices counts once, where both kept which it was.
+  const kept = new Set(Object.keys(home?.relations ?? {}).filter((k) => k.startsWith('__acts:')).map((k) => k.slice(7)));
+  const partly = new Set(Object.keys(home?.relations ?? {}).filter((k) => k.startsWith('__act:') && !kept.has(k.slice(6))).map((k) => k.slice(6, 16)));
+  for (const [day, ids] of readEdited(home)) if (!partly.has(day)) out.set(day, { items: ids.length, chars: out.get(day)?.chars ?? 0 });
   return out;
 }

@@ -10,7 +10,19 @@ export interface Tab {
   id: string;
   hash: string;
   scroll: number;
+  /** The pages gone through to this one (hashes), for the path in the top bar. */
+  path?: string[];
 }
+
+const LONGEST = 20;
+/** The path after going to `hash`: back to a page already on it cuts it there; 首頁 begins anew. */
+export function stepPath(path: string[], hash: string): string[] {
+  if (hash === '#/') return [hash];
+  const at = path.indexOf(hash);
+  return at >= 0 ? path.slice(0, at + 1) : [...path, hash].slice(-LONGEST);
+}
+/** A tab's path with its page last (tabs saved before there was one have only the page). */
+export const pathOf = (t: Tab): string[] => stepPath(Array.isArray(t.path) ? t.path : [], t.hash);
 
 interface TabsState {
   tabs: Tab[];
@@ -26,7 +38,7 @@ interface TabsState {
 }
 
 const KEY = 'eyes.tabs';
-const norm = (h: string) => (h && h !== '#' ? h : '#/');
+export const norm = (h: string) => (h && h !== '#' ? h : '#/');
 
 function load(): { tabs: Tab[]; activeId: string } {
   const current = typeof location === 'undefined' ? '#/' : norm(location.hash);
@@ -37,6 +49,7 @@ function load(): { tabs: Tab[]; activeId: string } {
       const active = tabs.find((t) => t.id === raw.activeId) ?? tabs[0];
       if (active) {
         // The address the app was opened at wins over the saved one.
+        active.path = stepPath(pathOf(active), current);
         active.hash = current;
         return { tabs, activeId: active.id };
       }
@@ -97,7 +110,7 @@ export const useTabs = create<TabsState>((set, get) => {
       const active = tabs.find((t) => t.id === activeId);
       if (!active || active.hash === h) return;
       update(
-        tabs.map((t) => (t.id === activeId ? { ...t, hash: h, scroll: 0 } : t)),
+        tabs.map((t) => (t.id === activeId ? { ...t, hash: h, scroll: 0, path: stepPath(pathOf(t), h) } : t)),
         activeId,
       );
     },

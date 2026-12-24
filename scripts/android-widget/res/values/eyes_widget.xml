@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="eyes_widget_name">EYES Tasks</string>
-    <string name="eyes_widget_about">Today\'s daily tasks and your to-dos. Tap one to tick it.</string>
+    <string name="eyes_widget_about">Today\'s daily tasks and your to-dos. Tap the box to tick one, anywhere else to open the page.</string>
     <string name="eyes_widget_start">Open EYES once to see your tasks here.</string>
     <string name="eyes_widget_sample1">Take a walk</string>
     <string name="eyes_widget_sample2">Write the daily report</string>
+    <string name="eyes_widget_activity">EYES Writing activity</string>
+    <string name="eyes_widget_activity_about">A calendar of how much was edited each day.</string>
 </resources>

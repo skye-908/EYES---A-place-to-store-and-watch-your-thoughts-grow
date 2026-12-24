@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 編輯紀錄: the month, drawn by EyesWidget.kt. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToOutline="true">
+    <ImageView android:id="@+id/eyes_widget_back" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/eyes_widget_bg" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/eyes_widget_edge" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/eyes_widget_edge" android:importantForAccessibility="no" />
+    <LinearLayout android:id="@+id/eyes_widget_open" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="6dp" android:paddingBottom="14dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="50dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:id="@+id/eyes_widget_eye" android:layout_width="36dp" android:layout_height="30dp" android:layout_marginEnd="10dp" android:scaleType="fitCenter" android:src="@drawable/eyes_widget_eye" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <ImageView android:id="@+id/eyes_widget_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/eyes_widget_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
+            </LinearLayout>
+        </LinearLayout>
+        <ImageView android:id="@+id/eyes_widget_month" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </LinearLayout>
+</FrameLayout>

@@ -1,15 +1,18 @@
-// Keeps the phone's 任務 widget in step with the tasks (rendered once in the app).
+// Keeps the phone's widgets in step with the tasks and the 編輯紀錄 (rendered once in the app).
 import { useEffect, useMemo } from 'react';
 import { applyTick } from '../db/tasks';
 import { subtasksOf } from '../lib/subtasks';
 import { categoryOf, doneToday, dueOf, isDaily } from '../lib/tasks';
 import { widgetArt } from '../lib/widgetArt';
+import { dayKey, readActivity } from '../lib/activity';
+import { noon } from '../lib/tasks';
 import { hasWidget, setWidget, startWidget, widgetTask } from '../lib/widget';
 import { navigate } from '../state/router';
+import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
 import { formatDate } from './common';
 import { openTaskDialog, useCategories, useTasks, useToday } from './Tasks';
-import { tx } from '../i18n';
+import { lang, tx } from '../i18n';
 
 /** The theme's colours as #rrggbb (Android reads nothing else). */
 function colorsNow(names: string[]): Record<string, string> {
@@ -29,6 +32,17 @@ function colorsNow(names: string[]): Record<string, string> {
 const MOST = 100;
 const DAILY = '🔁';
 const TODO = '📝';
+
+/** This month and the two after it: the widget goes on without the app. */
+function monthNames(): Record<string, string> {
+  const now = new Date();
+  return Object.fromEntries(
+    [0, 1, 2].map((i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      return [dayKey(d.getTime()).slice(0, 7), d.toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-TW', { year: 'numeric', month: 'long' })];
+    }),
+  );
+}
 
 export function TaskWidgetSync() {
   return hasWidget() ? <Sync /> : null;
@@ -56,10 +70,17 @@ function Sync() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, cats, today, theme]);
+  const home = useSpace().home;
+  // As text: sent again only when it changes.
+  const edits = useMemo(() => {
+    const first = dayKey(noon(Date.now(), -40));
+    return JSON.stringify(Object.fromEntries([...readActivity(home)].filter(([d, a]) => d >= first && a.items > 0).map(([d, a]) => [d, a.items])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [home, today]);
   useEffect(
     () =>
       startWidget(applyTick, (want) => {
-        navigate({ name: 'tasks' });
+        navigate({ name: want === 'activity' ? 'activity' : 'tasks' });
         if (want === 'new') openTaskDialog({});
       }),
     [],
@@ -78,9 +99,16 @@ function Sync() {
         days: [tx('日'), tx('一'), tx('二'), tx('三'), tx('四'), tx('五'), tx('六')].map((d) => tx('週{0}', d)),
         colors: { bg: c.bg, panel: c.panel, line: c['line-strong'], text: c.text, soft: c['text-3'], accent: c.accent },
         tasks,
+        activity: {
+          title: tx('編輯紀錄'),
+          today: tx('今天 {0} 個條目', '{0}'),
+          months: monthNames(),
+          week: [tx('一'), tx('二'), tx('三'), tx('四'), tx('五'), tx('六'), tx('日')],
+          counts: JSON.parse(edits) as Record<string, number>,
+        },
       };
       const { title, dailyName, todoName, empty, allDone, days } = data;
-      const words = [title, dailyName, todoName, empty, allDone, ...days, ...tasks.flatMap((x) => [x.name, x.note])];
+      const words = [title, dailyName, todoName, empty, allDone, data.activity.title, data.activity.today, ' · ', ...data.activity.week, ...Object.values(data.activity.months), ...days, ...tasks.flatMap((x) => [x.name, x.note])];
       const art = await widgetArt(words, [DAILY, TODO, ...tasks.map((x) => x.icon)], pixel, getComputedStyle(document.body).fontFamily);
       if (!old) setWidget(data, art);
     };
@@ -93,6 +121,6 @@ function Sync() {
       clearTimeout(t);
       dark.removeEventListener('change', later);
     };
-  }, [tasks, theme, font, pixel]);
+  }, [tasks, edits, theme, font, pixel]);
   return null;
 }
