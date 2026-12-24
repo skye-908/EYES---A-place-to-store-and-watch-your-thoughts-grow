@@ -760,6 +760,21 @@ test('phones: the previous / next bar stays above the editing toolbar, and a swi
   await expect(bar).toBeVisible();
   const [b, k] = [await bar.boundingBox(), await page.locator('.mobile-kbd-bar').boundingBox()];
   expect(b!.y + b!.height).toBeLessThanOrEqual(k!.y + 1);
+  // The keyboard up or put away: both move together, with no moment where the bar hangs behind.
+  const gaps = await page.evaluate(async () => {
+    const root = document.documentElement;
+    const top = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+    const out: number[] = [];
+    for (const h of ['300px', '0px', '260px', '0px']) {
+      root.style.setProperty('--kbd-h', h);
+      out.push(Math.round(top('.browse-bar').bottom - top('.mobile-kbd-bar').top));
+      await new Promise((r) => setTimeout(r, 600));
+      out.push(Math.round(top('.browse-bar').bottom - top('.mobile-kbd-bar').top));
+    }
+    root.style.removeProperty('--kbd-h');
+    return out;
+  });
+  expect(gaps.map(Math.abs).filter((g) => g > 1)).toEqual([]);
   // A taller toolbar (space for the system's navigation, a bigger font): the bar still sits on top of it.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--safe-bottom', '40px');

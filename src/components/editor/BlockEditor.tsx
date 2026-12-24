@@ -2819,13 +2819,15 @@ function MobileBar({
   const [palette, setPalette] = useState<'data-color' | 'data-bg' | null>(null);
   // The bars above it (previous / next) sit on its top edge, measured: its
   // height depends on the font size and the space for the system's navigation.
+  // Kept without the keyboard's part (--kbd-h), so they move with it in the same frame.
   const barRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (!active) return;
     const measure = () => {
       const tops = [barRef.current, document.querySelector('.mobile-palette')].filter((x): x is HTMLElement => !!x).map((x) => x.getBoundingClientRect().top);
-      if (tops.length) root.style.setProperty('--kbdbar-top', `${Math.max(0, Math.round(window.innerHeight - Math.min(...tops)))}px`);
+      const kbd = parseFloat(root.style.getPropertyValue('--kbd-h')) || 0;
+      if (tops.length) root.style.setProperty('--kbdbar-h', `${Math.max(0, Math.round(window.innerHeight - Math.min(...tops) - kbd))}px`);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -2833,7 +2835,7 @@ function MobileBar({
     const vv = window.visualViewport;
     vv?.addEventListener('resize', measure);
     window.addEventListener('resize', measure);
-    const t = setInterval(measure, 500); // the keyboard's height can change without a resize (insets)
+    const t = setInterval(measure, 500);
     return () => {
       ro.disconnect();
       vv?.removeEventListener('resize', measure);
@@ -2873,7 +2875,7 @@ function MobileBar({
       editingBars = Math.max(0, editingBars - 1);
       if (editingBars) return;
       document.body.classList.remove('editing');
-      document.documentElement.style.removeProperty('--kbdbar-top');
+      document.documentElement.style.removeProperty('--kbdbar-h');
     };
   }, [active]);
   if (!active) return null;

@@ -313,7 +313,7 @@ export function Popover({
     const a = document.activeElement;
     const types = !!a && el.contains(a) && a.matches('textarea, input:not([type="date"], [type="checkbox"], [type="range"], [type="color"], [type="file"])');
     const coming = !up && types ? expectedKeyboard() : 0;
-    const bottom = Math.min(visible, vh - px('--kbd-h'), vh - px('--kbdbar-top'), vh - coming);
+    const bottom = Math.min(visible, vh - px('--kbd-h') - px('--kbdbar-h'), vh - coming);
     const w = Math.min(width, vw - 16);
     let left = placement === 'right' ? anchor.x + (anchor.w ?? 0) + 4 : anchor.x;
     let top = placement === 'right' ? anchor.y : anchor.y + (anchor.h ?? 0) + 6;

@@ -4157,7 +4157,7 @@ html[lang='en'] .zh-line {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--kbdbar-top, calc(var(--kbd-h, 0px) + 46px + var(--safe-bottom, 0px)));
+    bottom: calc(var(--kbd-h, 0px) + var(--kbdbar-h, calc(46px + var(--safe-bottom, 0px))));
     margin: 0;
     z-index: 24;
     padding: 2px 10px;
