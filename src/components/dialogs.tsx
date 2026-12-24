@@ -28,6 +28,9 @@ interface Dialog {
   resolve: (v: unknown) => void;
 }
 
+/** More choices than this: a box to search them. */
+const SEARCH_FROM = 10;
+
 export interface Choice {
   value: string;
   label: string;
@@ -137,7 +140,10 @@ function DialogView({ d }: { d: Dialog }) {
         )}
         {d.kind === 'choose' && (
           <div className="menu dialog-choices" role="listbox" aria-label={d.title}>
-            {d.choices?.map((c) => (
+            {(d.choices?.length ?? 0) > SEARCH_FROM && (
+              <input className="input" placeholder={tx('搜尋…')} aria-label={tx('搜尋')} value={value} onChange={(e) => setValue(e.target.value)} />
+            )}
+            {d.choices?.filter((c) => !value.trim() || `${c.label} ${c.hint ?? ''}`.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 100).map((c) => (
               <button key={c.value} role="option" aria-selected={false} className="menu-item" onClick={() => close(d, c.value)}>
                 {c.icon !== undefined && <span className="menu-emoji"><Emo e={c.icon} /></span>}
                 <span className="grow">{c.label}</span>

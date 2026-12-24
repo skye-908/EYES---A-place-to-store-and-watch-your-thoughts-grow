@@ -13,11 +13,11 @@ export interface Space {
   /** The home page's cover for each of those times ("file:<id>"); unset ones use the home page's own cover. */
   greetingCovers?: string[];
   /**
-   * 自動連結: a word's main page (word → object id). Wherever the word appears in a
+   * 自動連結: where a word leads (word → a page's object id, or "<object id>#<block id>" for a heading in it). Wherever the word appears in a
    * page it shows as a link there (drawn over the text, which is not changed: no
    * backlinks), except on its main page and on pages that switched it off.
    */
-  smartLinks?: Record<string, Id>;
+  smartLinks?: Record<string, string>;
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;

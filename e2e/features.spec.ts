@@ -2569,3 +2569,68 @@ test('任務: a category is renamed, coloured and deleted; its tasks stay', asyn
   await expect(page.locator('.tasks-page .task-name')).toHaveText(['撰寫每日報告']);
   await expect(page.locator('.tasks-page .task-group')).toHaveCount(1);
 });
+
+test('自動連結: a word can lead to a heading, on another page or this one', async ({ page }) => {
+  await newPageTitled(page, '人物誌');
+  await page.keyboard.type('賽琳也在這裡');
+  for (let i = 0; i < 30; i++) await page.keyboard.press('Enter');
+  await page.keyboard.type('## 賽琳');
+  await page.waitForTimeout(500);
+  const heading = page.locator('.editor .block-row.t-h2');
+  await expect(heading).toHaveText('賽琳');
+  await newPageTitled(page, '戰鬥紀錄');
+  await page.keyboard.type('今天見到賽琳');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowLeft');
+  if (isMobile(page)) {
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).tap();
+    await page.locator('.popover .menu-item').first().tap();
+  } else await page.locator('.format-bar .smart-btn').dispatchEvent('mousedown');
+  const option = page.getByRole('alertdialog', { name: '「賽琳」的主頁面' }).getByRole('option');
+  await expect(option).toHaveCount(1); // the heading; neither page has it in its title
+  await expect(option).toContainText('H2');
+  await expect(option).toContainText('人物誌');
+  await option.click();
+  const linked = () => page.evaluate(() => [...((CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart') ?? [])].map((r) => r.startContainer.textContent));
+  const follow = async () => {
+    const pos = await page.evaluate(() => {
+      const r = [...(CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart')!][0].getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    if (isMobile(page)) await page.touchscreen.tap(pos.x, pos.y);
+    else await page.mouse.click(pos.x, pos.y);
+  };
+  await expect.poll(linked).toEqual(['今天見到賽琳']);
+  await follow();
+  await expect(page.locator('.title-input')).toHaveText('人物誌');
+  await expect(heading).toBeInViewport();
+  // On the heading's own page: the rest of the page is linked, the heading itself is not.
+  await expect.poll(linked).toEqual(['賽琳也在這裡']);
+  await page.locator('.page-scroll').evaluate((el) => (el.scrollTop = 0));
+  await expect(heading).not.toBeInViewport();
+  await page.waitForTimeout(300);
+  await follow();
+  await expect(heading).toBeInViewport();
+});
+
+test('a computer with a touch screen: holding a block neither drags nor selects it', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const ctx = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+    locale: 'zh-TW',
+    hasTouch: true,
+    isMobile: true, // the main pointer is a finger
+    viewport: { width: 1200, height: 800 },
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0',
+  });
+  const page = await ctx.newPage();
+  await newPageTitled(page, '觸控電腦');
+  await page.keyboard.type('一段文字');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+  await hold(page, page.locator('.editor .block-row').first(), 1500);
+  await expect(page.getByRole('toolbar', { name: '已選取的區塊' })).toHaveCount(0);
+  await expect(page.locator('.block-row.dragging')).toHaveCount(0);
+  await ctx.close();
+});

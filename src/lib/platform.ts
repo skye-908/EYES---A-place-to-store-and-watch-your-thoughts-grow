@@ -1,6 +1,13 @@
 import { tx } from '../i18n';
 // Small bridge between the web build and the Tauri (Windows / Android) shell.
 
+/**
+ * Holding a finger on something does something of its own (drag, select, a menu): phones and
+ * tablets. Not on a computer, also one with a touch screen: there a block is dragged by its
+ * handle, and Windows makes a right click of a held finger.
+ */
+export const holdWorks = (): boolean => window.matchMedia('(pointer: coarse)').matches && !/Windows NT/.test(navigator.userAgent);
+
 export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 export async function saveTextFile(fileName: string, text: string, ext: 'json' | 'md', progress?: (done: number) => void): Promise<boolean> {

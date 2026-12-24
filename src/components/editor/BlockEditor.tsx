@@ -54,6 +54,8 @@ import { TasksSection } from '../Tasks';
 import { EditTodosSection, FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 import { clipFor, cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
+import { headingText, parseSmart, smartHits, type SmartHit } from '../../lib/smartLinks';
+import { holdWorks } from '../../lib/platform';
 import { tx } from '../../i18n';
 
 // ---------------------------------------------------------------- editor
@@ -923,12 +925,18 @@ function BlockList({
     shownIds.current = new Set(visibleIds);
   });
   const menuBlock = blocks.find((b) => b.id === menuBlockId);
-  // Opened from 繼續編輯: show that block.
-  useEffect(() => {
-    if (nested) return;
-    const id = sessionStorage.getItem(FOCUS_BLOCK_KEY);
-    if (!id || !blocksRef.current.some((b) => b.id === id || allBlocks([b]).some((x) => x.id === id))) return;
-    sessionStorage.removeItem(FOCUS_BLOCK_KEY);
+  /** Scroll to a block and flash it, opening the closed toggles it is in. */
+  const revealBlock = (id: string) => {
+    const list = blocksRef.current;
+    let i = list.findIndex((b) => b.id === id || allBlocks([b]).some((x) => x.id === id));
+    const open = new Set<string>();
+    for (let level = list[i]?.indent ?? 0; i > 0 && level > 0; ) {
+      const b = list[--i];
+      if ((b.indent ?? 0) >= level) continue;
+      level = b.indent ?? 0;
+      if (b.type === 'toggle' && b.collapsed) open.add(b.id);
+    }
+    if (open.size) commit(list.map((b) => (open.has(b.id) ? { ...b, collapsed: false } : b)));
     const t = setTimeout(() => {
       const row = rootRef.current?.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
       if (!row) return;
@@ -937,6 +945,14 @@ function BlockList({
       setTimeout(() => row.classList.remove('flash'), 1800);
     }, 250);
     return () => clearTimeout(t);
+  };
+  // Opened from 繼續編輯, or by a word that leads to a heading: show that block.
+  useEffect(() => {
+    if (nested) return;
+    const id = sessionStorage.getItem(FOCUS_BLOCK_KEY);
+    if (!id || !blocksRef.current.some((b) => b.id === id || allBlocks([b]).some((x) => x.id === id))) return;
+    sessionStorage.removeItem(FOCUS_BLOCK_KEY);
+    return revealBlock(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1009,7 +1025,7 @@ function BlockList({
       rangeTouch(id, e);
       return;
     }
-    if (nested || selected || e.touches.length !== 1 || !window.matchMedia('(pointer: coarse)').matches) return;
+    if (nested || selected || e.touches.length !== 1 || !holdWorks()) return;
     const row = e.currentTarget;
     if (row.contains(document.activeElement) && document.activeElement !== document.body) return;
     const t0 = e.touches[0];
@@ -1165,18 +1181,27 @@ function BlockList({
   // the text (CSS highlights) without changing it, so it is no backlink and editing,
   // copying and sync see plain text. Not on its main page, nor where a page switched it off.
 
-  /** The word's main page, if it still exists. */
-  const smartTarget = (word: string): EyesObject | undefined => {
-    const id = space.space.smartLinks?.[word];
-    const o = id ? space.objects.get(id) : undefined;
-    return o && !o.isArchived ? o : undefined;
+  /** Where the word leads, if it still exists: its page, or a heading in it (a heading since deleted: the page). */
+  const smartTarget = (word: string): { obj: EyesObject; block?: Block; label: string } | undefined => {
+    const v = space.space.smartLinks?.[word];
+    if (!v) return undefined;
+    const { objectId, blockId } = parseSmart(v);
+    const obj = space.objects.get(objectId);
+    if (!obj || obj.isArchived) return undefined;
+    const block = blockId ? allBlocks(obj.blocks).find((b) => b.id === blockId) : undefined;
+    return { obj, block, label: (block && headingText(block)) || obj.name || tx('未命名') };
   };
   /** The words linked on this page, longest first (a longer word wins where they overlap). */
   const smartWords = useMemo(() => {
     if (nested || !editorObj || editorObj.isTemplate) return [] as string[];
     const off = new Set(editorObj.smartOff ?? []);
     return Object.entries(space.space.smartLinks ?? {})
-      .filter(([w, id]) => id !== editorObj.id && !off.has(w) && space.objects.get(id) && !space.objects.get(id)!.isArchived)
+      .filter(([w, v]) => {
+        const { objectId, blockId } = parseSmart(v);
+        const o = space.objects.get(objectId);
+        // A word that leads to a heading of this page is linked in the rest of the page.
+        return !off.has(w) && o && !o.isArchived && (o.id !== editorObj.id || (!!blockId && allBlocks(o.blocks).some((b) => b.id === blockId)));
+      })
       .map(([w]) => w)
       .sort((a, b) => b.length - a.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1192,6 +1217,8 @@ function BlockList({
       if (smartWords.length)
         for (const ed of root.querySelectorAll<HTMLElement>('.editable')) {
           if (ed.classList.contains('b-code')) continue;
+          // Not in the heading the word leads to.
+          const words = smartWords.filter((w) => parseSmart(space.space.smartLinks?.[w] ?? '').blockId !== (ed.dataset.blockId ?? ''));
           const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
           let n: Node | null;
           while ((n = walker.nextNode())) {
@@ -1201,7 +1228,7 @@ function BlockList({
             for (;;) {
               let best = -1;
               let word = '';
-              for (const w of smartWords) {
+              for (const w of words) {
                 const k = text.indexOf(w, at);
                 if (k >= 0 && (best < 0 || k < best)) {
                   best = k;
@@ -1235,6 +1262,7 @@ function BlockList({
       registry?.delete('eyes-smart');
       smartRanges.current = [];
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nested, smartWords]);
   /** The linked word at a point on the screen (a tap), if any. */
   const smartWordAt = (x: number, y: number): string | null => {
@@ -1243,36 +1271,37 @@ function BlockList({
     return null;
   };
 
-  /** Choose a word's main page among the pages whose title has it (first linked, or 更換主頁面). */
-  const pickMainPage = async (word: string): Promise<EyesObject | undefined> => {
-    const hits: { o: EyesObject; score: number; hint: string }[] = [];
-    for (const o of space.all) {
-      if (o.isArchived || o.isTemplate) continue;
-      const name = o.name || '';
-      if (!name.includes(word)) continue;
-      const here = o.id === editorObj?.id ? tx('這一頁') : '';
-      // The title that is the word itself first, then the shorter titles.
-      hits.push({ o, score: (name.trim() === word ? 1e6 : 0) - name.length, hint: here });
-    }
+  /** Choose where a word leads: a page whose title has it, or a heading (first linked, or 更換主頁面). */
+  const pickMainPage = async (word: string): Promise<SmartHit | undefined> => {
+    // This page's headings as they are now, not as last saved.
+    const objects = space.all.map((o) => (o.id === editorObj?.id ? { ...o, blocks: blocksRef.current } : o));
+    const hits = smartHits(word, objects);
     if (!hits.length) {
-      void appAlert(tx('沒有頁面的標題有「{0}」，先建立它的頁面再連結。', word));
+      void appAlert(tx('沒有頁面標題或內文標題（H1–H3）有「{0}」，先建立它再連結。', word));
       return undefined;
     }
-    hits.sort((a, b) => b.score - a.score);
+    const where = (h: SmartHit) => (h.obj.id === editorObj?.id ? tx('這一頁') : h.block ? h.obj.name || tx('未命名') : '');
     const pick = await appChoose(
       tx('「{0}」的主頁面', word),
-      hits.slice(0, 60).map((h) => ({ value: h.o.id, label: h.o.name || tx('未命名'), icon: h.o.icon || '📄', hint: h.hint })),
-      tx('這些頁面的標題有它。選一個作為主頁面：所有頁面裡的「{0}」都會連到那裡。', word),
+      hits.map((h) => ({ value: h.value, label: h.label, icon: h.block ? h.block.type.toUpperCase() : h.obj.icon || '📄', hint: where(h) })),
+      tx('頁面標題或內文標題（H1–H3）有它。選一個作為主要連結：所有頁面裡的「{0}」都會連到那裡。', word),
     );
     if (!pick) return undefined;
     await setSmartLink(space.space.id, word, pick);
-    return space.objects.get(pick) ?? hits.find((h) => h.o.id === pick)?.o;
+    return hits.find((h) => h.value === pick);
+  };
+
+  /** To a page, or to a heading in it (already here: just scrolls there). */
+  const goSmart = (t: { obj: EyesObject; block?: Block }) => {
+    if (t.block && t.obj.id === editorObj?.id) return revealBlock(t.block.id);
+    if (t.block) sessionStorage.setItem(FOCUS_BLOCK_KEY, t.block.id);
+    openObject(t.obj.id);
   };
 
   /** Tapped a linked word: to its main page (chosen now, if it has none). */
   const openSmart = async (word: string) => {
     const target = smartTarget(word) ?? (await pickMainPage(word));
-    if (target) openObject(target.id);
+    if (target) goSmart(target);
   };
 
   /** 自動連結 on the selected word: its main page chosen, or, already linked, its choices. */
@@ -1302,26 +1331,26 @@ function BlockList({
     const target = smartTarget(word);
     if (!target) {
       const chosen = await pickMainPage(word);
-      if (chosen) showToast(tx('「{0}」已連結到「{1}」', word, chosen.name || '未命名'));
+      if (chosen) showToast(tx('「{0}」已連結到「{1}」', word, chosen.label));
       return;
     }
     const off = editorObj?.smartOff ?? [];
     const isOff = off.includes(word);
     const pick = await appChoose(tx('「{0}」', word), [
-      { value: 'open', label: tx('前往「{0}」', target.name || '未命名'), icon: target.icon || '📄' },
-      ...(editorObj && editorObj.id !== target.id
+      { value: 'open', label: tx('前往「{0}」', target.label), icon: target.block ? target.block.type.toUpperCase() : target.obj.icon || '📄', hint: target.block ? target.obj.name : undefined },
+      ...(editorObj && (target.block || editorObj.id !== target.obj.id)
         ? [isOff ? { value: 'on', label: tx('在此頁恢復連結'), icon: '⇢' } : { value: 'off', label: tx('在此頁取消連結'), icon: '✕' }]
         : []),
       { value: 'change', label: tx('更換主頁面…'), icon: '⇄' },
       { value: 'forget', label: tx('不再自動連結「{0}」', word), icon: '🗑' },
     ]);
-    if (pick === 'open') openObject(target.id);
+    if (pick === 'open') goSmart(target);
     else if (pick === 'change') await pickMainPage(word);
     else if ((pick === 'off' || pick === 'on') && editorObj) {
       const next = pick === 'off' ? [...off, word] : off.filter((w) => w !== word);
       await updateObject(editorObj.id, { smartOff: next.length ? next : undefined });
       showToast(pick === 'off' ? tx('此頁的「{0}」不再連結', word) : tx('此頁的「{0}」恢復連結', word));
-    } else if (pick === 'forget' && (await appConfirm(tx('所有頁面的「{0}」都不再連結到「{1}」？', word, target.name || '未命名'), { ok: tx('不再連結') }))) {
+    } else if (pick === 'forget' && (await appConfirm(tx('所有頁面的「{0}」都不再連結到「{1}」？', word, target.label), { ok: tx('不再連結') }))) {
       await setSmartLink(space.space.id, word, null);
     }
   };

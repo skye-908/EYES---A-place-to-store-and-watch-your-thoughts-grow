@@ -1086,4 +1086,6 @@ export const EN: Record<string, string> = {
   "週末": "Weekends",
   "今天的每日任務還沒完成": "Today's daily task is not done yet",
   "目標今天截止": "This goal is due today",
+  "沒有頁面標題或內文標題（H1–H3）有「{0}」，先建立它再連結。": "No page title or heading (H1–H3) has “{0}”. Create one first, then link it.",
+  "頁面標題或內文標題（H1–H3）有它。選一個作為主要連結：所有頁面裡的「{0}」都會連到那裡。": "These page titles and headings (H1–H3) have it. Choose where it leads: every “{0}” in every page will link there.",
 };

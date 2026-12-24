@@ -11,6 +11,7 @@ import { useSpace } from '../state/space';
 import { openInNewTab } from '../state/tabs';
 import { MenuList, Popover, type MenuItem } from './common';
 import { openTaskDialog } from './Tasks';
+import { holdWorks } from '../lib/platform';
 import { tx } from '../i18n';
 
 type Extra = () => (MenuItem | 'sep')[];
@@ -52,12 +53,12 @@ export function openProps(id: string, before?: () => void, container?: string, e
       e.preventDefault();
       e.stopPropagation();
       if (press?.fired) return; // the long-press already opened it
-      if (extra && window.matchMedia('(pointer: coarse)').matches) return; // a block of a page: held, it is selected (BlockEditor)
+      if (extra && holdWorks()) return; // a block of a page: held, it is selected (BlockEditor)
       useObjMenu.getState().show(id, e.clientX, e.clientY, container, extra);
     },
     onTouchStart: (e: TouchEvent) => {
       const t = e.touches[0];
-      if (!t || e.touches.length > 1 || extra) return;
+      if (!t || e.touches.length > 1 || extra || /Windows NT/.test(navigator.userAgent)) return;
       if (press) clearTimeout(press.timer);
       const p = { x: t.clientX, y: t.clientY, fired: false, timer: 0 };
       p.timer = window.setTimeout(() => {
