@@ -220,8 +220,9 @@ object EyesWidget {
     val d = data(ctx)
     val wide = width(ctx, id)
     val (daily, todo) = rows(ctx)
-    val rows = daily + todo
     val todoTab = todoTab(ctx, id)
+    // The count, the bar and "all done" are the shown tab's own.
+    val rows = if (todoTab) todo else daily
     val kind = if (todoTab) "todo" else "tasks"
     val done = rows.count { it.done }
     val accent = accentColor(ctx)
@@ -230,7 +231,7 @@ object EyesWidget {
     v.setInt(R.id.eyes_widget_edge, "setColorFilter", accent)
     v.setInt(R.id.eyes_widget_mark, "setColorFilter", accent)
     v.setInt(R.id.eyes_widget_mark, "setImageAlpha", 26)
-    v.setViewVisibility(R.id.eyes_widget_mark, if ((if (todoTab) todo else daily).isEmpty()) View.VISIBLE else View.GONE)
+    v.setViewVisibility(R.id.eyes_widget_mark, if (rows.isEmpty()) View.VISIBLE else View.GONE)
     v.setViewVisibility(R.id.eyes_widget_eye, if (wide < NARROW) View.GONE else View.VISIBLE)
     v.setInt(R.id.eyes_widget_eye, "setColorFilter", accent)
     v.setInt(R.id.eyes_widget_new_back, "setColorFilter", accent)
@@ -250,7 +251,8 @@ object EyesWidget {
     if (counted) v.setImageViewBitmap(R.id.eyes_widget_count, EyesArt.text(ctx, count, 18f, accent, 60, bold = true))
     v.setContentDescription(R.id.eyes_widget_title, "$title $date $count".trim())
     v.setContentDescription(R.id.eyes_widget_new, d?.optString("newName") ?: "+")
-    v.setViewVisibility(R.id.eyes_widget_bar, if (rows.isEmpty()) View.GONE else View.VISIBLE)
+    // An empty tab beside one with tasks keeps the bar's place: the tabs stay where they are.
+    v.setViewVisibility(R.id.eyes_widget_bar, if (rows.isNotEmpty()) View.VISIBLE else if (daily.isEmpty() && todo.isEmpty()) View.GONE else View.INVISIBLE)
     if (rows.isNotEmpty()) v.setImageViewBitmap(R.id.eyes_widget_bar, EyesArt.bar(ctx, done, rows.size, wide - 28, accent, color(ctx, "panel", "#374914")))
     val say = d?.optString("empty") ?: ctx.getString(R.string.eyes_widget_start)
     v.setImageViewBitmap(R.id.eyes_widget_say, EyesArt.text(ctx, say, 14.5f, softColor(ctx), wide - 36, 3))
