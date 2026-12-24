@@ -1117,4 +1117,11 @@ export const EN: Record<string, string> = {
   "編輯提示": "Editing suggestion",
   "關閉編輯提示": "Turn off the editing suggestion",
   "顯示編輯提示": "Show the editing suggestion",
+  "已經有這個分類了": "There is already a category with this name",
+  "顏色": "Colour",
+  "管理分類": "Manage categories",
+  "上移 {0}": "Move {0} up",
+  "下移 {0}": "Move {0} down",
+  "刪除分類 {0}": "Delete category {0}",
+  "還沒有分類。": "No categories yet.",
 };

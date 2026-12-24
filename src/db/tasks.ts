@@ -6,7 +6,7 @@ import { editSubtasks, tickSubtask, type Subtask } from '../lib/subtasks';
 import { tx } from '../i18n';
 import { db } from './db';
 import { updateObject, updateRelation, updateType } from './repo';
-import { OPTION_COLORS, type Id, type SelectOption } from './schema';
+import { OPTION_COLORS, type Id, type OptionColor, type SelectOption } from './schema';
 import { relId, typeId } from './seed';
 
 /** Only when a category is added: an empty property made on a second device must not replace the first one's. */
@@ -20,14 +20,43 @@ async function ensureCategoryRelation(spaceId: Id): Promise<void> {
   if (type && !type.relationKeys.includes(CATEGORY_KEY)) await updateType(type.id, { relationKeys: [CATEGORY_KEY, ...type.relationKeys] });
 }
 
+/** A colour for a new category: the first not used yet. */
+export function nextColor(options: SelectOption[]): OptionColor {
+  const from = (options.length + 5) % OPTION_COLORS.length;
+  const order = [...OPTION_COLORS.slice(from), ...OPTION_COLORS.slice(0, from)];
+  return order.find((c) => !options.some((o) => o.color === c)) ?? order[0];
+}
+
+export type CategoryLook = Pick<SelectOption, 'label' | 'color' | 'icon'>;
+
+/** Change the categories as they are now. */
+async function editCategories(spaceId: Id, change: (options: SelectOption[]) => SelectOption[]): Promise<void> {
+  const id = relId(spaceId, CATEGORY_KEY);
+  await db.transaction('rw', db.relations, async () => {
+    const rel = await db.relations.get(id);
+    if (rel) await updateRelation(id, { options: change(rel.options) });
+  });
+}
+export const updateCategory = (spaceId: Id, id: Id, look: CategoryLook) => editCategories(spaceId, (l) => l.map((o) => (o.id === id ? { ...o, ...look } : o)));
+/** Its tasks stay, under 未分類. */
+export const removeCategory = (spaceId: Id, id: Id) => editCategories(spaceId, (l) => l.filter((o) => o.id !== id));
+export const moveCategory = (spaceId: Id, id: Id, by: -1 | 1) =>
+  editCategories(spaceId, (l) => {
+    const at = l.findIndex((o) => o.id === id);
+    if (at < 0 || !l[at + by]) return l;
+    const next = [...l];
+    next.splice(at + by, 0, ...next.splice(at, 1));
+    return next;
+  });
+
 /** The category of this name, made if there is none. */
-export async function addCategory(spaceId: Id, label: string): Promise<SelectOption> {
+export async function addCategory(spaceId: Id, look: CategoryLook): Promise<SelectOption> {
   await ensureCategoryRelation(spaceId);
   const id = relId(spaceId, CATEGORY_KEY);
   const options = (await db.relations.get(id))!.options;
-  const same = options.find((o) => o.label === label);
+  const same = options.find((o) => o.label === look.label);
   if (same) return same;
-  const opt: SelectOption = { id: newId('opt'), label, color: OPTION_COLORS[(options.length + 5) % OPTION_COLORS.length] };
+  const opt: SelectOption = { id: newId('opt'), ...look };
   await updateRelation(id, { options: [...options, opt] });
   return opt;
 }

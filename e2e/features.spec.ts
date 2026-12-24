@@ -2528,8 +2528,20 @@ test('任務: daily tasks open again each day, to-dos stay done, each on its own
   await dialog.getByRole('button', { name: '待辦事項' }).click();
   await dialog.getByLabel('截止日期', { exact: true }).fill('2026-06-10');
   await dialog.getByRole('button', { name: '新增分類' }).click();
-  await page.getByRole('alertdialog').getByRole('textbox').fill('生活');
-  await page.keyboard.press('Enter');
+  const made = page.getByRole('dialog', { name: '新增分類' });
+  // Escape closes this one only: what was typed for the task stays.
+  await page.keyboard.press('Escape');
+  await expect(made).toHaveCount(0);
+  await expect(dialog.getByRole('textbox', { name: '任務名稱' })).toHaveValue('整理書櫃');
+  await dialog.getByRole('button', { name: '新增分類' }).click();
+  await made.getByRole('textbox', { name: '分類名稱' }).fill('生活');
+  await made.getByRole('button', { name: '紫', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: '新增分類' }).click();
+  await made.getByRole('textbox', { name: '分類名稱' }).fill('生活');
+  await made.getByRole('button', { name: '紫', exact: true }).click();
+  await made.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog.locator('.chip.c-purple')).toHaveText('生活');
   await expect(dialog.getByRole('button', { name: '生活' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('button', { name: '儲存' }).click();
   const daily = card.getByRole('group', { name: '每日任務' });
@@ -2610,22 +2622,46 @@ test('任務: subtasks of a to-do are the checkboxes on its page', async ({ page
 test('任務: a category is renamed, coloured and deleted; its tasks stay', async ({ page }) => {
   await page.goto('/#/tasks');
   await page.getByRole('tab', { name: '待辦事項' }).click();
-  await page.locator('.task-cats').getByRole('button', { name: '新增分類' }).click();
-  await page.getByRole('alertdialog').getByRole('textbox').fill('寫作');
-  await page.keyboard.press('Enter');
-  await page.locator('.task-cats').getByRole('button', { name: '寫作' }).click();
+  const chips = page.locator('.tasks-page .task-cats');
+  const fresh = page.getByRole('dialog', { name: '新增分類' });
+  const cat = page.getByRole('dialog', { name: '編輯分類' });
+  const all = page.getByRole('dialog', { name: '管理分類' });
+  // Its colour is chosen as it is made.
+  for (const [name, color] of [['寫作', '藍'], ['生活', '黃']]) {
+    await chips.getByRole('button', { name: '新增分類' }).click();
+    await fresh.getByRole('textbox', { name: '分類名稱' }).fill(name);
+    await fresh.getByRole('button', { name: color, exact: true }).click();
+    await fresh.getByRole('button', { name: '儲存' }).click();
+    await expect(fresh).toHaveCount(0);
+  }
+  await expect(chips.locator('.chip.c-blue')).toHaveText('寫作');
+  // With no tasks in it yet: changed all the same.
+  await chips.getByRole('button', { name: '管理分類' }).click();
+  await all.getByRole('button', { name: '編輯分類 寫作' }).click();
+  await cat.getByRole('textbox', { name: '分類名稱' }).fill('生活');
+  await expect(cat.getByRole('button', { name: '儲存' })).toBeDisabled();
+  await cat.getByRole('textbox', { name: '分類名稱' }).fill('創作');
+  await cat.getByRole('button', { name: '紅', exact: true }).click();
+  await cat.getByRole('button', { name: '儲存' }).click();
+  await expect(all.locator('.category-name')).toHaveText(['創作', '生活']);
+  await all.getByRole('button', { name: '下移 創作' }).click();
+  await expect(all.locator('.category-name')).toHaveText(['生活', '創作']);
+  // …and deleted.
+  await all.getByRole('button', { name: '刪除分類 生活' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '刪除' }).click();
+  await expect(all.locator('.category-name')).toHaveText(['創作']);
+  await all.getByRole('button', { name: '關閉' }).click();
+  await chips.getByRole('button', { name: '創作' }).click();
   await page.getByRole('button', { name: '新增任務', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '新增任務' });
   await dialog.getByRole('textbox', { name: '任務名稱' }).fill('撰寫每日報告');
   await dialog.getByRole('button', { name: '儲存' }).click();
-  await page.getByRole('button', { name: '編輯分類 寫作' }).click();
-  const cat = page.getByRole('dialog', { name: '編輯分類' });
-  await cat.getByRole('textbox', { name: '分類名稱' }).fill('創作');
-  await cat.getByRole('textbox', { name: '分類名稱' }).press('Enter');
-  await cat.getByRole('button', { name: '紅', exact: true }).click();
   await expect(page.locator('.task-group.c-red')).toHaveAttribute('aria-label', '創作');
+  // One with tasks, from its heading: they stay.
+  await page.getByRole('button', { name: '編輯分類 創作' }).click();
   await cat.getByRole('button', { name: '刪除分類' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '刪除' }).click();
+  await expect(cat).toHaveCount(0);
   await expect(page.locator('.tasks-page .task-name', { hasText: '撰寫每日報告' })).toBeVisible();
   await expect(page.locator('.tasks-page .task-group')).toHaveCount(1);
 });

@@ -3,10 +3,10 @@
 // icon and description are the card's; see lib/tasks for what else it keeps.
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
-import { createObject, setArchived, setRelationValue, updateObject, updateRelation } from '../db/repo';
-import { OPTION_COLORS, type EyesObject, type SelectOption } from '../db/schema';
+import { createObject, setArchived, setRelationValue, updateObject } from '../db/repo';
+import { OPTION_COLORS, type EyesObject, type OptionColor, type SelectOption } from '../db/schema';
 import { typeId } from '../db/seed';
-import { addCategory, saveSubtasks, setSubtask } from '../db/tasks';
+import { addCategory, moveCategory, nextColor, removeCategory, saveSubtasks, setSubtask, updateCategory } from '../db/tasks';
 import { dayKey } from '../lib/activity';
 import {
   CATEGORY_KEY, DAILY_KEY, EVERY_DAY, REMIND_KEY, categoryOf, dailyDays, didKey, didOn, doneToday, dueOf, isDaily, isDone, isOverdue, isToday, noon, onDay, remindOf, sortTasks, streak,
@@ -18,7 +18,7 @@ import { navigate, openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
 import { Emo, EmoText, EmojiPicker, Icon, Modal, ObjIcon, formatDate } from './common';
-import { appConfirm, appPrompt } from './dialogs';
+import { appConfirm } from './dialogs';
 import { openProps } from './ObjectOpen';
 import { COLOR_NAMES } from './RelationValue';
 import { ensureNotifyPermission } from './Reminders';
@@ -234,7 +234,7 @@ function TaskGroups({ groups, limit, heads = true }: { groups: Group[]; limit?: 
                 </button>
                 {g.cat && (
                   <button className="icon-btn tiny" aria-label={tx('編輯分類 {0}', g.name)} onClick={() => setEditCat(g.cat!.id)}>
-                    <Icon name="more" size={14} />
+                    <Icon name="edit" size={14} />
                   </button>
                 )}
                 {g.add && (
@@ -380,7 +380,6 @@ function DailyTab({ tasks }: { tasks: EyesObject[] }) {
 /** To-dos: open or done, by category. */
 function TodoTab({ tasks, cat, setCat }: { tasks: EyesObject[]; cat: string | null; setCat: (id: string | null) => void }) {
   const cats = useCategories();
-  const spaceId = useSpace().space.id;
   const [shelf, setShelf] = useState<'open' | 'today' | 'done'>('open');
   const shelves = [
     { id: 'open' as const, icon: '📋', name: tx('進行中'), has: (o: EyesObject) => !o.relations.done || doneToday(o) },
@@ -388,10 +387,6 @@ function TodoTab({ tasks, cat, setCat }: { tasks: EyesObject[]; cat: string | nu
     { id: 'done' as const, icon: '🏆', name: tx('已完成'), has: (o: EyesObject) => !!o.relations.done },
   ];
   const shown = tasks.filter((o) => shelves.find((s) => s.id === shelf)!.has(o) && (!cat || categoryOf(o) === cat));
-  const newCategory = async () => {
-    const label = (await appPrompt(tx('分類名稱'), '', { title: tx('新增分類') }))?.trim();
-    if (label) await addCategory(spaceId, label);
-  };
   return (
     <>
       <div className="task-shelves" role="group" aria-label={tx('顯示')}>
@@ -416,9 +411,7 @@ function TodoTab({ tasks, cat, setCat }: { tasks: EyesObject[]; cat: string | nu
             {c.icon ? <Emo e={c.icon} /> : <span className="task-dot" />} {c.label}
           </button>
         ))}
-        <button className="chip" onClick={() => void newCategory()}>
-          <Icon name="plus" size={12} /> {tx('新增分類')}
-        </button>
+        <CategoryButtons />
       </div>
       {shown.length ? <TaskGroups groups={byCategory(shown, cats)} heads={cats.length > 0} /> : <div className="menu-empty">{tx('這裡沒有任務。')}</div>}
     </>
@@ -439,75 +432,147 @@ export function TaskBar({ obj }: { obj: EyesObject }) {
 
 // ---------------------------------------------------------------- categories
 
-function CategoryDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const rel = useSpace().relations.get(CATEGORY_KEY);
-  const at = rel?.options.findIndex((o) => o.id === id) ?? -1;
+/** A category's name, icon and colour: a new one (no `id`), or one to change. */
+function CategoryDialog({ id, onClose, onMade }: { id?: string; onClose: () => void; onMade?: (id: string) => void }) {
+  const spaceId = useSpace().space.id;
+  const cats = useCategories();
+  const cat = cats.find((c) => c.id === id);
+  const [label, setLabel] = useState(cat?.label ?? '');
+  const [icon, setIcon] = useState(cat?.icon);
+  const [color, setColor] = useState<OptionColor>(() => cat?.color ?? nextColor(cats));
   const [picking, setPicking] = useState(false);
-  if (!rel || at < 0) return null;
-  const cat = rel.options[at];
-  const patch = (p: Partial<SelectOption>) => void updateRelation(rel.id, { options: rel.options.map((o) => (o.id === id ? { ...o, ...p } : o)) });
-  const move = (dir: -1 | 1) => {
-    const next = [...rel.options];
-    next.splice(at, 1);
-    next.splice(at + dir, 0, cat);
-    void updateRelation(rel.id, { options: next });
-  };
-  const remove = async () => {
-    if (!(await appConfirm(tx('刪除分類「{0}」？裡面的任務會保留，移到「未分類」。', cat.label), { ok: tx('刪除'), danger: true }))) return;
+  if (id && !cat) return null;
+  const name = label.trim();
+  const taken = cats.some((c) => c.id !== id && c.label === name);
+  const save = async () => {
+    const look = { label: name, icon, color };
+    if (id) await updateCategory(spaceId, id, look);
+    else {
+      const made = await addCategory(spaceId, look);
+      onMade?.(made.id);
+    }
     onClose();
-    await updateRelation(rel.id, { options: rel.options.filter((o) => o.id !== id) });
   };
   return (
-    <Modal title={tx('編輯分類')} onClose={onClose}>
-      <div className="dialog task-dialog">
-        <div className="task-dialog-top">
-          <button className="task-dialog-icon" aria-label={tx('分類圖示')} onClick={() => setPicking(true)}>
-            {cat.icon ? <Emo e={cat.icon} /> : <Icon name="plus" />}
+    <Modal title={id ? tx('編輯分類') : tx('新增分類')} onClose={onClose}>
+      <form
+        className="dialog task-dialog"
+        onSubmit={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (name && !taken) void save();
+        }}
+      >
+        <div className={`task-dialog-top c-${color}`}>
+          <button type="button" className="task-dialog-icon" aria-label={tx('分類圖示')} onClick={() => setPicking(true)}>
+            {icon ? <Emo e={icon} /> : <span className="task-dot big" />}
           </button>
-          <input
-            className="input grow"
-            aria-label={tx('分類名稱')}
-            defaultValue={cat.label}
-            onBlur={(e) => {
-              const label = e.target.value.trim();
-              if (label && label !== cat.label) patch({ label });
-            }}
-            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          />
+          <div className="grow">
+            <input className="input" autoFocus={!id} placeholder={tx('分類名稱')} aria-label={tx('分類名稱')} value={label} onChange={(e) => setLabel(e.target.value)} />
+            {taken && <span className="small overdue">{tx('已經有這個分類了')}</span>}
+          </div>
         </div>
-        <div className="color-row">
-          {OPTION_COLORS.map((c) => (
-            <button key={c} className={`color-dot c-${c} ${cat.color === c ? 'on' : ''}`} title={COLOR_NAMES[c]} aria-label={COLOR_NAMES[c]} onClick={() => patch({ color: c })} />
-          ))}
+        <div className="field">
+          <span>{tx('顏色')}</span>
+          <div className="color-row category-colors" role="group" aria-label={tx('顏色')}>
+            {OPTION_COLORS.map((c) => (
+              <button key={c} type="button" className={`color-dot c-${c} ${color === c ? 'on' : ''}`} title={COLOR_NAMES[c]} aria-label={COLOR_NAMES[c]} aria-pressed={color === c} onClick={() => setColor(c)} />
+            ))}
+          </div>
         </div>
-        <div className="row gap wrap">
-          <button className="btn small" disabled={at === 0} onClick={() => move(-1)}>
-            {tx('上移')}
-          </button>
-          <button className="btn small" disabled={at === rel.options.length - 1} onClick={() => move(1)}>
-            {tx('下移')}
-          </button>
-          <span className="grow" />
-          <button className="btn small danger" onClick={() => void remove()}>
-            {tx('刪除分類')}
+        <div className="row gap end dialog-actions">
+          {cat && (
+            <button type="button" className="btn ghost danger" onClick={() => void deleteCategory(spaceId, cat).then((gone) => gone && onClose())}>
+              {tx('刪除分類')}
+            </button>
+          )}
+          <button type="submit" className="btn primary" disabled={!name || taken}>
+            {tx('儲存')}
           </button>
         </div>
-      </div>
+      </form>
       {picking && (
         <Modal title={tx('分類圖示')} onClose={() => setPicking(false)}>
           <EmojiPicker
-            onPick={(icon) => {
-              patch({ icon });
+            onPick={(e) => {
+              setIcon(e);
               setPicking(false);
             }}
             onRemove={() => {
-              patch({ icon: undefined });
+              setIcon(undefined);
               setPicking(false);
             }}
           />
         </Modal>
       )}
     </Modal>
+  );
+}
+
+async function deleteCategory(spaceId: string, cat: SelectOption): Promise<boolean> {
+  if (!(await appConfirm(tx('刪除分類「{0}」？裡面的任務會保留，移到「未分類」。', cat.label), { ok: tx('刪除'), danger: true }))) return false;
+  await removeCategory(spaceId, cat.id);
+  return true;
+}
+
+/** Every category, also those with no tasks: change, move, delete. */
+function CategoriesDialog({ onClose }: { onClose: () => void }) {
+  const spaceId = useSpace().space.id;
+  const cats = useCategories();
+  const [edit, setEdit] = useState<{ id?: string } | null>(null);
+  return (
+    <Modal title={tx('管理分類')} onClose={onClose}>
+      <div className="dialog task-dialog">
+        <div role="list" className="category-list">
+          {cats.map((c, i) => (
+            <div key={c.id} role="listitem" className={`category-row c-${c.color}`}>
+              <button type="button" className="category-name" aria-label={tx('編輯分類 {0}', c.label)} onClick={() => setEdit({ id: c.id })}>
+                <span className="task-dot" />
+                {c.icon && <Emo e={c.icon} />}
+                <span className="ellipsis grow">{c.label}</span>
+                <Icon name="edit" size={15} />
+              </button>
+              <button type="button" className="icon-btn small" aria-label={tx('上移 {0}', c.label)} disabled={i === 0} onClick={() => void moveCategory(spaceId, c.id, -1)}>
+                <span className="category-up">
+                  <Icon name="down" size={15} />
+                </span>
+              </button>
+              <button type="button" className="icon-btn small" aria-label={tx('下移 {0}', c.label)} disabled={i === cats.length - 1} onClick={() => void moveCategory(spaceId, c.id, 1)}>
+                <Icon name="down" size={15} />
+              </button>
+              <button type="button" className="icon-btn small" aria-label={tx('刪除分類 {0}', c.label)} onClick={() => void deleteCategory(spaceId, c)}>
+                <Icon name="bin" size={15} />
+              </button>
+            </div>
+          ))}
+          {!cats.length && <div className="menu-empty">{tx('還沒有分類。')}</div>}
+        </div>
+        <button type="button" className="btn small" onClick={() => setEdit({})}>
+          <Icon name="plus" size={13} /> {tx('新增分類')}
+        </button>
+      </div>
+      {edit && <CategoryDialog id={edit.id} onClose={() => setEdit(null)} />}
+    </Modal>
+  );
+}
+
+/** After the categories: a new one, and changing those there are. */
+function CategoryButtons({ onMade }: { onMade?: (id: string) => void }) {
+  const cats = useCategories();
+  const [open, setOpen] = useState<'new' | 'all' | null>(null);
+  return (
+    <>
+      <button type="button" className="chip" onClick={() => setOpen('new')}>
+        <Icon name="plus" size={12} /> {tx('新增分類')}
+      </button>
+      {cats.length > 0 && (
+        <button type="button" className="chip" onClick={() => setOpen('all')}>
+          <Icon name="edit" size={12} /> {tx('管理分類')}
+        </button>
+      )}
+      {open === 'new' && <CategoryDialog onClose={() => setOpen(null)} onMade={onMade} />}
+      {open === 'all' && <CategoriesDialog onClose={() => setOpen(null)} />}
+    </>
   );
 }
 
@@ -555,16 +620,12 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
     const next = [...EVERY_DAY].filter((x) => (x === d ? !days.includes(x) : days.includes(x))).join('');
     if (next) setDays(next);
   };
-  const newCategory = async () => {
-    const label = (await appPrompt(tx('分類名稱'), '', { title: tx('新增分類') }))?.trim();
-    if (label) setCategory((await addCategory(spaceId, label)).id);
-  };
   const dueAt = due ? noon(new Date(`${due}T12:00`).getTime()) : null;
   const save = async () => {
     const relations: EyesObject['relations'] = {
       [DAILY_KEY]: daily ? days : null,
       // A daily task has no category (one it had as a to-do is kept, for when it is one again).
-      ...(daily ? {} : { [CATEGORY_KEY]: category || null }),
+      ...(daily ? {} : { [CATEGORY_KEY]: cats.some((c) => c.id === category) ? category : null }),
       [REMIND_KEY]: remind && (daily || dueAt !== null) ? remind : null,
       ...(daily ? {} : { dueDate: dueAt }),
     };
@@ -681,9 +742,7 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
                   {c.icon ? <Emo e={c.icon} /> : <span className="task-dot" />} {c.label}
                 </button>
               ))}
-              <button type="button" className="chip" onClick={() => void newCategory()}>
-                <Icon name="plus" size={12} /> {tx('新增分類')}
-              </button>
+              <CategoryButtons onMade={setCategory} />
             </div>
           </div>
         )}
