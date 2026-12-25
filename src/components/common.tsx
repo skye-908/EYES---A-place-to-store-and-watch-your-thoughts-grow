@@ -257,6 +257,38 @@ export function anchorOf(el: Element | null): Anchor {
   return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: 100, y: 100 };
 }
 
+// What was pressed last: when a popover opens, that is what opened it.
+let pressed: Element | null = null;
+let lastOpener: Element | null = null;
+const CONTROL = 'button, a, [role="button"], [tabindex]';
+/** What is at this point under an open popover's layer. */
+const under = (x: number, y: number) => document.elementsFromPoint(x, y).find((el) => !el.closest('.pop-layer')) ?? null;
+const notePress = (e: MouseEvent) => {
+  const at = e.target instanceof Element ? (e.target.classList.contains('pop-layer') ? under(e.clientX, e.clientY) : e.target) : null;
+  pressed = at?.closest(CONTROL) ?? null;
+};
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', notePress, true);
+  document.addEventListener('click', notePress, true);
+}
+
+/** The click of the press now under way does nothing. */
+function swallowClick() {
+  const stop = (e: MouseEvent) => {
+    off();
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const off = () => {
+    window.removeEventListener('click', stop, true);
+    window.removeEventListener('pointerdown', off, true);
+    window.removeEventListener('keydown', off, true);
+  };
+  window.addEventListener('click', stop, true);
+  window.addEventListener('pointerdown', off, true); // no click came of it (a swipe)
+  window.addEventListener('keydown', off, true);
+}
+
 /** A floating panel placed under an anchor, kept on screen, closed on outside click / Escape. */
 export function Popover({
   anchor,
@@ -278,6 +310,18 @@ export function Popover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useBackClose(backClose, onClose);
+  // What opened it, pressed again, closes it. A finger closes it on touching the screen, and
+  // the click that follows lands on the button beneath: that must not open it again.
+  // (Opened from another popover's item, gone by now: what opened that one.)
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    opener.current = lastOpener = pressed?.isConnected ? pressed : lastOpener;
+  }, []);
+  const pressOutside = (e: { target: EventTarget; currentTarget: EventTarget }, x: number, y: number) => {
+    if (e.target !== e.currentTarget) return;
+    if (opener.current?.isConnected && opener.current.contains(under(x, y))) swallowClick();
+    onClose();
+  };
   const [pos, setPos] = useState<{ left: number; top: number; bottom?: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
 
   // Placed once, before it is first drawn, and then it stays where it is: the keyboard its
@@ -345,7 +389,7 @@ export function Popover({
   }, [onClose]);
 
   return createPortal(
-    <div className="pop-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onTouchStart={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="pop-layer" onMouseDown={(e) => pressOutside(e, e.clientX, e.clientY)} onTouchStart={(e) => pressOutside(e, e.touches[0].clientX, e.touches[0].clientY)}>
       <div
         ref={ref}
         className={`popover ${className}`}

@@ -3573,3 +3573,51 @@ test('稍後回來 on words in a table cell', async ({ page }) => {
   await expect(page.locator('.editor table [data-later]')).toHaveText('要改');
   await expect(page.locator('.edit-todo-mark')).toHaveCount(1);
 });
+
+test('pressing what opened a menu again closes it; once more opens it', async ({ page }) => {
+  const press = async (x: Locator) => {
+    const b = (await x.boundingBox())!;
+    const at = [b.x + b.width / 2, b.y + b.height / 2] as const;
+    // Where it is on screen, whatever lies over it, as a finger or a mouse does.
+    if (isMobile(page)) await page.touchscreen.tap(...at);
+    else await page.mouse.click(...at);
+    await page.waitForTimeout(350);
+  };
+  const pop = page.locator('.popover');
+  const toggles = async (x: Locator) => {
+    for (const n of [1, 0, 1, 0]) {
+      await press(x);
+      await expect(pop).toHaveCount(n);
+    }
+  };
+  await newPageTitled(page, '開關選單');
+  await page.keyboard.type('一行字');
+  await page.waitForTimeout(500);
+  // A button's menu.
+  await toggles(page.getByRole('button', { name: '更多' }).first());
+  // The block menu: its place is the block's, not the button's.
+  if (isMobile(page)) {
+    await page.locator('.editor .editable').first().tap();
+    await press(page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }));
+    await expect(pop).toHaveCount(1);
+    await press(page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }));
+    await expect(pop).toHaveCount(0);
+  }
+  // A dropdown.
+  await page.goto('/#/library/relations');
+  const drop = page.getByRole('button', { name: '用在類型' });
+  await expect(drop).toBeVisible();
+  await page.waitForTimeout(500);
+  await toggles(drop);
+  // Then it still chooses.
+  await press(drop);
+  await page.getByRole('option', { name: '沒有類型使用' }).click();
+  await expect(drop).toContainText('沒有類型使用');
+  // Something else pressed while it is open still works at once.
+  if (isMobile(page)) {
+    await press(drop);
+    await press(page.getByRole('button', { name: '側欄', exact: true }));
+    await expect(pop).toHaveCount(0);
+    await expect(page.locator('.sidebar')).toBeInViewport();
+  }
+});
