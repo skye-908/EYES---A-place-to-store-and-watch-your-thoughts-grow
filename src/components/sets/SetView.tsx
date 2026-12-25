@@ -274,7 +274,7 @@ export function SetView({
           </button>
         </div>
       ) : (
-        <BrowseFrom.Provider value={() => useBrowse.getState().set(rows.map((o) => o.id), obj.name)}>
+        <BrowseFrom.Provider value={() => useBrowse.getState().set({ ids: rows.map((o) => o.id), title: obj.name, setId: obj.id, views, viewId: view.id })}>
         <div className="view-body" key={view.id}>
           {view.type === 'grid' && <GridView rows={shown} columns={columns} view={view} obj={obj} store={store} />}
           {view.type === 'list' && <ListView rows={shown} columns={columns} obj={obj} />}

@@ -19,7 +19,8 @@ import { db } from '../db/db';
 import { allBlocks } from '../lib/blocks';
 import { saveTextFile, safeFileName } from '../lib/platform';
 import { useSpace } from '../state/space';
-import { navigate, openObject, returnTo } from '../state/router';
+import { navigate, openObject } from '../state/router';
+import { BrowsePanel } from './BrowsePanel';
 import { useUI } from '../state/ui';
 import { COVERS, Cover, EmoText, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
@@ -571,8 +572,9 @@ function TemplateSync({ tpl }: { tpl: EyesObject }) {
 
 /** Previous / next object of the set or collection view this page was opened from. */
 function BrowseBar({ id }: { id: string }) {
-  const { ids, title, from } = useBrowse();
+  const { ids, title } = useBrowse();
   const space = useSpace();
+  const [listOpen, setListOpen] = useState(false);
   const i = ids.indexOf(id);
   if (i < 0 || ids.length < 2) return null;
   const prev = i > 0 ? space.objects.get(ids[i - 1]) : undefined;
@@ -584,7 +586,16 @@ function BrowseBar({ id }: { id: string }) {
         <Icon name="back" size={18} />
         <span className="ellipsis">{name(prev)}</span>
       </button>
-      <button className="browse-pos" aria-label={tx('回到「{0}」', title || tx('未命名'))} title={tx('回到「{0}」', title || tx('未命名'))} onClick={() => returnTo(from)}>
+      <button
+        className="browse-pos"
+        aria-expanded={listOpen}
+        aria-label={tx('「{0}」的條目', title || tx('未命名'))}
+        title={tx('「{0}」的條目', title || tx('未命名'))}
+        onClick={() => {
+          (document.activeElement as HTMLElement | null)?.blur(); // the keyboard goes away
+          setListOpen(true);
+        }}
+      >
         <span className="ellipsis">{title || tx('未命名')}</span>
         <span className="muted">
           {i + 1}/{ids.length}
@@ -594,6 +605,7 @@ function BrowseBar({ id }: { id: string }) {
         <span className="ellipsis">{name(next)}</span>
         <Icon name="forward" size={18} />
       </button>
+      {listOpen && <BrowsePanel id={id} onClose={() => setListOpen(false)} />}
     </nav>
   );
 }

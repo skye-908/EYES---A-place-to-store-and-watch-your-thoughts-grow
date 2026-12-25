@@ -3236,7 +3236,7 @@ test('搜尋: Enter right after typing opens what was typed, not what the list s
   await expect(page.locator('.title-input')).toHaveText('海邊散步');
 });
 
-test('the name between previous and next goes back to the page the collection is in, where it was', async ({ page }) => {
+test('the name between previous and next lists the collection; back goes to the page before', async ({ page }) => {
   await newPageTitled(page, '總表頁');
   for (let i = 1; i <= 30; i++) {
     await page.keyboard.type(`第 ${i} 行`);
@@ -3246,34 +3246,75 @@ test('the name between previous and next goes back to the page the collection is
   await page.locator('.palette-input input').fill('我的任務');
   await page.locator('.palette-item', { hasText: '我的任務' }).first().click();
   await page.locator('.inline-set').getByRole('tab', { name: '全部任務' }).click();
-  const row = page.locator('.inline-set .grid tbody .name-cell').first();
-  await row.scrollIntoViewIfNeeded();
+  const cells = page.locator('.inline-set .grid tbody .name-cell');
+  await expect(cells).toHaveCount(3);
+  // The view shows two at most.
+  await page.locator('.inline-set').getByRole('button', { name: '檢視設定' }).click();
+  await page.getByLabel('顯示上限').fill('2');
+  await page.getByLabel('顯示上限').press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(cells).toHaveCount(2);
+  const names = (await cells.allTextContents()).map((n) => n.trim());
+  await cells.first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
   const home = page.url();
   const top = await page.locator('.page-scroll').evaluate((e) => e.scrollTop);
   expect(top).toBeGreaterThan(200);
-  const depth = () => page.evaluate(() => (history.state as { eyesIdx?: number }).eyesIdx ?? 0);
-  const at = await depth();
-  await row.click();
+  await cells.first().click();
+  const title = page.locator('.title-input');
+  await expect(title).toHaveText(names[0]);
+
   const bar = page.getByRole('navigation', { name: '同一集合的物件' });
-  const back = bar.getByRole('button', { name: '回到「我的任務」' });
-  await expect(back).toContainText(/1\/\d/);
-  await bar.getByRole('button', { name: '下一個物件' }).click();
-  await expect(back).toContainText(/2\/\d/);
-  await back.click();
+  const open = () => bar.getByRole('button', { name: '「我的任務」的條目' }).click();
+  const panel = page.getByRole('dialog', { name: '「我的任務」的條目' });
+  const items = panel.locator('.browse-panel-item');
+  await open();
+  await expect(page).not.toHaveURL(home);
+  await expect(panel.locator('[aria-current]')).toHaveText(names[0]);
+  await expect(items).toHaveCount(2);
+  await panel.getByRole('button', { name: /顯示全部（還有 1 個）/ }).click();
+  await expect(items).toHaveCount(3);
+  const third = (await items.nth(2).textContent())!.trim();
+  await items.nth(2).click();
+  await expect(panel).toBeHidden();
+  await expect(title).toHaveText(third);
+  await expect(bar).toContainText('3/3');
+  // One past the limit is open: the list shows it.
+  await open();
+  await expect(panel.locator('[aria-current]')).toHaveText(third);
+  await items.nth(1).click();
+  await expect(title).toHaveText(names[1]);
+  // Back: the entries, as they were visited, then the page the collection is in.
+  const back = () => page.evaluate(() => void (window as unknown as { __eyesBack: () => void }).__eyesBack());
+  await back();
+  await expect(title).toHaveText(third);
+  // With the list open, back closes only that.
+  await open();
+  await expect(panel).toBeVisible();
+  await back();
+  await expect(panel).toBeHidden();
+  await expect(title).toHaveText(third);
+  await back();
+  await expect(title).toHaveText(names[0]);
+  await back();
+  await expect(title).toHaveText('總表頁');
+
+  // Another view, chosen at the top: its own filter, and the page's view stays as it was.
+  await cells.first().click();
+  await expect(title).toHaveText(names[0]);
+  await open();
+  await panel.getByRole('button', { name: '檢視：全部任務' }).click();
+  const other = page.locator('.popover .menu-item').filter({ hasNotText: '全部任務' }).first();
+  const otherName = (await other.textContent())!.trim();
+  await other.click();
+  await expect(panel.getByRole('button', { name: `檢視：${otherName}` })).toBeVisible();
+  await expect(panel).toBeVisible();
+  // Its head goes back to the collection, where it was.
+  await panel.getByRole('button', { name: '回到「我的任務」' }).click();
   await expect(page).toHaveURL(home);
-  await expect(page.locator('.title-input')).toHaveText('總表頁');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('.inline-set').getByRole('tab', { name: '全部任務' })).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => page.locator('.page-scroll').evaluate((e) => e.scrollTop)).toBeGreaterThan(top - 60);
-  expect(await depth()).toBeLessThanOrEqual(at); // nothing left to press back through
-  // Opened again, and the app started anew in between: it still finds its way.
-  await row.click();
-  await expect(back).toBeVisible();
-  const third = page.url();
-  await page.evaluate(() => (location.hash = '#/settings'));
-  await expect(page.locator('.title-input')).toHaveCount(0);
-  await page.evaluate((h) => (location.hash = new URL(h).hash), third);
-  await back.click();
-  await expect(page).toHaveURL(home);
 });
 
 /** A page with "看 @歡迎來到 EYES 這裡" on its first line. */

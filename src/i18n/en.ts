@@ -265,6 +265,8 @@ export const EN: Record<string, string> = {
   "固定在上方": "Fixed at the top",
   "移除 {0}": "Remove {0}",
   "首頁小工具": "Home widgets",
+  "「{0}」的條目": "Pages in “{0}”",
+  "檢視：{0}": "View: {0}",
   "回到「{0}」": "Back to “{0}”",
   "拖曳 {0}": "Drag {0}",
   "拖曳排序": "Drag to reorder",
