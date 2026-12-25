@@ -200,6 +200,15 @@ test('previous / next step through the objects of the view a page was opened fro
   await expect(bar).toContainText(`2/${names.length}`);
   await bar.getByRole('button', { name: '上一個物件' }).click();
   await expect(page.locator('.title-input')).toHaveText(names[0].trim());
+  // Back goes through them as they were visited, then to the collection.
+  const back = () => page.evaluate(() => void (window as unknown as { __eyesBack: () => void }).__eyesBack());
+  await back();
+  await expect(page.locator('.title-input')).toHaveText(names[1].trim());
+  await expect(bar).toContainText(`2/${names.length}`);
+  await back();
+  await expect(page.locator('.title-input')).toHaveText(names[0].trim());
+  await back();
+  await expect(page.locator('.set .grid tbody .name-cell')).toHaveCount(3);
 });
 
 /** Opens 稍後回來... on the block with this text (the block menu). */
@@ -837,6 +846,9 @@ test('phones: the previous / next bar stays above the editing toolbar, and a swi
   });
   await expect(page.locator('.title-input')).toHaveText(names[1]);
   await expect(bar).toContainText(`2/3`);
+  // Back: the one swiped away from.
+  await page.evaluate(() => void (window as unknown as { __eyesBack: () => void }).__eyesBack());
+  await expect(page.locator('.title-input')).toHaveText(names[0]);
 });
 
 test('going back returns to where the page was scrolled', async ({ page }) => {

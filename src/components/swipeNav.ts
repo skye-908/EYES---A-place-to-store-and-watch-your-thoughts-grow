@@ -73,7 +73,7 @@ export function useSwipeNav(ref: RefObject<HTMLElement | null>, prevId?: string,
         const w = root.clientWidth;
         set(dx < 0 ? -w : w, true);
         entering = dx < 0 ? 'from-right' : 'from-left';
-        setTimeout(() => navigateInstant({ name: 'object', id: to }, true), 170);
+        setTimeout(() => navigateInstant({ name: 'object', id: to }), 170);
       } else set(0, true);
     };
     root.addEventListener('touchstart', onStart, { passive: true });

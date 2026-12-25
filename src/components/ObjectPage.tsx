@@ -582,7 +582,7 @@ function BrowseBar({ id }: { id: string }) {
   const name = (o?: EyesObject) => (o ? o.name || tx('未命名') : '');
   return (
     <nav className="browse-bar" aria-label={tx('同一集合的物件')}>
-      <button className="browse-btn" disabled={!prev} aria-label={tx('上一個物件')} title={name(prev)} onClick={() => prev && navigate({ name: 'object', id: prev.id }, true)}>
+      <button className="browse-btn" disabled={!prev} aria-label={tx('上一個物件')} title={name(prev)} onClick={() => prev && navigate({ name: 'object', id: prev.id })}>
         <Icon name="back" size={18} />
         <span className="ellipsis">{name(prev)}</span>
       </button>
@@ -601,7 +601,7 @@ function BrowseBar({ id }: { id: string }) {
           {i + 1}/{ids.length}
         </span>
       </button>
-      <button className="browse-btn next" disabled={!next} aria-label={tx('下一個物件')} title={name(next)} onClick={() => next && navigate({ name: 'object', id: next.id }, true)}>
+      <button className="browse-btn next" disabled={!next} aria-label={tx('下一個物件')} title={name(next)} onClick={() => next && navigate({ name: 'object', id: next.id })}>
         <span className="ellipsis">{name(next)}</span>
         <Icon name="forward" size={18} />
       </button>
