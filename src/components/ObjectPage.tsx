@@ -19,7 +19,7 @@ import { db } from '../db/db';
 import { allBlocks } from '../lib/blocks';
 import { saveTextFile, safeFileName } from '../lib/platform';
 import { useSpace } from '../state/space';
-import { navigate, openObject } from '../state/router';
+import { navigate, openObject, returnTo } from '../state/router';
 import { useUI } from '../state/ui';
 import { COVERS, Cover, EmoText, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
@@ -571,7 +571,7 @@ function TemplateSync({ tpl }: { tpl: EyesObject }) {
 
 /** Previous / next object of the set or collection view this page was opened from. */
 function BrowseBar({ id }: { id: string }) {
-  const { ids, title } = useBrowse();
+  const { ids, title, from } = useBrowse();
   const space = useSpace();
   const i = ids.indexOf(id);
   if (i < 0 || ids.length < 2) return null;
@@ -584,9 +584,12 @@ function BrowseBar({ id }: { id: string }) {
         <Icon name="back" size={18} />
         <span className="ellipsis">{name(prev)}</span>
       </button>
-      <span className="browse-pos muted small">
-        <span className="ellipsis">{title}</span> {i + 1}/{ids.length}
-      </span>
+      <button className="browse-pos" aria-label={tx('回到「{0}」', title || tx('未命名'))} title={tx('回到「{0}」', title || tx('未命名'))} onClick={() => returnTo(from)}>
+        <span className="ellipsis">{title || tx('未命名')}</span>
+        <span className="muted">
+          {i + 1}/{ids.length}
+        </span>
+      </button>
       <button className="browse-btn next" disabled={!next} aria-label={tx('下一個物件')} title={name(next)} onClick={() => next && navigate({ name: 'object', id: next.id }, true)}>
         <span className="ellipsis">{name(next)}</span>
         <Icon name="forward" size={18} />

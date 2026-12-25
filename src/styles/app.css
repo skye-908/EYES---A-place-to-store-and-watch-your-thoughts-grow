@@ -4144,9 +4144,16 @@ html[lang='en'] .zh-line {
 }
 .browse-pos {
   display: flex;
-  gap: 4px;
-  max-width: 34%;
+  gap: 6px;
+  max-width: 40%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--hover);
+  font-size: 13px;
   white-space: nowrap;
+}
+.browse-pos:hover {
+  background: var(--accent-soft);
 }
 @media (max-width: 720px) {
   /* Above the bottom navigation; while editing, it stays on top of the editing toolbar. */

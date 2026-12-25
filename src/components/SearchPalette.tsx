@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackClose } from '../state/backClose';
 import { createPortal } from 'react-dom';
-import { searchObjects } from '../lib/query';
+import { beginSearch, searchObjects, type SearchHit } from '../lib/query';
 import { useSpace } from '../state/space';
 import { openObject } from '../state/router';
 import { useUI } from '../state/ui';
@@ -19,10 +19,27 @@ export function SearchPalette() {
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const hits = useMemo(() => {
-    const pool = space.all.filter((o) => !o.isTemplate && (!typeFilter || o.typeId === typeFilter));
-    return searchObjects(pool, q, 40);
-  }, [space.all, q, typeFilter]);
+  const pool = useMemo(() => space.all.filter((o) => !o.isTemplate && (!typeFilter || o.typeId === typeFilter)), [space.all, typeFilter]);
+  // Mostly found at once; when not, aside from typing, the list showing what it did until then.
+  const search = useMemo(() => beginSearch(pool, q, 40), [pool, q]);
+  const [late, setLate] = useState<{ of: typeof search; hits: SearchHit[] } | null>(null);
+  useEffect(() => {
+    if (search.hits) return;
+    let stop = false;
+    void search.rest(() => stop).then((hits) => {
+      if (hits && !stop) setLate({ of: search, hits });
+    });
+    return () => {
+      stop = true;
+    };
+  }, [search]);
+  const found = search.hits ?? (late?.of === search ? late.hits : null);
+  const before = useRef<SearchHit[]>([]);
+  useEffect(() => {
+    if (found) before.current = found;
+  }, [found]);
+  const current = !!found;
+  const hits = found ?? before.current;
 
   const canCreate = q.trim().length > 0;
   const total = hits.length + (canCreate ? 1 : 0);
@@ -46,6 +63,7 @@ export function SearchPalette() {
   };
 
   const onKey = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return; // the keyboard's own list of characters
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setIndex((i) => (i + 1) % Math.max(1, total));
@@ -54,7 +72,12 @@ export function SearchPalette() {
       setIndex((i) => (i - 1 + total) % Math.max(1, total));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (index < hits.length) choose(hits[index].obj.id);
+      if (!current) {
+        // Enter before the list caught up: what was typed decides, not the older list.
+        const first = searchObjects(pool, q, 1)[0];
+        if (first) choose(first.obj.id);
+        else void create();
+      } else if (index < hits.length) choose(hits[index].obj.id);
       else if (canCreate) void create();
     } else if (e.key === 'Escape') {
       closeSearch();

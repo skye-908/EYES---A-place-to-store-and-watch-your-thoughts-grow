@@ -1,6 +1,7 @@
 // The emoji picker: every Unicode emoji, searchable in Chinese and English,
 // with recent picks and skin tones. Emoji this device cannot draw are left out.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SearchBox } from './SearchBox';
 import { Emo } from './common';
 import { tx } from '../i18n';
 
@@ -178,7 +179,7 @@ export function EmojiPicker({ onPick, onRemove }: { onPick: (e: string) => void;
   return (
     <div className="emoji-picker">
       <div className="emoji-top">
-        <input className="input" placeholder={tx('搜尋表情符號（中文或英文）…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx('搜尋表情符號')} autoFocus />
+        <SearchBox className="input" placeholder={tx('搜尋表情符號（中文或英文）…')} onSearch={setQ} aria-label={tx('搜尋表情符號')} autoFocus />
         <ToneButton tone={tone} onChange={(t) => (setTone(t), write(TONE_KEY, String(t)))} />
         {onRemove && (
           <button className="btn ghost small" onClick={onRemove}>

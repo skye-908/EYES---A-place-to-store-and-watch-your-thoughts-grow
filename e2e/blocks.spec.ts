@@ -304,6 +304,7 @@ test('the emoji picker has every emoji, searchable in Chinese and English, with 
   await search.fill('融化');
   await expect(picker.getByRole('button', { name: '融化的臉' })).toBeVisible();
   await search.fill('cat');
+  await expect(picker.getByRole('button', { name: '融化的臉' })).toHaveCount(0);
   expect(await picker.locator('.emoji').count()).toBeGreaterThan(3);
   await search.fill('讚');
   // Skin tone applies to emoji that have tones.

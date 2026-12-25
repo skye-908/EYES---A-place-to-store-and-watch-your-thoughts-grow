@@ -110,6 +110,27 @@ export function escapeHtml(text: string): string {
 /** Plain text of stored inline HTML (for search, titles, exports). */
 export function htmlToText(html: string): string {
   if (!html) return '';
+  if (!/[<&\r\0]/.test(html)) return html;
+  return quickText(html) ?? parsedText(html);
+}
+
+const INLINE_TAG = /<\/?(?:span|a|b|i|u|s|em|strong|code|mark|del)(?:\s+[\w-]+="[^"]*")*\s*>/g;
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&nbsp;': '\u00a0', '&#39;': "'" };
+
+/** The text of HTML as the editor writes it, without a parser (many times faster); null for anything else. */
+function quickText(html: string): string | null {
+  const bare = html.replace(/<br\s*\/?>/gi, '\n').replace(INLINE_TAG, '');
+  if (/[<\r\0]/.test(bare)) return null;
+  let known = true;
+  const text = bare.replace(/&(?:#?\w+;?)?/g, (m) => {
+    if (m === '&') return m;
+    if (!(m in ENTITIES)) known = false;
+    return ENTITIES[m] ?? m;
+  });
+  return known ? text : null;
+}
+
+export function parsedText(html: string): string {
   const doc = new DOMParser().parseFromString(`<body>${html.replace(/<br\s*\/?>/gi, '\n')}</body>`, 'text/html');
   return doc.body.textContent ?? '';
 }

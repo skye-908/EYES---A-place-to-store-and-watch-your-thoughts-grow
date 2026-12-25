@@ -289,6 +289,18 @@ export function objectText(obj: EyesObject): string {
   return [obj.name, obj.description, ...allBlocks(obj.blocks).map(blockPlain)].join('\n');
 }
 
+// Kept for as long as the object is: a change makes a new one.
+const texts = new WeakMap<EyesObject, { body: string; lower: string }>();
+function searchText(obj: EyesObject): { body: string; lower: string } {
+  let t = texts.get(obj);
+  if (!t) {
+    const body = objectText(obj);
+    t = { body, lower: body.toLowerCase() };
+    texts.set(obj, t);
+  }
+  return t;
+}
+
 export interface SearchHit {
   obj: EyesObject;
   score: number;
@@ -296,6 +308,42 @@ export interface SearchHit {
 }
 
 export function searchObjects(objects: EyesObject[], query: string, limit = 50): SearchHit[] {
+  return run(searchSteps(objects, query, limit), Infinity)!;
+}
+
+/** Goes on for up to `ms`; null when there is more to do. */
+function run(steps: Generator<void, SearchHit[]>, ms: number): SearchHit[] | null {
+  const until = performance.now() + ms;
+  do {
+    const s = steps.next();
+    if (s.done) return s.value;
+  } while (performance.now() < until);
+  return null;
+}
+
+/**
+ * The same search without holding up typing: `hits` when a moment is enough (it mostly is),
+ * else `rest` finds them a slice at a time; null once `stopped()`.
+ */
+export function beginSearch(objects: EyesObject[], query: string, limit: number): { hits: SearchHit[] | null; rest: (stopped: () => boolean) => Promise<SearchHit[] | null> } {
+  const steps = searchSteps(objects, query, limit);
+  const hits = run(steps, 12);
+  return {
+    hits,
+    rest: async (stopped) => {
+      let found = hits;
+      while (!found) {
+        await new Promise((r) => setTimeout(r));
+        if (stopped()) return null;
+        found = run(steps, 8);
+      }
+      return found;
+    },
+  };
+}
+
+/** Pauses after each object. */
+function* searchSteps(objects: EyesObject[], query: string, limit: number): Generator<void, SearchHit[]> {
   const q = query.trim().toLowerCase();
   const live = objects.filter((o) => !o.deletedAt && !o.isArchived);
   if (!q) {
@@ -308,8 +356,8 @@ export function searchObjects(objects: EyesObject[], query: string, limit = 50):
   const hits: SearchHit[] = [];
   for (const obj of live) {
     const name = (obj.name || '').toLowerCase();
-    const body = objectText(obj);
-    const lower = body.toLowerCase();
+    yield;
+    const { body, lower } = searchText(obj);
     if (!words.every((w) => lower.includes(w))) continue;
     let score = 0;
     if (name === q) score += 100;

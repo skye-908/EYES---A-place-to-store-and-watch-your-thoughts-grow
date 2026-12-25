@@ -3216,3 +3216,62 @@ test('the top bar shows the pages gone through, not the type', async ({ page, is
   await page.getByRole('menuitem', { name: '首頁' }).click();
   await expect(path.locator('.crumb')).toHaveText([/首頁/]);
 });
+
+test('搜尋: Enter right after typing opens what was typed, not what the list showed before', async ({ page }) => {
+  await newPageTitled(page, '海邊散步');
+  await page.waitForTimeout(500); // saved
+  await newPageTitled(page, '山頂日出');
+  await page.waitForTimeout(500);
+  await page.goto('/#/');
+  await page.getByRole('button', { name: '搜尋' }).first().click();
+  const box = page.locator('.palette-input input');
+  await box.fill('山頂');
+  await expect(page.locator('.palette-item').first()).toContainText('山頂日出');
+  // Both in one go, before the list can follow.
+  await box.evaluate((el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '海邊');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  await expect(page.locator('.title-input')).toHaveText('海邊散步');
+});
+
+test('the name between previous and next goes back to the page the collection is in, where it was', async ({ page }) => {
+  await newPageTitled(page, '總表頁');
+  for (let i = 1; i <= 30; i++) {
+    await page.keyboard.type(`第 ${i} 行`);
+    await page.keyboard.press('Enter');
+  }
+  await slash(page, '內嵌集合');
+  await page.locator('.palette-input input').fill('我的任務');
+  await page.locator('.palette-item', { hasText: '我的任務' }).first().click();
+  await page.locator('.inline-set').getByRole('tab', { name: '全部任務' }).click();
+  const row = page.locator('.inline-set .grid tbody .name-cell').first();
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  const home = page.url();
+  const top = await page.locator('.page-scroll').evaluate((e) => e.scrollTop);
+  expect(top).toBeGreaterThan(200);
+  const depth = () => page.evaluate(() => (history.state as { eyesIdx?: number }).eyesIdx ?? 0);
+  const at = await depth();
+  await row.click();
+  const bar = page.getByRole('navigation', { name: '同一集合的物件' });
+  const back = bar.getByRole('button', { name: '回到「我的任務」' });
+  await expect(back).toContainText(/1\/\d/);
+  await bar.getByRole('button', { name: '下一個物件' }).click();
+  await expect(back).toContainText(/2\/\d/);
+  await back.click();
+  await expect(page).toHaveURL(home);
+  await expect(page.locator('.title-input')).toHaveText('總表頁');
+  await expect.poll(() => page.locator('.page-scroll').evaluate((e) => e.scrollTop)).toBeGreaterThan(top - 60);
+  expect(await depth()).toBeLessThanOrEqual(at); // nothing left to press back through
+  // Opened again, and the app started anew in between: it still finds its way.
+  await row.click();
+  await expect(back).toBeVisible();
+  const third = page.url();
+  await page.evaluate(() => (location.hash = '#/settings'));
+  await expect(page.locator('.title-input')).toHaveCount(0);
+  await page.evaluate((h) => (location.hash = new URL(h).hash), third);
+  await back.click();
+  await expect(page).toHaveURL(home);
+});

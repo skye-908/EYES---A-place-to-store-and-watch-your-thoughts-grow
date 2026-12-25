@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { SearchBox } from '../SearchBox';
 import { useBrowse } from '../../state/browse';
 import type { EyesObject, Filter, FilterOp, Relation, RelationValue, RelDate, View } from '../../db/schema';
 import {
@@ -125,12 +126,11 @@ export function SetView({
 
   const source = useMemo(() => sourceObjects(obj, ctx.all), [obj, ctx.all]);
   const relevant = useMemo(() => setRelationKeys(views, obj, source, ctx), [views, obj, source, ctx]);
+  const viewed = useMemo(() => (view ? applyView(source, view, ctx, isCollection) : []), [source, view, ctx, isCollection]);
   const rows = useMemo(() => {
-    if (!view) return [];
-    const out = applyView(source, view, ctx, isCollection);
     const s = q.trim().toLowerCase();
-    return s ? out.filter((o) => (o.name || '').toLowerCase().includes(s)) : out;
-  }, [source, view, ctx, isCollection, q]);
+    return s ? viewed.filter((o) => (o.name || '').toLowerCase().includes(s)) : viewed;
+  }, [viewed, q]);
 
   if (!view) return null;
   const columns = view.columns.map((k) => ctx.relations.get(k)).filter((r): r is Relation => !!r);
@@ -199,7 +199,7 @@ export function SetView({
         </div>
         <div className="set-actions">
           {!embedded && (
-            <input className="input search-mini" placeholder={tx('搜尋…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx('在檢視中搜尋')} />
+            <SearchBox className="input search-mini" placeholder={tx('搜尋…')} onSearch={setQ} aria-label={tx('在檢視中搜尋')} />
           )}
           <button
             className={`icon-btn ${view.filters.length ? 'on' : ''}`}

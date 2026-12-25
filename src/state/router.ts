@@ -70,13 +70,17 @@ export const historyIndex = (): number => Number((history.state as { eyesIdx?: n
  * previous page over the layers' entries, in one step.
  */
 const kinds: ('page' | 'layer')[] = [];
+/** The hash of each entry that is a page. */
+const pages: string[] = [location.hash];
 export function notePush(idx: number, kind: 'page' | 'layer'): void {
   kinds.length = Math.min(kinds.length, idx);
   kinds[idx] = kind;
+  pages.length = Math.min(pages.length, idx);
+  if (kind === 'page') pages[idx] = location.hash;
 }
 
 /** Navigation uses the browser history, so the Android back button works. */
-export function navigate(r: Route, replace = false): void {
+export function navigate(r: Route, replace = false, dir: 'forward' | 'back' = 'forward'): void {
   const h = routeHash(r);
   if (location.hash === h) return;
   // Opened from a panel, menu or dialog (the sidebar drawer, a search result…), or
@@ -89,8 +93,15 @@ export function navigate(r: Route, replace = false): void {
     notePush(historyIndex(), 'page');
   }
   noteEntry();
-  direction = 'forward';
+  direction = dir;
   window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Back to a page opened from before, where it was scrolled to: over the pages since, when it is among those behind. */
+export function returnTo(hash: string): void {
+  const cur = historyIndex();
+  for (let j = cur - 1; j >= 0; j--) if (pages[j] === hash) return jumpBack(j - cur);
+  navigate(parseHash(hash), false, 'back');
 }
 
 export const openObject = (id: string) => navigate({ name: 'object', id });
