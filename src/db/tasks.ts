@@ -2,7 +2,7 @@
 import { newId, now } from '../lib/id';
 import { CATEGORY_KEY, didKey, doneChange, isDaily } from '../lib/tasks';
 import type { WidgetTick } from '../lib/widget';
-import { editSubtasks, tickSubtask, type Subtask } from '../lib/subtasks';
+import { editSubtasks, tickSubtask, type Subtask, moveSubtask, subtasksOf } from '../lib/subtasks';
 import { tx } from '../i18n';
 import { db } from './db';
 import { updateObject, updateRelation, updateType } from './repo';
@@ -71,6 +71,15 @@ export async function saveSubtasks(id: Id, before: Subtask[], after: Subtask[]):
   if (JSON.stringify(before) === JSON.stringify(after)) return;
   const cur = await db.objects.get(id);
   if (cur) await updateObject(id, { blocks: editSubtasks(cur.blocks, before, after) });
+}
+
+/** A subtask dragged on its task's card: after the first `to` of the others. */
+export async function reorderSubtask(id: Id, sub: Id, to: number): Promise<void> {
+  await updateObject(id, (cur) => {
+    const before = subtasksOf(cur);
+    const after = moveSubtask(before, sub, to);
+    return after.every((s, i) => s === before[i]) ? null : { blocks: editSubtasks(cur.blocks, before, after) };
+  });
 }
 
 /** What was ticked in the phone's widget, for the day it was ticked. */

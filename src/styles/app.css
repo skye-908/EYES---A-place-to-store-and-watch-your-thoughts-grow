@@ -6729,6 +6729,46 @@ html:not(.font-ready) .splash-text {
   color: var(--text-3);
   text-decoration: line-through;
 }
+.task-sub-row {
+  display: flex;
+  align-items: stretch;
+}
+.task-sub-row .task-sub {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+}
+.task-sub-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  padding: 0;
+  font-size: 14px;
+  opacity: 0.6;
+}
+.task-sub-edit .task-sub-grip {
+  width: 24px;
+  height: 34px;
+  margin: 0 -4px 0 -6px;
+}
+.task-sub-grip:hover,
+.task-sub-grip:focus-visible,
+.dragging .task-sub-grip {
+  opacity: 1;
+}
+.task-subs .dragging,
+.task-sub-edit .dragging {
+  opacity: 0.45;
+}
+.task-subs .drop,
+.task-sub-edit .drop {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.task-subs .drop-after,
+.task-sub-edit .drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
 .task-sub-edit {
   display: flex;
   flex-direction: column;

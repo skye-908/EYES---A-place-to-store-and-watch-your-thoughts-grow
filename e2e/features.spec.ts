@@ -2752,6 +2752,66 @@ test('任務: subtasks of a to-do are the checkboxes on its page', async ({ page
   await expect(card.locator('.task-sub')).toHaveCount(0);
 });
 
+test('任務: subtasks are dragged into another order, on the card and in the dialog', async ({ page, isMobile }) => {
+  await page.goto('/#/tasks');
+  await page.getByRole('tab', { name: '待辦事項' }).click();
+  await page.getByRole('button', { name: '新增任務', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '新增任務' });
+  await dialog.getByRole('textbox', { name: '任務名稱' }).fill('準備展覽');
+  const add = dialog.getByRole('textbox', { name: '新增子任務' });
+  for (const t of ['甲', '乙', '丙']) {
+    await add.fill(t);
+    await add.press('Enter');
+  }
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toBeHidden();
+  const card = page.locator('.task-card', { hasText: '準備展覽' });
+  const subs = card.locator('.task-sub');
+  await expect(subs).toHaveText(['甲', '乙', '丙']);
+  await dragCard(page, '拖曳 丙', '拖曳 甲', 'above');
+  await expect(subs).toHaveText(['丙', '甲', '乙']);
+  await expect(card.getByRole('button', { name: '準備展覽 的子任務' })).toContainText('0/3'); // a drag ticks nothing
+  if (isMobile) {
+    // With a finger: the page neither scrolls nor swipes away.
+    const at = async (n: string) => {
+      const r = (await page.getByLabel(n).boundingBox())!;
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    };
+    const from = await at('拖曳 丙');
+    const to = await at('拖曳 乙');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, p?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] } as never);
+    await touch('touchStart', from);
+    for (let i = 1; i <= 8; i++) await touch('touchMove', { x: from.x - i * 3, y: from.y + ((to.y + 14 - from.y) * i) / 8 });
+    await touch('touchEnd');
+    await expect(subs).toHaveText(['甲', '乙', '丙']);
+  } else {
+    await page.getByLabel('拖曳 丙').press('ArrowDown');
+    await expect(subs).toHaveText(['甲', '丙', '乙']);
+    await page.getByLabel('拖曳 丙').press('ArrowDown');
+    await expect(subs).toHaveText(['甲', '乙', '丙']);
+  }
+  // In the dialog: kept with 儲存, on the page too.
+  await card.locator('.task-open').click();
+  const edit = page.getByRole('dialog', { name: '編輯任務' });
+  const names = edit.getByRole('textbox', { name: '子任務名稱' });
+  await expect(names).toHaveCount(3);
+  const grip = (t: string) => edit.getByLabel(`拖曳 ${t}`);
+  await grip('甲').scrollIntoViewIfNeeded();
+  const a = (await grip('甲').boundingBox())!;
+  const c = (await grip('丙').boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(c.x + 5, c.y + c.height - 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => names.evaluateAll((l) => l.map((x) => (x as HTMLInputElement).value))).toEqual(['乙', '丙', '甲']);
+  await edit.getByRole('button', { name: '儲存' }).click();
+  await expect(subs).toHaveText(['乙', '丙', '甲']);
+  await page.reload();
+  await page.getByRole('tab', { name: '待辦事項' }).click();
+  await expect(subs).toHaveText(['乙', '丙', '甲']);
+});
+
 test('任務: a category is renamed, coloured and deleted; its tasks stay', async ({ page }) => {
   await page.goto('/#/tasks');
   await page.getByRole('tab', { name: '待辦事項' }).click();

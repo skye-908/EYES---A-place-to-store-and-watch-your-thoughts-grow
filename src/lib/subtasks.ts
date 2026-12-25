@@ -27,8 +27,73 @@ const mapBlocks = (blocks: Block[], fn: (b: Block) => Block | null): Block[] =>
 
 export const tickSubtask = (blocks: Block[], id: string, done: boolean): Block[] => mapBlocks(blocks, (b) => (b.id === id ? { ...b, checked: done } : b));
 
+/** A subtask and the ones indented under it. */
+export function withChildren(subs: Subtask[], id: string): Subtask[] {
+  const at = subs.findIndex((s) => s.id === id);
+  if (at < 0) return [];
+  let end = at + 1;
+  while (end < subs.length && subs[end].indent > subs[at].indent) end++;
+  return subs.slice(at, end);
+}
+
+/** `id`, with what is under it, moved to after the first `to` of the others. */
+export function moveSubtask(subs: Subtask[], id: string, to: number): Subtask[] {
+  const group = withChildren(subs, id);
+  if (!group.length) return subs;
+  const rest = subs.filter((s) => !group.includes(s));
+  let at = Math.max(0, Math.min(to, rest.length));
+  // Not between another one and what is under it: that would become this one's.
+  while (at < rest.length && rest[at].indent > group[0].indent) at++;
+  const indent = Math.min(group[0].indent, at ? rest[at - 1].indent + 1 : 0);
+  const by = group[0].indent - indent;
+  const moved = by ? group.map((s) => ({ ...s, indent: s.indent - by })) : group;
+  return [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+}
+
+/** The blocks `order` names put in that order, in the places they take up now; the rest stays where it is. */
+function reorder(blocks: Block[], order: string[]): Block[] {
+  const named = new Set(order);
+  // Each with the notes indented under it.
+  const units = new Map<string, Block[]>();
+  const inOrder: string[] = [];
+  const gather = (list: Block[]) => {
+    let head: Block | null = null;
+    for (const b of list) {
+      if (named.has(b.id)) {
+        head = b;
+        units.set(b.id, [b]);
+        inOrder.push(b.id);
+      } else if (head && !b.columns && (b.indent ?? 0) > (head.indent ?? 0)) units.get(head.id)!.push(b);
+      else head = null;
+      b.columns?.forEach(gather);
+    }
+  };
+  gather(blocks);
+  const want = order.filter((id) => units.has(id));
+  if (want.every((id, i) => id === inOrder[i])) return blocks;
+  const notes = new Set([...units.values()].flatMap((u) => u.slice(1).map((b) => b.id)));
+  let i = 0;
+  const place = (list: Block[]): Block[] =>
+    list.flatMap((b) => {
+      if (named.has(b.id)) return units.get(want[i++]) ?? [];
+      if (notes.has(b.id)) return [];
+      return [b.columns ? { ...b, columns: b.columns.map(place) } : b];
+    });
+  return place(blocks);
+}
+
 /** The page with its subtasks changed from `before` to `after`; everything else on it stays. */
 export function editSubtasks(blocks: Block[], before: Subtask[], after: Subtask[]): Block[] {
+  const next = changeSubtasks(blocks, before, after);
+  const indents = new Map(after.map((s) => [s.id, s.indent]));
+  const was = new Map(before.map((s) => [s.id, s.indent]));
+  return reorder(
+    mapBlocks(next, (b) => (was.has(b.id) && indents.has(b.id) && was.get(b.id) !== indents.get(b.id) ? { ...b, indent: indents.get(b.id) || undefined } : b)),
+    after.map((s) => s.id),
+  );
+}
+
+function changeSubtasks(blocks: Block[], before: Subtask[], after: Subtask[]): Block[] {
   const was = new Map(before.map((s) => [s.id, s]));
   const now = new Map(after.map((s) => [s.id, { ...s, text: s.text.trim() }]));
   const next = mapBlocks(blocks, (b) => {

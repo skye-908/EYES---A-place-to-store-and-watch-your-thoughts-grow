@@ -6,12 +6,13 @@ import { create } from 'zustand';
 import { createObject, setArchived, setRelationValue, updateObject } from '../db/repo';
 import { OPTION_COLORS, type EyesObject, type OptionColor, type SelectOption } from '../db/schema';
 import { typeId } from '../db/seed';
-import { addCategory, moveCategory, nextColor, removeCategory, saveSubtasks, setSubtask, updateCategory } from '../db/tasks';
+import { addCategory, moveCategory, nextColor, removeCategory, saveSubtasks, reorderSubtask, setSubtask, updateCategory } from '../db/tasks';
 import { dayKey } from '../lib/activity';
 import {
   CATEGORY_KEY, DAILY_KEY, EVERY_DAY, REMIND_KEY, categoryOf, dailyDays, didKey, didOn, doneToday, dueOf, isDaily, isDone, isOverdue, isToday, noon, onDay, remindOf, sortTasks, streak,
 } from '../lib/tasks';
-import { subtasksOf, type Subtask } from '../lib/subtasks';
+import { moveSubtask, subtasksOf, withChildren, type Subtask } from '../lib/subtasks';
+import { useDragOrder } from '../lib/useDragOrder';
 import { newId } from '../lib/id';
 import { pinWidget, useWidgetStatus } from '../lib/widget';
 import { navigate, openObject } from '../state/router';
@@ -162,14 +163,30 @@ function TaskCard({ obj, cat }: { obj: EyesObject; cat?: SelectOption }) {
 }
 
 /** Under a to-do's card: how many are done, folding, and each with its box. */
+/** ⠿: drags its row to another place in the list (or ↑ ↓ on a keyboard). */
+function Grip({ name, ...on }: { name: string } & Pick<React.ComponentProps<'button'>, 'onPointerDown' | 'onKeyDown'>) {
+  return (
+    <button type="button" className="tool-grip task-sub-grip" aria-label={tx('拖曳 {0}', name)} title={tx('拖曳排序')} {...on}>
+      ⠿
+    </button>
+  );
+}
+
 function Subtasks({ obj, name }: { obj: EyesObject; name: string }) {
   const [collapsed, toggle] = useCollapsed();
   const subs = subtasksOf(obj);
+  const list = useRef<HTMLDivElement>(null);
+  const order = useDragOrder(
+    list,
+    subs.map((s) => s.id),
+    (id) => withChildren(subs, id).map((s) => s.id),
+    (id, to) => void reorderSubtask(obj.id, id, to),
+  );
   if (!subs.length) return null;
   const key = `sub:${obj.id}`;
   const open = !collapsed.has(key);
   return (
-    <div className="task-subs">
+    <div className="task-subs" ref={list}>
       <button className="task-subs-head" aria-expanded={open} aria-label={tx('{0} 的子任務', name)} onClick={() => toggle(key)}>
         <span className={`tree-toggle ${open ? 'open' : ''}`}>
           <Icon name="chevron" size={11} />
@@ -178,17 +195,13 @@ function Subtasks({ obj, name }: { obj: EyesObject; name: string }) {
       </button>
       {open &&
         subs.map((s) => (
-          <button
-            key={s.id}
-            className={`task-sub ${s.done ? 'on' : ''}`}
-            style={{ paddingLeft: 14 + s.indent * 18 }}
-            role="checkbox"
-            aria-checked={s.done}
-            onClick={() => void setSubtask(obj.id, s.id, !s.done)}
-          >
-            <span className="task-sub-box">{s.done && <Tick size={12} />}</span>
-            <span>{s.text}</span>
-          </button>
+          <div key={s.id} data-drag={s.id} className={`task-sub-row ${order.rowClass(s.id)}`}>
+            <button className={`task-sub ${s.done ? 'on' : ''}`} style={{ paddingLeft: 14 + s.indent * 18 }} role="checkbox" aria-checked={s.done} onClick={() => void setSubtask(obj.id, s.id, !s.done)}>
+              <span className="task-sub-box">{s.done && <Tick size={12} />}</span>
+              <span>{s.text}</span>
+            </button>
+            {subs.length > 1 && <Grip name={s.text} {...order.grip(s.id)} />}
+          </div>
         ))}
     </div>
   );
@@ -634,6 +647,13 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
     if (subs.length > hadSubs.current) addRef.current?.scrollIntoView({ block: 'nearest' });
     hadSubs.current = subs.length;
   }, [subs.length]);
+  const subList = useRef<HTMLDivElement>(null);
+  const order = useDragOrder(
+    subList,
+    subs.map((x) => x.id),
+    (id) => withChildren(subs, id).map((x) => x.id),
+    (id, to) => setSubs((l) => moveSubtask(l, id, to)),
+  );
   const patchSub = (id: string, p: Partial<Subtask>) => setSubs((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const withNew = () => (newSub.trim() ? [...subs, { id: newId('b'), text: newSub.trim(), done: false, indent: 0 }] : subs);
   const [picking, setPicking] = useState(false);
@@ -715,9 +735,10 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
         {!daily && (
           <div className="field">
             <span>{tx('子任務')}</span>
-            <div className="task-sub-edit" role="group" aria-label={tx('子任務')}>
+            <div className="task-sub-edit" ref={subList} role="group" aria-label={tx('子任務')}>
               {subs.map((x) => (
-                <div key={x.id} className="row gap">
+                <div key={x.id} data-drag={x.id} className={`row gap ${order.rowClass(x.id)}`}>
+                  {subs.length > 1 && <Grip name={x.text} {...order.grip(x.id)} />}
                   <input type="checkbox" aria-label={tx('完成：{0}', x.text)} checked={x.done} onChange={(e) => patchSub(x.id, { done: e.target.checked })} />
                   <input className="input grow" aria-label={tx('子任務名稱')} value={x.text} onChange={(e) => patchSub(x.id, { text: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
                   <button type="button" className="icon-btn tiny" aria-label={tx('刪除子任務 {0}', x.text)} onClick={() => setSubs(subs.filter((y) => y.id !== x.id))}>
