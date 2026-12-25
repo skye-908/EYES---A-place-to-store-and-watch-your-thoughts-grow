@@ -6,6 +6,7 @@
 // from block to block, with the keyboard and the toolbar still there. It ends with
 // the selection. What would edit several blocks at once natively (React owns those
 // elements) is done here instead.
+import { pastedLink } from './Editable';
 import { useEffect, useRef, type RefObject } from 'react';
 import type { Block } from '../../db/schema';
 import { closedToggleItems } from './blockTypes';
@@ -153,7 +154,7 @@ export function useSpanSelect({ root: rootRef, enabled, blocks, commit, keep }: 
       if (!on || e.target !== root) return;
       before = touchedEditables(root);
       const enterKey = e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak';
-      const manyLines = !enterKey && e.cancelable && !!e.data?.includes('\n'); // a keyboard's own paste
+      const manyLines = !enterKey && e.cancelable && (!!e.data?.includes('\n') || pastedLink(e)); // a keyboard's own paste
       if (before.length < 2 && !enterKey && !manyLines) return;
       if (e.inputType.startsWith('format')) return;
       if (e.cancelable) e.preventDefault();

@@ -1,7 +1,8 @@
 // One editable rich-text area (a block's text, a table cell, a caption).
 import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { escapeHtml, htmlToText } from '../../lib/sanitize';
-import { clipFor } from './blockClipboard';
+import { clipFor, linkClipFor } from './blockClipboard';
+import { deleteBeforeCaret } from './caret';
 
 // ---------------------------------------------------------------- editable
 
@@ -16,6 +17,9 @@ export interface EditableProps {
   onKeyDown: (id: string, e: ReactKeyboardEvent<HTMLDivElement>) => void;
   onFocus: (id: string) => void;
 }
+
+/** A copied link that a phone keyboard typed in from its clipboard strip. */
+export const pastedLink = (e: InputEvent): boolean => e.inputType === 'insertText' && !e.isComposing && !!linkClipFor(e.data);
 
 /** contentEditable that never re-renders its own text while the user types. */
 export const Editable = memo(function Editable({ html, plain, className, placeholder, blockId, onChange, onKeyDown, onFocus }: EditableProps) {
@@ -32,12 +36,12 @@ export const Editable = memo(function Editable({ html, plain, className, placeho
   }, [html, plain]);
 
   // A phone keyboard's own paste (its clipboard strip) types the text in, with no paste
-  // event: several lines are blocks then too.
+  // event: several lines are blocks then too, and links stay links.
   useEffect(() => {
     const e = el.current;
     if (!e || plain) return;
     const onBefore = (ev: InputEvent) => {
-      if (!ev.cancelable || !ev.data?.includes('\n')) return;
+      if (!ev.cancelable || !(ev.data?.includes('\n') || pastedLink(ev))) return;
       ev.preventDefault();
       e.dispatchEvent(new CustomEvent('eyes-paste-lines', { detail: ev.data, bubbles: true }));
     };
@@ -48,6 +52,13 @@ export const Editable = memo(function Editable({ html, plain, className, placeho
   const emit = (ev?: Event) => {
     const e = el.current;
     if (!e) return;
+    if (!plain && ev && pastedLink(ev as InputEvent)) {
+      // It could not be stopped before: the words typed make way for the link.
+      const data = (ev as InputEvent).data!;
+      deleteBeforeCaret(e, data.length);
+      e.dispatchEvent(new CustomEvent('eyes-paste-lines', { detail: data, bubbles: true }));
+      return;
+    }
     const value = plain ? escapeHtml(e.innerText.replace(/\n$/, '')) : e.innerHTML;
     lastEmitted.current = value;
     e.classList.toggle('empty', !e.textContent);
@@ -81,7 +92,7 @@ export const Editable = memo(function Editable({ html, plain, className, placeho
         // Paste as plain text; multi-line text becomes several blocks (handled upstream via custom event).
         e.preventDefault();
         const text = e.clipboardData.getData('text/plain');
-        if (!plain && (text.includes('\n') || clipFor(text)?.inline)) {
+        if (!plain && (text.includes('\n') || clipFor(text))) {
           el.current?.dispatchEvent(new CustomEvent('eyes-paste-lines', { detail: text, bubbles: true }));
           return;
         }

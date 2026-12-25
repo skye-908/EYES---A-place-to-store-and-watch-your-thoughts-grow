@@ -21,11 +21,11 @@ export function cloneBlock(b: Block): Block {
   return { ...rest, id: newId(), ...(b.columns ? { columns: b.columns.map((c) => c.map(cloneBlock)) } : {}) };
 }
 
-/** The blocks' text, one line each (columns too), indented as they are. */
-export function blocksText(blocks: Block[]): string {
+/** The blocks' text, one line each (columns too), indented as they are; a page's card is its name. */
+export function blocksText(blocks: Block[], nameOf: (id: string) => string = () => ''): string {
   return blocks
     .flatMap((b) => (b.columns ? allBlocks(b.columns.flat()) : [b]))
-    .map((b) => '  '.repeat(b.indent ?? 0) + blockPlain(b))
+    .map((b) => '  '.repeat(b.indent ?? 0) + (blockPlain(b) || (b.targetId ? nameOf(b.targetId) : '')))
     .join('\n');
 }
 
@@ -47,8 +47,18 @@ export function clipFor(text: string): BlockClip | null {
   return clip?.blocks.length && plain(clip.text) === plain(text) ? clip : null;
 }
 
-export async function copyBlocks(blocks: Block[]): Promise<void> {
-  const clip: BlockClip = { blocks: blocks.map((b) => structuredClone(b)), text: blocksText(blocks) };
+/**
+ * The same for text a phone keyboard typed in from its clipboard strip: only when it holds
+ * links, as the same words could also just have been written.
+ */
+export function linkClipFor(typed: string | null | undefined): BlockClip | null {
+  if (!typed || typed.trim().length < 2) return null;
+  const clip = clipFor(typed);
+  return clip && allBlocks(clip.blocks).some((b) => b.targetId || /data-mention=|data-smart=|<a /.test(b.text)) ? clip : null;
+}
+
+export async function copyBlocks(blocks: Block[], nameOf: (id: string) => string): Promise<void> {
+  const clip: BlockClip = { blocks: blocks.map((b) => structuredClone(b)), text: blocksText(blocks, nameOf) };
   saveClip(clip);
   await navigator.clipboard?.writeText(clip.text).catch(() => undefined);
 }

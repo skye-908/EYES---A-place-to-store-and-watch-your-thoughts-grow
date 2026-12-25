@@ -1,6 +1,8 @@
 // Blocks beyond plain text: files and images, tables, LaTeX, embeds, bookmarks and
 // a table of contents. (Columns live in BlockEditor, since they nest the editor.)
 
+import { TEXTLIKE } from './blockTypes';
+import { clipFor } from './blockClipboard';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { Block } from '../../db/schema';
@@ -318,12 +320,14 @@ export function TableBlock({ block: b, patch, onRemove }: BlockProps) {
   );
 }
 
-/** Multi-line paste inside a table cell keeps the lines in that cell. */
+/** Lines or formatted text pasted in a table cell or a caption stay in it, links and colours too. */
 export function pasteLinesInCell(ev: Event): boolean {
   const target = ev.target as HTMLElement;
-  if (!target.classList?.contains('cell')) return false;
+  if (!target.classList?.contains('cell') && !target.classList?.contains('sub-text')) return false;
   const text = (ev as CustomEvent<string>).detail;
-  insertHtmlAtCaret(text.replace(/\r/g, '').split('\n').map(escapeHtml).join('<br>'));
+  const copied = clipFor(text)?.blocks;
+  const rich = copied?.every((b) => TEXTLIKE.includes(b.type) && b.type !== 'code');
+  insertHtmlAtCaret(rich ? copied!.map((b) => b.text).join('<br>') : text.replace(/\r/g, '').split('\n').map(escapeHtml).join('<br>'));
   target.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }

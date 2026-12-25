@@ -23,9 +23,44 @@ export function partIn(el: HTMLElement, range: Range): Range {
   return part;
 }
 
+const LINK = '[data-mention], [data-smart]';
+
+/** The range with a link to a page it begins or ends in taken whole (or left out, when none of its text is in). */
+function wholeLinks(range: Range): Range {
+  const r = range.cloneRange();
+  const linkAt = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest(LINK);
+  const touches = (link: Element) => {
+    const part = document.createRange();
+    part.selectNodeContents(link);
+    if (link.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset);
+    if (link.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
+    return !!part.toString();
+  };
+  const a = linkAt(range.startContainer);
+  const z = linkAt(range.endContainer);
+  if (a) touches(a) ? r.setStartBefore(a) : r.setStartAfter(a);
+  if (z) touches(z) ? r.setEndAfter(z) : r.setEndBefore(z);
+  return r;
+}
+
+/** The selected HTML of `el`, with the bold, colours and links it is inside of. */
+function selectedHtml(el: HTMLElement, range: Range): string {
+  const part = partIn(el, range);
+  let got: Node = part.cloneContents();
+  const at = part.commonAncestorContainer;
+  for (let up = at instanceof Element ? at : at.parentElement; up && up !== el && el.contains(up); up = up.parentElement) {
+    const wrap = up.cloneNode(false);
+    wrap.appendChild(got);
+    got = wrap;
+  }
+  const box = document.createElement('div');
+  box.append(got);
+  return box.innerHTML;
+}
+
 /** The selected text as blocks, and whether the first is a whole block; null when it is not blocks' text (a table cell, a caption). */
 function selectedPieces(root: HTMLElement, blocks: Block[]): { pieces: Block[]; firstWhole: boolean } | null {
-  const range = window.getSelection()!.getRangeAt(0);
+  const range = wholeLinks(window.getSelection()!.getRangeAt(0));
   const rows = [...root.querySelectorAll<HTMLElement>(':scope > .block-row')].filter((r) => range.intersectsNode(r));
   const pieces: Block[] = [];
   let firstWhole = false;
@@ -38,16 +73,14 @@ function selectedPieces(root: HTMLElement, blocks: Block[]): { pieces: Block[]; 
       // Part of columns or a table: their text, line by line.
       for (const e of row.querySelectorAll<HTMLElement>('.editable')) {
         if (!range.intersectsNode(e)) continue;
-        const t = partIn(e, range).toString();
-        if (t) pieces.push(mkBlock('text', escapeHtml(t)));
+        const t = sanitizeInline(selectedHtml(e, range));
+        if (htmlToText(t)) pieces.push(mkBlock('text', t));
       }
       return;
     }
     const el = row.querySelector<HTMLElement>(`[data-block-id="${b.id}"]`);
     if (!el) return;
-    const box = document.createElement('div');
-    box.append(partIn(el, range).cloneContents());
-    const text = b.type === 'code' ? escapeHtml(box.textContent ?? '') : sanitizeInline(box.innerHTML);
+    const text = b.type === 'code' ? escapeHtml(partIn(el, range).toString()) : sanitizeInline(selectedHtml(el, range));
     // The selection only reaches this line's edge: nothing of it was selected.
     if (!inside && !htmlToText(text) && htmlToText(b.text)) return;
     const whole = htmlToText(text).trim() === htmlToText(b.text).trim();
@@ -102,6 +135,12 @@ export function copySelection(e: ClipboardEvent, root: HTMLElement, blocks: Bloc
   if (!e.clipboardData || !sel?.rangeCount || sel.isCollapsed) return false;
   const got = selectedPieces(root, blocks);
   if (!got) return false;
+  if (e.type === 'cut') {
+    // What goes is what was copied: a link whole.
+    const all = wholeLinks(sel.getRangeAt(0));
+    sel.removeAllRanges();
+    sel.addRange(all);
+  }
   const text = plainText(got.pieces);
   if (!text) return false;
   e.preventDefault();

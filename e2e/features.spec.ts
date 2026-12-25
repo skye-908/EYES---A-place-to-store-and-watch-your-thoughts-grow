@@ -3275,3 +3275,131 @@ test('the name between previous and next goes back to the page the collection is
   await back.click();
   await expect(page).toHaveURL(home);
 });
+
+/** A page with "看 @歡迎來到 EYES 這裡" on its first line. */
+async function lineWithMention(page: Page, title: string) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await newPageTitled(page, title);
+  await page.keyboard.type('看 ');
+  await slash(page, '提及');
+  await page.locator('.palette-input input').fill('歡迎');
+  await page.locator('.palette-item', { hasText: '歡迎來到 EYES' }).first().click();
+  await expect(page.locator('.editor [data-mention]')).toHaveCount(1);
+  await page.keyboard.type('這裡');
+  await page.waitForTimeout(500);
+}
+/** The link is there, and opens its page. */
+async function mentionWorks(page: Page) {
+  const link = page.locator('.editor [data-mention]');
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveText(/歡迎來到 EYES/);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await link.click();
+  await expect(page.locator('.title-input')).toHaveText('歡迎來到 EYES');
+}
+
+test('a link to a page stays one when only it is selected and copied', async ({ page }) => {
+  await lineWithMention(page, '連結來源');
+  await page.evaluate(() => {
+    const t = document.querySelector('.editor [data-mention]')!.firstChild!;
+    (t.parentElement!.closest('.editable') as HTMLElement).focus();
+    getSelection()!.setBaseAndExtent(t, 0, t, t.textContent!.length); // a long press on it
+  });
+  await page.keyboard.press('Control+c');
+  await newPageTitled(page, '連結目的');
+  await page.keyboard.type('前');
+  await page.keyboard.press('Control+v');
+  await mentionWorks(page);
+});
+
+test('a link to a page stays one when its block is copied in selection mode and pasted in a line', async ({ page }) => {
+  await lineWithMention(page, '區塊來源');
+  if (isMobile(page)) await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+  else {
+    await page.locator('.editor .block-row').first().hover();
+    await page.locator('.editor .block-row').first().getByRole('button', { name: '區塊選單' }).click();
+  }
+  await page.getByRole('menuitem', { name: '選取多個區塊…' }).click();
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  await bar.getByRole('button', { name: '複製' }).click();
+  await expect(page.getByText('已複製 1 個區塊')).toBeVisible();
+  await newPageTitled(page, '區塊目的');
+  await page.keyboard.type('前');
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('.editor .editable').first()).toHaveText(/^前看 .*歡迎來到 EYES.*這裡$/);
+  await mentionWorks(page);
+});
+
+test('a link to a page stays one when the phone keyboard pastes it (typed in, no paste event)', async ({ page }) => {
+  await lineWithMention(page, '鍵盤來源');
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('.editor .editable')!;
+    el.focus();
+    getSelection()!.selectAllChildren(el);
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+c');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  await newPageTitled(page, '鍵盤目的');
+  await (await page.context().newCDPSession(page)).send('Input.insertText', { text });
+  await mentionWorks(page);
+});
+
+test('a page card copied in selection mode is pasted in the text', async ({ page }) => {
+  test.skip(!isMobile(page), 'phones only');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await newPageTitled(page, '卡片來源');
+  await slash(page, '連結到物件');
+  await page.locator('.palette-input input').fill('我的任務');
+  await page.locator('.palette-item', { hasText: '我的任務' }).first().click();
+  await expect(page.locator('.editor .link-card')).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await longPress(page, '.editor .link-card');
+  const bar = page.getByRole('toolbar', { name: '已選取的區塊' });
+  await bar.getByRole('button', { name: '複製' }).click();
+  await expect(page.getByText('已複製 1 個區塊')).toBeVisible();
+  await newPageTitled(page, '卡片目的');
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('.editor .link-card')).toContainText('我的任務');
+});
+
+test('a link cut on its own goes, whole, and comes back where it is pasted', async ({ page }) => {
+  await lineWithMention(page, '剪下連結');
+  await page.evaluate(() => {
+    const t = document.querySelector('.editor [data-mention]')!.firstChild!;
+    (t.parentElement!.closest('.editable') as HTMLElement).focus();
+    getSelection()!.setBaseAndExtent(t, 1, t, 3); // part of it
+  });
+  await page.keyboard.press('Control+x');
+  await expect(page.locator('.editor [data-mention]')).toHaveCount(0);
+  await expect(page.locator('.editor .editable').first()).toHaveText(/^看\s+這裡$/);
+  await page.keyboard.press('Control+v');
+  await mentionWorks(page);
+});
+
+test('a link to a page is kept in and out of a table cell', async ({ page }) => {
+  await lineWithMention(page, '表格連結');
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('.editor .editable')!;
+    el.focus();
+    getSelection()!.selectAllChildren(el);
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+c');
+  await newPageTitled(page, '有表格');
+  await slash(page, '表格');
+  const cell = page.locator('.editor table .editable').first();
+  await cell.click();
+  await page.keyboard.press('Control+v');
+  await expect(cell.locator('[data-mention]')).toHaveCount(1);
+  await cell.evaluate((el: HTMLElement) => {
+    el.focus();
+    getSelection()!.selectAllChildren(el);
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+c');
+  await newPageTitled(page, '從表格來');
+  await page.keyboard.press('Control+v');
+  await mentionWorks(page);
+});

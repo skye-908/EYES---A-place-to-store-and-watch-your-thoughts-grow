@@ -809,10 +809,11 @@ function BlockList({
     if (!root) return;
     const onClip = (e: ClipboardEvent) => {
       const els = touchedEditables(root);
-      if (els.length !== 1 || els[0].closest('.editor') !== root || indexOf(els[0].dataset.blockId ?? '') < 0) return;
-      if (els[0].closest<HTMLElement>('.block-row')?.dataset.rowId !== els[0].dataset.blockId || els[0].classList.contains('b-code')) return;
+      if (els.length !== 1 || els[0].closest('.editor') !== root || els[0].classList.contains('b-code')) return;
+      const rowId = els[0].closest<HTMLElement>('.block-row')?.dataset.rowId; // (a table's cell or a caption: the block it is in)
+      if (!rowId || indexOf(rowId) < 0) return;
       // Cut in one line takes that line's text only: what a closed toggle holds stays in it.
-      const from = blocksRef.current.filter((b) => (e.type === 'cut' ? b.id === els[0].dataset.blockId : !goneRef.current.has(b.id)));
+      const from = blocksRef.current.filter((b) => (e.type === 'cut' ? b.id === rowId : !goneRef.current.has(b.id)));
       if (copySelection(e, root, from) && e.type === 'cut') document.execCommand('delete');
     };
     root.addEventListener('copy', onClip);
@@ -843,9 +844,11 @@ function BlockList({
       const b = list[i];
       // Copied in EYES: pasted as blocks (their types, colours, columns).
       const clip = clipFor(text);
-      if (clip?.inline) {
+      // (One line copied as a block goes on in a line with text, too.)
+      const oneLine = clip?.blocks.length === 1 && TEXTLIKE.includes(clip.blocks[0].type) && !!htmlToText(b.text).trim();
+      if (clip?.inline || (clip && oneLine)) {
         const [before, after] = splitAtCaret(target);
-        const { next, focus } = pasteInline(list, i, before, after, clip.blocks, clip.inline.firstWhole);
+        const { next, focus } = pasteInline(list, i, before, after, clip.blocks, !!clip.inline?.firstWhole);
         commit(next, focus);
         return;
       }
@@ -1428,14 +1431,14 @@ function BlockList({
     copy: async () => {
       const list = selectedWithItems();
       if (!list.length) return;
-      await copyBlocks(list);
+      await copyBlocks(list, (id) => space.objects.get(id)?.name ?? '');
       setSelected(null);
       showToast(tx('已複製 {0} 個區塊', list.length));
     },
     cut: async () => {
       const list = selectedWithItems();
       if (!list.length) return;
-      await copyBlocks(list);
+      await copyBlocks(list, (id) => space.objects.get(id)?.name ?? '');
       dropSelected(new Set(list.map((b) => b.id)));
       setSelected(null);
       showToast(tx('已剪下 {0} 個區塊', list.length));
