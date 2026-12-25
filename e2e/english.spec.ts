@@ -56,8 +56,8 @@ test('the title screen in English: Welcome back, the space; -Press Start- blinki
   await expect(title).toBeVisible();
   await expect(title.locator('.splash-welcome')).toHaveText('Welcome back, My space');
   await expect(title.locator('.splash-start')).toHaveText('-Press Start-');
-  // Entering Vault… only once while loading (no Chinese line in English).
-  await expect(page.locator('.splash-text', { hasText: '正在進入系統' })).toHaveCount(0);
+  // Connecting to "EYES"... only once while loading (no Chinese line in English).
+  await expect(page.locator('.splash-text', { hasText: '正在連接至' })).toHaveCount(0);
   const blink = await title.locator('.splash-start').evaluate((el) => getComputedStyle(el).animationName);
   expect(blink).toBe('splash-start-blink');
   await title.click();

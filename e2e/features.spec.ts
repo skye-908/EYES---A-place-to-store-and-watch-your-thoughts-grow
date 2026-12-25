@@ -325,7 +325,7 @@ test('稍後回來: three at most on home, pinned or not, 顯示更多 opens the
 
 test('the loading screen shows the eye, a bar and the words, then goes', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.splash .splash-text')).toContainText('正在進入系統');
+  await expect(page.locator('.splash .splash-text')).toContainText('Connecting to "EYES"...正在連接至 “EYES” 資料庫......');
   await expect(page.locator('.home')).toBeVisible();
   await expect(page.locator('.splash')).toHaveCount(0, { timeout: 4000 });
 });

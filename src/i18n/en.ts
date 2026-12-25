@@ -2,7 +2,7 @@
 // Kept in step with the code by tests/i18n.test.ts.
 export const EN: Record<string, string> = {
   "無法開啟本機資料庫：": "Can't open the local database: ",
-  "正在進入系統……": "",
+  "正在連接至 “EYES” 資料庫......": "",
   "正在開啟空間…資料較多時需要一點時間。": "Opening the space… this takes a moment with a lot of data.",
   "改開「": "Open “",
   "」": "”",

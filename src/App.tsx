@@ -97,11 +97,11 @@ function SplashArt({ welcome }: { welcome?: string }) {
         <p className="splash-text splash-welcome">{welcome}</p>
       ) : (
         <p className="splash-text">
-          Entering Vault…
+          Connecting to "EYES"...
           {lang === 'zh' && (
             <>
               <br />
-              正在進入系統……
+              正在連接至 “EYES” 資料庫......
             </>
           )}
         </p>
