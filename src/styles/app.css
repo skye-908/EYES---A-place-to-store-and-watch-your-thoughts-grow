@@ -4266,6 +4266,10 @@ html[lang='en'] .zh-line {
   border-radius: 4px;
   background: color-mix(in srgb, var(--c-orange, #ffb522) 9%, transparent);
 }
+/* Room for the bookmark, so it covers no words. */
+.block-row:has(> .edit-todo-mark) {
+  padding-right: 32px;
+}
 .edit-todo-mark {
   position: absolute;
   right: -2px;
@@ -4275,6 +4279,11 @@ html[lang='en'] .zh-line {
   padding: 3px;
   border-radius: 6px;
   opacity: 0.85;
+}
+.edit-todo-mark small {
+  margin-left: 2px;
+  font-size: 11px;
+  color: var(--text-3);
 }
 .edit-todo-mark:hover {
   background: var(--hover);

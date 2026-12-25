@@ -1,12 +1,12 @@
-// 繼續編輯...: blocks marked 「稍後回來...」, gathered from every page. The home
+// 繼續編輯...: blocks and words marked 「稍後回來...」, gathered from every page. The home
 // page shows three at most: the pinned ones, then the latest; 顯示更多 opens the
 // 繼續編輯 page, where they are filed under the sidebar's pages. Ticking one
 // off removes the mark.
 import { useMemo, useState } from 'react';
 import { create } from 'zustand';
-import type { Block, EyesObject } from '../db/schema';
+import type { EyesObject } from '../db/schema';
 import { addWidget, updateObject } from '../db/repo';
-import { editTodos, patchBlockDeep, withoutEditTodo } from '../lib/blocks';
+import { changedLater, doneLater, laterItems, type LaterItem } from '../lib/blocks';
 import { sidebarCategories } from '../lib/categories';
 import { navigate, openObject } from '../state/router';
 import { useSpace } from '../state/space';
@@ -45,10 +45,11 @@ function PromptButton() {
 
 /** After opening a page from the list, the page scrolls to this block (see BlockEditor). */
 export const FOCUS_BLOCK_KEY = 'eyes-focus-block';
+/** …and shows these words in it (a mark's id). */
+export const FOCUS_MARK_KEY = 'eyes-focus-mark';
 
-export interface TodoItem {
+export interface TodoItem extends LaterItem {
   obj: EyesObject;
-  b: Block;
 }
 
 /** Every 稍後回來 item, the latest first. */
@@ -58,32 +59,34 @@ export function useTodoItems(): TodoItem[] {
     () =>
       ctx.all
         .filter((o) => !o.isArchived && !o.isTemplate && !o.deletedAt)
-        .flatMap((obj) => editTodos(obj.blocks).map((b) => ({ obj, b })))
-        .sort((a, b) => b.b.editTodo!.at - a.b.editTodo!.at),
+        .flatMap((obj) => laterItems(obj).map((x) => ({ obj, ...x })))
+        .sort((a, b) => b.t.at - a.t.at),
     [ctx.all],
   );
 }
 
 /** The items grouped by page (sidebar widget count). */
-export function useEditTodoGroups(): { obj: EyesObject; todos: Block[] }[] {
+export function useEditTodoGroups(): { obj: EyesObject; todos: TodoItem[] }[] {
   const items = useTodoItems();
-  const groups = new Map<string, { obj: EyesObject; todos: Block[] }>();
-  for (const { obj, b } of items) (groups.get(obj.id) ?? groups.set(obj.id, { obj, todos: [] }).get(obj.id)!).todos.push(b);
+  const groups = new Map<string, { obj: EyesObject; todos: TodoItem[] }>();
+  for (const it of items) (groups.get(it.obj.id) ?? groups.set(it.obj.id, { obj: it.obj, todos: [] }).get(it.obj.id)!).todos.push(it);
   return [...groups.values()];
 }
 
-export function openEditTodo(objId: string, blockId: string) {
-  sessionStorage.setItem(FOCUS_BLOCK_KEY, blockId);
-  openObject(objId);
+export function openEditTodo(item: TodoItem) {
+  sessionStorage.setItem(FOCUS_BLOCK_KEY, item.blockId);
+  if (item.id !== item.blockId) sessionStorage.setItem(FOCUS_MARK_KEY, item.id);
+  else sessionStorage.removeItem(FOCUS_MARK_KEY);
+  openObject(item.obj.id);
 }
 
 export const openContinue = () => navigate({ name: 'continue' });
 
 /** Pin or unpin an item (at most three pinned); false when that is already three. */
 export async function setTodoPinned(item: TodoItem, pinned: boolean, all: TodoItem[]): Promise<boolean> {
-  if (pinned && all.filter((x) => x.b.editTodo!.pinned && x.b.id !== item.b.id).length >= MAX_PINNED) return false;
-  const { pinned: _p, ...rest } = item.b.editTodo!;
-  await updateObject(item.obj.id, { blocks: patchBlockDeep(item.obj.blocks, item.b.id, { editTodo: pinned ? { ...rest, pinned: true } : rest }) });
+  if (pinned && all.filter((x) => x.t.pinned && !(x.id === item.id && x.obj.id === item.obj.id)).length >= MAX_PINNED) return false;
+  const { pinned: _p, ...rest } = item.t;
+  await updateObject(item.obj.id, (cur) => changedLater(cur, item.id, pinned ? { ...rest, pinned: true } : rest));
   return true;
 }
 
@@ -103,16 +106,15 @@ function useCollapsed(): [Set<string>, (id: string) => void] {
 function TodoRow({ item, all, compact, showPage, go }: { item: TodoItem; all: TodoItem[]; compact?: boolean; showPage?: boolean; go: (fn: () => void) => void }) {
   const ctx = useSpace();
   const showToast = useUI((s) => s.showToast);
-  const { obj, b } = item;
-  const t = b.editTodo!;
-  const done = () => void updateObject(obj.id, { blocks: withoutEditTodo(obj.blocks, b.id) });
+  const { obj, t } = item;
+  const done = () => void updateObject(obj.id, (cur) => doneLater(cur, item.id));
   const pin = async () => {
     if (!(await setTodoPinned(item, !t.pinned, all))) showToast(tx('最多釘選 {0} 個', MAX_PINNED));
   };
   return (
     <div className={`edit-todo-item ${t.pinned ? 'pinned' : ''}`}>
       <button className="checkbox" role="checkbox" aria-checked={false} aria-label={tx('完成：{0}', t.name)} title={tx('編輯好了：移除')} onClick={done} />
-      <button className="edit-todo-text" onClick={() => go(() => openEditTodo(obj.id, b.id))}>
+      <button className="edit-todo-text" onClick={() => go(() => openEditTodo(item))}>
         <span className="edit-todo-name">{t.name}</span>
         {t.note && !compact && <span className="edit-todo-note">{t.note}</span>}
         {showPage && !t.name.startsWith(obj.name || tx('未命名')) && (
@@ -172,7 +174,7 @@ export function EditTodoList({ compact, onNavigate }: { compact?: boolean; onNav
   const groups = useCategoryGroups(all);
   const [collapsed, toggle] = useCollapsed();
   const go = (fn: () => void) => (onNavigate ? onNavigate(fn) : fn());
-  if (!all.length) return <div className={compact ? 'widget-empty' : 'menu-empty'}>{tx('沒有稍後回來的內容。在區塊選單選「稍後回來...」加入。')}</div>;
+  if (!all.length) return <div className={compact ? 'widget-empty' : 'menu-empty'}>{tx('沒有稍後回來的內容。選取文字或在區塊選單選「稍後回來...」加入。')}</div>;
   return (
     <div className={`edit-todos ${compact ? 'compact' : ''}`}>
       {groups.map((g) => {
@@ -192,7 +194,7 @@ export function EditTodoList({ compact, onNavigate }: { compact?: boolean; onNav
               </button>
               <span className="count">{g.items.length}</span>
             </div>
-            {open && g.items.map((it) => <TodoRow key={it.b.id} item={it} all={all} compact={compact} showPage={!compact} go={go} />)}
+            {open && g.items.map((it) => <TodoRow key={`${it.obj.id}:${it.id}`} item={it} all={all} compact={compact} showPage={!compact} go={go} />)}
           </div>
         );
       })}
@@ -204,7 +206,7 @@ export function EditTodoList({ compact, onNavigate }: { compact?: boolean; onNav
 export function EditTodosSection() {
   const ctx = useSpace();
   const all = useTodoItems();
-  const pinnedItems = all.filter((x) => x.b.editTodo!.pinned).slice(0, HOME_MOST);
+  const pinnedItems = all.filter((x) => x.t.pinned).slice(0, HOME_MOST);
   const rest = all.filter((x) => !pinnedItems.includes(x));
   const shown = rest.slice(0, HOME_MOST - pinnedItems.length);
   const left = rest.length - shown.length;
@@ -235,10 +237,10 @@ export function EditTodosSection() {
       {pick && (
         <div className="edit-todo-prompt" role="note">
           <span className="edit-todo-prompt-text">
-            {tx('猜你現在想先編輯')}<b>{tx('【')}{pick.b.editTodo!.name}{tx('】')}</b>{tx('？')}
+            {tx('猜你現在想先編輯')}<b>{tx('【')}{pick.t.name}{tx('】')}</b>{tx('？')}
           </span>
           <span className="row gap">
-            <button className="btn small primary" onClick={() => openEditTodo(pick.obj.id, pick.b.id)}>
+            <button className="btn small primary" onClick={() => openEditTodo(pick)}>
               {tx('去編輯')}
             </button>
             {all.length > 1 && (
@@ -249,18 +251,18 @@ export function EditTodosSection() {
           </span>
         </div>
       )}
-      {!all.length && <div className="menu-empty">{tx('沒有稍後回來的內容。在區塊選單選「稍後回來...」加入。')}</div>}
+      {!all.length && <div className="menu-empty">{tx('沒有稍後回來的內容。選取文字或在區塊選單選「稍後回來...」加入。')}</div>}
       {pinnedItems.length > 0 && (
         <div className="edit-todos-pinned" role="group" aria-label={tx('已釘選')}>
           {pinnedItems.map((it) => (
-            <TodoRow key={it.b.id} item={it} all={all} showPage go={go} />
+            <TodoRow key={`${it.obj.id}:${it.id}`} item={it} all={all} showPage go={go} />
           ))}
         </div>
       )}
       {shown.length > 0 && (
         <div className="edit-todos-latest" role="group" aria-label={tx('稍後回來')}>
           {shown.map((it) => (
-            <TodoRow key={it.b.id} item={it} all={all} showPage go={go} />
+            <TodoRow key={`${it.obj.id}:${it.id}`} item={it} all={all} showPage go={go} />
           ))}
         </div>
       )}
@@ -277,7 +279,7 @@ export function EditTodosSection() {
 export function ContinueEditing() {
   const all = useTodoItems();
   const groups = useCategoryGroups(all);
-  const pinnedItems = all.filter((x) => x.b.editTodo!.pinned);
+  const pinnedItems = all.filter((x) => x.t.pinned);
   const pages = new Set(all.map((x) => x.obj.id)).size;
   const go = (fn: () => void) => fn();
   return (
@@ -289,7 +291,7 @@ export function ContinueEditing() {
           <div className="continue-stats" role="group" aria-label={tx('統計')}>
             <div className="continue-stat main">
               <b>{all.length}</b>
-              <span>{tx('待編輯區塊')}</span>
+              <span>{tx('待編輯項目')}</span>
             </div>
             <div className="continue-stat">
               <b>{pages}</b>
@@ -310,7 +312,7 @@ export function ContinueEditing() {
             <section className="edit-todos-pinned continue-pinned" aria-label={tx('已釘選')}>
               <h2 className="continue-h"><EmoText text={tx('📌 已釘選')} /></h2>
               {pinnedItems.map((it) => (
-                <TodoRow key={it.b.id} item={it} all={all} showPage go={go} />
+                <TodoRow key={`${it.obj.id}:${it.id}`} item={it} all={all} showPage go={go} />
               ))}
             </section>
           )}

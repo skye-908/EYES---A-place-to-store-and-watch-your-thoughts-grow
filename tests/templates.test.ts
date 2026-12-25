@@ -89,7 +89,7 @@ describe('relative date filters', () => {
 
 describe('編輯待辦事項 names', () => {
   it('the page and the headings above, or the line when there is no heading', async () => {
-    const { editTodoName, withoutEditTodo, editTodos } = await import('../src/lib/blocks');
+    const { editTodoName, doneLater, laterItems } = await import('../src/lib/blocks');
     const blocks: Block[] = [
       text('a', '開頭'),
       text('h', '背景', { type: 'h1' }),
@@ -101,7 +101,7 @@ describe('編輯待辦事項 names', () => {
     expect(editTodoName('報告', blocks, 'a')).toBe('報告 第1行');
     expect(editTodoName('報告', blocks, 'x')).toBe('報告 › 背景 › 家庭');
     expect(editTodoName('報告', blocks, 'y')).toBe('報告 › 其他');
-    expect(editTodos(blocks).map((b) => b.id)).toEqual(['x']);
-    expect(editTodos(withoutEditTodo(blocks, 'x'))).toEqual([]);
+    expect(laterItems({ blocks }).map((b) => b.id)).toEqual(['x']);
+    expect(laterItems({ blocks, ...doneLater({ blocks }, 'x') })).toEqual([]);
   });
 });

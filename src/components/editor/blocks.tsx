@@ -11,7 +11,7 @@ import { CODE_EMBEDS, PROCESSOR_LABEL, RENDERED_CODE_EMBEDS, embedFrame } from '
 import { fileKind, formatSize } from '../../lib/files';
 import { allBlocks } from '../../lib/blocks';
 import { openBinaryFiles, saveBinaryFile, type PickKind } from '../../lib/platform';
-import { escapeHtml, htmlToText } from '../../lib/sanitize';
+import { escapeHtml, htmlToText, withoutLaterMarks } from '../../lib/sanitize';
 import { useKept } from '../../lib/useKept';
 import { useSpace } from '../../state/space';
 import { useUI } from '../../state/ui';
@@ -327,7 +327,7 @@ export function pasteLinesInCell(ev: Event): boolean {
   const text = (ev as CustomEvent<string>).detail;
   const copied = clipFor(text)?.blocks;
   const rich = copied?.every((b) => TEXTLIKE.includes(b.type) && b.type !== 'code');
-  insertHtmlAtCaret(rich ? copied!.map((b) => b.text).join('<br>') : text.replace(/\r/g, '').split('\n').map(escapeHtml).join('<br>'));
+  insertHtmlAtCaret(rich ? copied!.map((b) => withoutLaterMarks(b.text)).join('<br>') : text.replace(/\r/g, '').split('\n').map(escapeHtml).join('<br>'));
   target.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }

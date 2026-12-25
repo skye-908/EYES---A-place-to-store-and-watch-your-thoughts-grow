@@ -16,7 +16,7 @@ import {
 } from '../db/repo';
 import { blocksToMarkdown } from '../db/backup';
 import { db } from '../db/db';
-import { allBlocks } from '../lib/blocks';
+import { allBlocks, withoutMarks } from '../lib/blocks';
 import { saveTextFile, safeFileName } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
@@ -500,7 +500,7 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
           name: tx('{0} 範本', obj.name || type.name),
           icon: obj.icon,
           cover: obj.cover,
-          blocks: obj.blocks,
+          blocks: withoutMarks(obj.blocks),
           relations: { ...obj.relations },
           isTemplate: true,
         });

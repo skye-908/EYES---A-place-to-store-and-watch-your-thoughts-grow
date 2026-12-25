@@ -2,7 +2,7 @@
 // each piece keeps its block's type, colours and bold / links…, and pastes back that way
 // in EYES. Other apps get the same as headings and lists (HTML), or as plain lines.
 import type { Block } from '../../db/schema';
-import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
+import { escapeHtml, htmlToText, sanitizeInline, withoutLaterMarks } from '../../lib/sanitize';
 import { cloneBlock, saveClip } from './blockClipboard';
 import { TEXTLIKE, closedToggleItems, hiddenBlockIds, mkBlock } from './blockTypes';
 
@@ -26,7 +26,7 @@ export function partIn(el: HTMLElement, range: Range): Range {
 const LINK = '[data-mention], [data-smart]';
 
 /** The range with a link to a page it begins or ends in taken whole (or left out, when none of its text is in). */
-function wholeLinks(range: Range): Range {
+export function wholeLinks(range: Range): Range {
   const r = range.cloneRange();
   const linkAt = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest(LINK);
   const touches = (link: Element) => {
@@ -73,14 +73,14 @@ function selectedPieces(root: HTMLElement, blocks: Block[]): { pieces: Block[]; 
       // Part of columns or a table: their text, line by line.
       for (const e of row.querySelectorAll<HTMLElement>('.editable')) {
         if (!range.intersectsNode(e)) continue;
-        const t = sanitizeInline(selectedHtml(e, range));
+        const t = withoutLaterMarks(sanitizeInline(selectedHtml(e, range)));
         if (htmlToText(t)) pieces.push(mkBlock('text', t));
       }
       return;
     }
     const el = row.querySelector<HTMLElement>(`[data-block-id="${b.id}"]`);
     if (!el) return;
-    const text = b.type === 'code' ? escapeHtml(partIn(el, range).toString()) : sanitizeInline(selectedHtml(el, range));
+    const text = b.type === 'code' ? escapeHtml(partIn(el, range).toString()) : withoutLaterMarks(sanitizeInline(selectedHtml(el, range)));
     // The selection only reaches this line's edge: nothing of it was selected.
     if (!inside && !htmlToText(text) && htmlToText(b.text)) return;
     const whole = htmlToText(text).trim() === htmlToText(b.text).trim();

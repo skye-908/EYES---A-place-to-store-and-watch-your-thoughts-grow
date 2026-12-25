@@ -1,5 +1,5 @@
-import type { Block } from '../db/schema';
-import { htmlToText } from './sanitize';
+import type { Block, EditTodo, EyesObject } from '../db/schema';
+import { htmlToText, laterIds, withoutLaterMarks } from './sanitize';
 import { tx } from '../i18n';
 
 /** Every block, including blocks inside columns, in reading order. */
@@ -52,9 +52,54 @@ export function editTodoName(pageName: string, blocks: Block[], blockId: string)
   return crumbs.length ? [pageName, ...crumbs].join(' › ') : tx('{0} 第{1}行', pageName, i + 1);
 }
 
-/** Every block marked for editing, in the order of the page. */
-export function editTodos(blocks: Block[]): Block[] {
-  return allBlocks(blocks).filter((b) => b.editTodo);
+/** 稍後回來: something marked to be edited, a whole block or some words in one. */
+export interface LaterItem {
+  /** The mark's (words) or the block's. */
+  id: string;
+  blockId: string;
+  t: EditTodo;
+}
+
+type Marked = { blocks: Block[]; later?: EyesObject['later'] };
+
+/** The marks on the words of one block. */
+export function wordMarks(b: Block, later: EyesObject['later']): LaterItem[] {
+  if (!later) return [];
+  return [...new Set(blockHtml(b).flatMap(laterIds))].flatMap((id) => (later[id] ? [{ id, blockId: b.id, t: later[id] }] : []));
+}
+
+/** Everything marked on a page, in its order. */
+export function laterItems(o: Marked): LaterItem[] {
+  const seen = new Set<string>();
+  return allBlocks(o.blocks)
+    .flatMap((b) => [...(b.editTodo ? [{ id: b.id, blockId: b.id, t: b.editTodo }] : []), ...wordMarks(b, o.later)])
+    .filter((x) => !seen.has(x.id) && seen.add(x.id)); // (words split over two blocks are one mark)
+}
+
+/** The change that gives item `id` of a page new contents. */
+export function changedLater(o: Marked, id: string, t: EditTodo): Partial<EyesObject> {
+  return o.later?.[id] ? { later: { ...o.later, [id]: t } } : { blocks: patchBlockDeep(o.blocks, id, { editTodo: t }) };
+}
+
+/** The change that takes item `id` off a page. */
+export function doneLater(o: Marked, id: string): Partial<EyesObject> {
+  if (!o.later?.[id]) return { blocks: withoutEditTodo(o.blocks, id) };
+  const { [id]: _t, ...later } = o.later;
+  return { later: Object.keys(later).length ? later : undefined, blocks: withoutMarks(o.blocks, id) };
+}
+
+/** The blocks' words without the marks (or without one of them). */
+export function withoutMarks(blocks: Block[], id?: string): Block[] {
+  return blocks.map((b) => {
+    if (!b.columns && !blockHtml(b).some((h) => h.includes('data-later='))) return b;
+    return {
+      ...b,
+      text: withoutLaterMarks(b.text, id),
+      ...(b.desc ? { desc: withoutLaterMarks(b.desc, id) } : {}),
+      ...(b.rows ? { rows: b.rows.map((r) => r.map((c) => withoutLaterMarks(c, id))) } : {}),
+      ...(b.columns ? { columns: b.columns.map((c) => withoutMarks(c, id)) } : {}),
+    };
+  });
 }
 
 /** The blocks with block `id` patched (also inside columns). */

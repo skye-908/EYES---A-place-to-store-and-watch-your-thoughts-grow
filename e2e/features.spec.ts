@@ -303,7 +303,7 @@ test('稍後回來: three at most on home, pinned or not, 顯示更多 opens the
   await section.getByRole('button', { name: /顯示更多（還有 7 個）/ }).click();
   await expect(page).toHaveURL(/#\/continue$/);
   const stats = page.getByRole('group', { name: '統計' });
-  await expect(stats).toContainText('10待編輯區塊');
+  await expect(stats).toContainText('10待編輯項目');
   await expect(stats).toContainText('1頁面');
   await expect(stats).toContainText('2/3已釘選');
   // Not under a sidebar page: 其他, folding like a widget.
@@ -3455,4 +3455,121 @@ test('a link to a page is kept in and out of a table cell', async ({ page }) => 
   await newPageTitled(page, '從表格來');
   await page.keyboard.press('Control+v');
   await mentionWorks(page);
+});
+
+/** Selects these words in the first line that has them. */
+async function selectWords(page: Page, words: string) {
+  await page.evaluate((w) => {
+    for (const ed of document.querySelectorAll<HTMLElement>('.editor .editable')) {
+      const walk = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const i = n.textContent!.indexOf(w);
+        if (i < 0) continue;
+        ed.focus();
+        getSelection()!.setBaseAndExtent(n, i, n, i + w.length);
+        return;
+      }
+    }
+    throw new Error(`no ${w}`);
+  }, words);
+  await page.waitForTimeout(150);
+}
+
+/** 稍後回來 on the selected words: the bar over them, or the phone's block menu. */
+async function laterOnSelection(page: Page) {
+  if (isMobile(page)) {
+    await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).click();
+    await page.getByRole('menuitem', { name: '稍後回來（選取的文字）...' }).click();
+  } else await page.locator('.format-bar').getByRole('button', { name: '稍後回來：標記選取的文字' }).click();
+  return page.getByRole('alertdialog');
+}
+
+test('稍後回來 on selected words: several in a line, each listed, opened and ticked off on its own', async ({ page }) => {
+  await newPageTitled(page, '標註頁');
+  await page.keyboard.type('開頭要補資料，中間的日期待查，結尾沒問題');
+  await page.waitForTimeout(500);
+  await selectWords(page, '要補資料');
+  let dialog = await laterOnSelection(page);
+  await expect(dialog.getByLabel('條目名稱')).toHaveValue('要補資料');
+  await dialog.getByLabel('內容').fill('去圖書館');
+  await dialog.getByRole('button', { name: '加入' }).click();
+  await expect(page.locator('.editor [data-later]')).toHaveText(['要補資料']);
+  await selectWords(page, '日期');
+  dialog = await laterOnSelection(page);
+  await dialog.getByRole('button', { name: '加入' }).click();
+  const marks = page.locator('.editor [data-later]');
+  await expect(marks).toHaveText(['要補資料', '日期']);
+  await expect(page.locator('.block-row.has-edit-todo')).toHaveCount(0); // the words, not the block
+  await expect(marks.first()).toHaveCSS('box-shadow', /2px/);
+  // The bookmark is beside the text, not over it.
+  const line = (await page.locator('.editor .editable').first().boundingBox())!;
+  expect((await page.locator('.edit-todo-mark').boundingBox())!.x).toBeGreaterThanOrEqual(line.x + line.width - 1);
+  await page.waitForTimeout(700);
+
+  // Selecting inside one edits it.
+  await selectWords(page, '補資');
+  dialog = await laterOnSelection(page);
+  await expect(dialog.getByLabel('內容')).toHaveValue('去圖書館');
+  await dialog.getByLabel('條目名稱').fill('補開頭');
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await page.waitForTimeout(500);
+
+  await page.goto('/');
+  const section = page.getByRole('region', { name: '繼續編輯...' });
+  await expect(section.locator('.edit-todo-name')).toHaveText(['日期', '補開頭']);
+  await section.getByRole('button', { name: '釘選：補開頭' }).click();
+  await expect(section.locator('.edit-todos-pinned .edit-todo-name')).toHaveText('補開頭');
+  await section.getByRole('checkbox', { name: '完成：日期' }).click();
+  await expect(section.locator('.edit-todo-name')).toHaveText(['補開頭']);
+  await section.locator('.edit-todos-pinned .edit-todo-text').click();
+  await expect(page.locator('.title-input')).toHaveText('標註頁');
+  await expect(marks).toHaveText(['要補資料']);
+  await expect(marks).toBeInViewport();
+  await expect(page.locator('.editor .editable').first()).toHaveText('開頭要補資料，中間的日期待查，結尾沒問題');
+
+  // Its bookmark takes it off here.
+  await page.locator('.edit-todo-mark').click();
+  await page.getByRole('menuitem', { name: '移除：補開頭' }).click();
+  await expect(marks).toHaveCount(0);
+  await expect(page.locator('.edit-todo-mark')).toHaveCount(0);
+  await expect(page.locator('.editor .editable').first()).toHaveText('開頭要補資料，中間的日期待查，結尾沒問題');
+});
+
+test('稍後回來 on words: copies are plain, deleted words are no longer listed', async ({ page }) => {
+  await newPageTitled(page, '刪掉標註');
+  await page.keyboard.type('留著這個字');
+  await page.waitForTimeout(500);
+  await selectWords(page, '這個');
+  await (await laterOnSelection(page)).getByRole('button', { name: '加入' }).click();
+  await expect(page.locator('.editor [data-later]')).toHaveCount(1);
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('.editor .editable')!;
+    el.focus();
+    getSelection()!.selectAllChildren(el);
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('.editor .editable').first()).toHaveText('留著這個字留著這個字');
+  await expect(page.locator('.editor [data-later]')).toHaveCount(1);
+  await selectWords(page, '這個');
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.edit-todo-mark')).toHaveCount(0);
+  await page.waitForTimeout(700);
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: '繼續編輯...' }).locator('.edit-todo-name')).toHaveCount(0);
+});
+
+test('稍後回來 on words in a table cell', async ({ page }) => {
+  test.skip(isMobile(page), 'the phone has its bar for lines of text only');
+  await newPageTitled(page, '表格標註');
+  await slash(page, '表格');
+  await page.locator('.editor table .editable').first().click();
+  await page.keyboard.type('格子裡要改');
+  await page.waitForTimeout(500);
+  await selectWords(page, '要改');
+  await (await laterOnSelection(page)).getByRole('button', { name: '加入' }).click();
+  await expect(page.locator('.editor table [data-later]')).toHaveText('要改');
+  await expect(page.locator('.edit-todo-mark')).toHaveCount(1);
 });

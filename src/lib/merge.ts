@@ -3,6 +3,7 @@
 // Every change stamps a per-field clock on the object (`clock`):
 //   "<field>"      top-level fields (name, blocks, cover, setOf, items, activeViewId…)
 //   "rel.<key>"    one relation value
+//   "later.<id>"   one 稍後回來 mark on some words, or its removal
 //   "view.<id>"    one view (its type, filters, sorts, columns, grouping) or its removal
 //   "views"        the order of the views
 // Merging keeps, for each of these, the side that changed it last. So a filter
@@ -13,7 +14,7 @@ import type { EyesObject, View } from '../db/schema';
 export type Clock = Record<string, number>;
 
 /** Fields that are derived, per-device or bookkeeping, never merged by clock. */
-const SKIP = new Set(['id', 'clock', 'relations', 'views', 'links', 'updatedAt', 'lastOpenedAt', 'createdAt', 'device', 'deletedAt']);
+const SKIP = new Set(['id', 'clock', 'relations', 'later', 'views', 'links', 'updatedAt', 'lastOpenedAt', 'createdAt', 'device', 'deletedAt']);
 
 /** JSON with sorted object keys, so equal data always compares equal. */
 export function stable(v: unknown): string {
@@ -36,6 +37,8 @@ export function stampChanges(cur: EyesObject, next: EyesObject, t: number): Cloc
   }
   const relKeys = new Set([...Object.keys(cur.relations ?? {}), ...Object.keys(next.relations ?? {})]);
   for (const k of relKeys) if (!same(cur.relations?.[k], next.relations?.[k])) clock[`rel.${k}`] = t;
+
+  for (const k of new Set([...Object.keys(cur.later ?? {}), ...Object.keys(next.later ?? {})])) if (!same(cur.later?.[k], next.later?.[k])) clock[`later.${k}`] = t;
 
   const before = new Map((cur.views ?? []).map((v) => [v.id, v]));
   const after = new Map((next.views ?? []).map((v) => [v.id, v]));
@@ -90,6 +93,18 @@ export function mergeObject(local: EyesObject, incoming: EyesObject, preferIncom
     if (v !== undefined) relations[k] = v;
   }
   out.relations = relations;
+
+  // 稍後回來 marks, one by one.
+  const later: NonNullable<EyesObject['later']> = {};
+  for (const k of new Set([...Object.keys(local.later ?? {}), ...Object.keys(incoming.later ?? {})])) {
+    const key = `later.${k}`;
+    const a = local.later?.[k];
+    const b = incoming.later?.[k];
+    const v = pick(a, when(local, key), b, when(incoming, key), preferIncoming) === 'a' ? a : b;
+    if (v !== undefined) later[k] = v;
+  }
+  if (Object.keys(later).length) out.later = later;
+  else delete out.later;
 
   // Views, one by one (a newer removal beats an older edit and vice versa).
   if (local.views || incoming.views) {

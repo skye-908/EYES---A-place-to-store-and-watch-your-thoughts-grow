@@ -7,6 +7,38 @@ export function selectionIn(el: HTMLElement): Range | null {
   return el.contains(r.startContainer) ? r : null;
 }
 
+/** Where a range is in `el`'s text, white space at its ends left out; null when nothing else is in it. */
+export function textSpan(el: HTMLElement, r: Range): [number, number] | null {
+  const pre = document.createRange();
+  pre.selectNodeContents(el);
+  pre.setEnd(r.startContainer, r.startOffset);
+  const text = r.toString();
+  if (!text.trim()) return null;
+  const from = pre.toString().length;
+  return [from + text.length - text.trimStart().length, from + text.trimEnd().length];
+}
+
+/** The range from one text offset of `el` to another. */
+export function rangeOf(el: HTMLElement, [from, to]: [number, number]): Range | null {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const r = document.createRange();
+  let at = 0;
+  let began = false;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const len = n.textContent?.length ?? 0;
+    if (!began && at + len > from) {
+      r.setStart(n, from - at);
+      began = true;
+    }
+    if (began && at + len >= to) {
+      r.setEnd(n, to - at);
+      return r;
+    }
+    at += len;
+  }
+  return null;
+}
+
 /** Text offset of the caret from the start of `el`. */
 export function caretOffset(el: HTMLElement): number {
   const r = selectionIn(el);

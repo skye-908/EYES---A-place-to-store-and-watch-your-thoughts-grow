@@ -12,7 +12,7 @@ const ALLOWED: Record<string, string[]> = {
   CODE: [],
   KBD: [],
   A: ['href'],
-  SPAN: ['data-mention', 'data-smart', 'class', 'data-color', 'data-bg'],
+  SPAN: ['data-mention', 'data-smart', 'data-later', 'class', 'data-color', 'data-bg'],
   BR: [],
 };
 
@@ -63,6 +63,8 @@ function cleanNode(node: Node, out: Document): Node | null {
       // 自動連結: the word itself (its main page is the space's to look up).
       const w = v.trim();
       if (w && w.length <= 40 && !/[<>\n]/.test(w)) copy.setAttribute('data-smart', w);
+    } else if (attr === 'data-later') {
+      if (/^[\w-]+$/.test(v)) copy.setAttribute('data-later', v);
     } else if (attr === 'data-color' || attr === 'data-bg') {
       if (COLORS.has(v)) copy.setAttribute(attr, v);
     }
@@ -73,7 +75,7 @@ function cleanNode(node: Node, out: Document): Node | null {
     copy.removeAttribute('data-color');
     copy.removeAttribute('data-bg');
   }
-  if (tag === 'SPAN' && !isMention && !copy.hasAttribute('data-color') && !copy.hasAttribute('data-bg')) {
+  if (tag === 'SPAN' && !isMention && !copy.hasAttribute('data-color') && !copy.hasAttribute('data-bg') && !copy.hasAttribute('data-later')) {
     // Plain spans carry no meaning; unwrap them.
     const frag = out.createDocumentFragment();
     children.forEach((c) => frag.appendChild(c));
@@ -133,6 +135,20 @@ function quickText(html: string): string | null {
 export function parsedText(html: string): string {
   const doc = new DOMParser().parseFromString(`<body>${html.replace(/<br\s*\/?>/gi, '\n')}</body>`, 'text/html');
   return doc.body.textContent ?? '';
+}
+
+/** The 稍後回來 marks in some HTML, by id, in order. */
+export function laterIds(html: string): string[] {
+  if (!html.includes('data-later=')) return [];
+  return [...new Set([...html.matchAll(/data-later="([\w-]+)"/g)].map((m) => m[1]))];
+}
+
+/** The HTML without the 稍後回來 marks (or without one of them); the words stay. */
+export function withoutLaterMarks(html: string, id?: string): string {
+  if (!html.includes('data-later=')) return html;
+  const body = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
+  for (const el of body.querySelectorAll('[data-later]')) if (!id || el.getAttribute('data-later') === id) el.removeAttribute('data-later');
+  return sanitizeInline(body.innerHTML);
 }
 
 /** Object ids mentioned inline. */

@@ -138,8 +138,8 @@ export function ReminderScheduler() {
   const wanted: Item[] = [
     ...groups.flatMap((g) =>
       g.todos
-        .filter((b) => b.editTodo?.remindAt)
-        .map((b) => ({ id: idOf(`${g.obj.id}:${b.id}`), at: b.editTodo!.remindAt!, title: tx('該編輯「{0}」了', b.editTodo!.name), body: b.editTodo!.note || tx('稍後回來的提醒') })),
+        .filter((x) => x.t.remindAt)
+        .map((x) => ({ id: idOf(`${g.obj.id}:${x.id}`), at: x.t.remindAt!, title: tx('該編輯「{0}」了', x.t.name), body: x.t.note || tx('稍後回來的提醒') })),
     ),
     ...tasks.flatMap((o) =>
       reminderTimes(o).map((at) => ({ key: isDaily(o) ? `${o.id}:${dayKey(at)}` : o.id, id: idOf(`${o.id}:${dayKey(at)}`), at, title: o.name || tx('未命名'), body: o.description || (isDaily(o) ? tx('今天的每日任務還沒完成') : tx('待辦事項今天截止')) })),

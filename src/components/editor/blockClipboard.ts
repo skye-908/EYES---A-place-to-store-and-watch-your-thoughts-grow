@@ -3,7 +3,7 @@
 // colours, columns…) into any page; their text also goes to the system
 // clipboard for other apps.
 import type { Block } from '../../db/schema';
-import { allBlocks, blockPlain } from '../../lib/blocks';
+import { allBlocks, blockPlain, withoutMarks } from '../../lib/blocks';
 import { newId } from '../../lib/id';
 
 const KEY = 'eyes.blockClipboard';
@@ -17,7 +17,7 @@ export interface BlockClip {
 
 /** A copy with new ids all the way down, without what belongs to the original (稍後回來, template link). */
 export function cloneBlock(b: Block): Block {
-  const { editTodo: _t, tpl: _p, ...rest } = b;
+  const { editTodo: _t, tpl: _p, ...rest } = withoutMarks([b])[0];
   return { ...rest, id: newId(), ...(b.columns ? { columns: b.columns.map((c) => c.map(cloneBlock)) } : {}) };
 }
 

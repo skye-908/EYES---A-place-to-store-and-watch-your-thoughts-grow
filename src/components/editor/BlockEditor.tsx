@@ -1,8 +1,9 @@
 import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EyesObject, type OptionColor } from '../../db/schema';
+import { OPTION_COLORS, type Block, type BlockAlign, type BlockType, type EditTodo, type EyesObject, type OptionColor } from '../../db/schema';
 import { addRelationToObject, createObject, createRelation, pinToHome, setBlocks, setSmartLink, updateObject } from '../../db/repo';
 import { escapeHtml, htmlToText, sanitizeInline } from '../../lib/sanitize';
+import { newId } from '../../lib/id';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
@@ -12,7 +13,7 @@ import { sourceObjects } from '../../lib/query';
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { isSpanning, useSpanSelect } from './spanSelect';
-import { copySelection, pasteInline, touchedEditables } from './textClipboard';
+import { copySelection, pasteInline, touchedEditables, wholeLinks } from './textClipboard';
 import { FORMAT_ICON, ProgressValue, ValueEditor } from '../RelationValue';
 import {
   caretAtEnd,
@@ -23,8 +24,10 @@ import {
   deleteBeforeCaret,
   insertHtmlAtCaret,
   placeCaret,
+  rangeOf,
   splitAtCaret,
   textBeforeCaret,
+  textSpan,
 } from './caret';
 import {
   LIST_TYPES,
@@ -48,11 +51,11 @@ import { ActivityBlock } from '../Activity';
 import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
-import { allBlocks, editTodoName, editTodos } from '../../lib/blocks';
+import { allBlocks, doneLater, editTodoName, laterItems, withoutMarks, wordMarks } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
 import { SharedSection } from '../Shared';
 import { TasksSection } from '../Tasks';
-import { EditTodosSection, FOCUS_BLOCK_KEY, MAX_PINNED } from '../EditTodos';
+import { EditTodosSection, FOCUS_BLOCK_KEY, FOCUS_MARK_KEY, MAX_PINNED } from '../EditTodos';
 import { ensureNotifyPermission, localInput } from '../Reminders';
 import { clipFor, cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
 import { headingText, parseSmart, smartHits, type SmartHit } from '../../lib/smartLinks';
@@ -935,7 +938,7 @@ function BlockList({
   });
   const menuBlock = blocks.find((b) => b.id === menuBlockId);
   /** Scroll to a block and flash it, opening the closed toggles it is in. */
-  const revealBlock = (id: string) => {
+  const revealBlock = (id: string, mark?: string | null) => {
     const list = blocksRef.current;
     let i = list.findIndex((b) => b.id === id || allBlocks([b]).some((x) => x.id === id));
     const open = new Set<string>();
@@ -949,6 +952,13 @@ function BlockList({
     const t = setTimeout(() => {
       const row = rootRef.current?.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
       if (!row) return;
+      const words = mark ? [...row.querySelectorAll<HTMLElement>('[data-later]')].filter((x) => x.dataset.later === mark) : [];
+      if (words.length) {
+        words[0].scrollIntoView({ block: 'center' });
+        // (An animation, not a class: it leaves the text's HTML alone.)
+        for (const w of words) w.animate([{ backgroundColor: 'rgba(255, 181, 34, 0.75)' }, { backgroundColor: 'rgba(255, 181, 34, 0.75)', offset: 0.4 }, {}], 1800);
+        return;
+      }
       row.scrollIntoView({ block: 'center' });
       row.classList.add('flash');
       setTimeout(() => row.classList.remove('flash'), 1800);
@@ -960,8 +970,10 @@ function BlockList({
     if (nested) return;
     const id = sessionStorage.getItem(FOCUS_BLOCK_KEY);
     if (!id || !blocksRef.current.some((b) => b.id === id || allBlocks([b]).some((x) => x.id === id))) return;
+    const mark = sessionStorage.getItem(FOCUS_MARK_KEY);
     sessionStorage.removeItem(FOCUS_BLOCK_KEY);
-    return revealBlock(id);
+    sessionStorage.removeItem(FOCUS_MARK_KEY);
+    return revealBlock(id, mark);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1303,7 +1315,10 @@ function BlockList({
   /** To a page, or to a heading in it (already here: just scrolls there). */
   const goSmart = (t: { obj: EyesObject; block?: Block }) => {
     if (t.block && t.obj.id === editorObj?.id) return revealBlock(t.block.id);
-    if (t.block) sessionStorage.setItem(FOCUS_BLOCK_KEY, t.block.id);
+    if (t.block) {
+      sessionStorage.setItem(FOCUS_BLOCK_KEY, t.block.id);
+      sessionStorage.removeItem(FOCUS_MARK_KEY);
+    }
     openObject(t.obj.id);
   };
 
@@ -1364,37 +1379,93 @@ function BlockList({
     }
   };
 
-  /** 稍後回來...: name it (by default the page and the headings above, like a breadcrumb) and say what to edit. */
-  const editTodoDialog = async (b: Block) => {
-    flush();
-    const page = editorObj ? editorObj.name || tx('未命名') : '';
-    // The whole page's blocks: this list, or, inside a column, the page's (just saved).
-    const pageBlocks = !nested ? blocksRef.current : (editorObj?.blocks ?? blocksRef.current);
-    const cur = b.editTodo;
+  /** 稍後回來...: name it, say what to edit and when; null when it is called off. `id`: the item's, once there is one. */
+  const askLater = async (cur: EditTodo | undefined, id: string, name: string): Promise<EditTodo | null> => {
     // Pinned items: this page's as it is now, and the other pages'.
-    const pinnedIn = (bs: Block[]) => editTodos(bs).filter((x) => x.editTodo!.pinned && x.id !== b.id).length;
+    const pinned = (o: Pick<EyesObject, 'blocks' | 'later'>) => laterItems(o).filter((x) => x.t.pinned && x.id !== id).length;
     const pinnedElsewhere =
-      pinnedIn(pageBlocks) + space.all.filter((o) => o.id !== editorObj?.id && !o.isArchived && !o.isTemplate).reduce((n, o) => n + pinnedIn(o.blocks), 0);
-    const r = await appPair(cur ? tx('修改稍後回來') : tx('稍後回來...'), cur?.name ?? editTodoName(page, pageBlocks, b.id), cur?.note ?? '', {
+      pinned({ blocks: pageBlocksNow(), later: editorObj?.later }) + space.all.filter((o) => o.id !== editorObj?.id && !o.isArchived && !o.isTemplate).reduce((n, o) => n + pinned(o), 0);
+    const r = await appPair(cur ? tx('修改稍後回來') : tx('稍後回來...'), cur?.name ?? name, cur?.note ?? '', {
       labels: [tx('條目名稱'), tx('內容')],
       ok: cur ? tx('儲存') : tx('加入'),
       when: { label: tx('提醒時間（選填）'), value: cur?.remindAt ? localInput(cur.remindAt) : '' },
       check: { label: tx('釘選在上方'), value: !!cur?.pinned, disabled: pinnedElsewhere >= MAX_PINNED ? tx('已釘選 {0} 個（上限）', MAX_PINNED) : undefined },
     });
-    if (!r) return;
+    if (!r) return null;
     const remindAt = r.when ? new Date(r.when).getTime() : undefined;
-    patchBlock(b.id, {
-      editTodo: {
-        name: r.value.trim() || editTodoName(page, pageBlocks, b.id),
-        note: r.value2.trim(),
-        at: cur?.at ?? Date.now(),
-        ...(remindAt ? { remindAt } : {}),
-        ...(r.check && (cur?.pinned || pinnedElsewhere < MAX_PINNED) ? { pinned: true } : {}),
-      },
-    });
     if (remindAt) void ensureNotifyPermission();
-    if (!cur) showToast(tx('已加入繼續編輯'));
+    return {
+      name: r.value.trim() || name,
+      note: r.value2.trim(),
+      at: cur?.at ?? Date.now(),
+      ...(remindAt ? { remindAt } : {}),
+      ...(r.check && (cur?.pinned || pinnedElsewhere < MAX_PINNED) ? { pinned: true } : {}),
+    };
   };
+  /** The whole page's blocks: this list, or, inside a column, the page's (as last saved). */
+  const pageBlocksNow = () => (!nested ? blocksRef.current : (editorObj?.blocks ?? blocksRef.current));
+
+  /** On a whole block: named after the page and the headings above, like a breadcrumb. */
+  const editTodoDialog = async (b: Block) => {
+    flush();
+    const t = await askLater(b.editTodo, b.id, editTodoName(editorObj ? editorObj.name || tx('未命名') : '', pageBlocksNow(), b.id));
+    if (!t) return;
+    patchBlock(b.id, { editTodo: t });
+    if (!b.editTodo) showToast(tx('已加入繼續編輯'));
+  };
+
+  /** On the selected words, like a comment: they are the name. In words marked already: that mark is edited. */
+  const laterOnWords = async (range: Range) => {
+    if (!editorObj) return;
+    const at = range.commonAncestorContainer;
+    const inEl = at instanceof Element ? at : at.parentElement;
+    const host = inEl?.closest<HTMLElement>('.editable');
+    const blockId = host?.dataset.blockId;
+    if (!host || !blockId || host.classList.contains('b-code')) return;
+    const marked = inEl!.closest<HTMLElement>('[data-later]')?.dataset.later;
+    if (marked && editorObj.later?.[marked]) return editMark(marked);
+    // By its place in the text: the page may draw it anew while the dialog is open.
+    const place = textSpan(host, wholeLinks(range));
+    if (!place) return;
+    const words = (host.textContent ?? '').slice(...place).replace(/\s+/g, ' ');
+    const id = newId('later');
+    const t = await askLater(undefined, id, words.length > 40 ? `${words.slice(0, 40)}…` : words);
+    if (!t) return;
+    const el = elOf(blockId);
+    const r = el && rangeOf(el, place);
+    if (!r || r.toString().replace(/\s+/g, ' ') !== words) return showToast(tx('文字已經改變，請重新選取'));
+    const whole = wholeLinks(r);
+    const span = document.createElement('span');
+    span.dataset.later = id;
+    span.appendChild(whole.extractContents());
+    whole.insertNode(span);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    window.getSelection()?.removeAllRanges();
+    await updateObject(editorObj.id, (cur) => ({ later: { ...cur.later, [id]: t } }));
+    showToast(tx('已加入繼續編輯'));
+  };
+  const editMark = async (id: string) => {
+    const cur = editorObj?.later?.[id];
+    const t = cur && (await askLater(cur, id, cur.name));
+    if (t) await updateObject(editorObj!.id, (o) => ({ later: { ...o.later, [id]: t } }));
+  };
+  const removeMark = (id: string) => {
+    flush();
+    void updateObject(editorObj!.id, (cur) => doneLater(cur, id));
+  };
+  // The marked words are shown as such while their mark is there (words from an older version
+  // of the page may still carry one that is done).
+  const markIds = Object.keys(editorObj?.later ?? {}).join(' ');
+  useEffect(() => {
+    if (nested || !markIds || !('adoptedStyleSheets' in document)) return;
+    const sheet = new CSSStyleSheet();
+    const which = markIds.split(' ').map((id) => `[data-later="${id}"]`).join(',');
+    sheet.replaceSync(`.editable :is(${which}) { background: color-mix(in srgb, var(--c-orange, #ffb522) 20%, transparent); box-shadow: 0 2px 0 var(--c-orange, #ffb522); border-radius: 2px; }`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet);
+    };
+  }, [nested, markIds]);
 
   // ---- selection mode: several blocks at once (copy, cut, paste, delete)
 
@@ -1696,8 +1767,15 @@ function BlockList({
     const items: (MenuItem | 'sep')[] = [];
     if (menuSmart) {
       const { range, linked } = menuSmart;
-      items.push({ label: linked ? tx('連結選項') : tx('自動連結'), icon: '⇢', onClick: () => void smartLink(range) }, 'sep');
+      items.push({ label: linked ? tx('連結選項') : tx('自動連結'), icon: '⇢', onClick: () => void smartLink(range) });
     }
+    const canMark = !!editorObj && !editorObj.isHome && !editorObj.isTemplate;
+    if (canMark) {
+      if (menuSmart && !menuSmart.range.collapsed && b.type !== 'code') items.push({ label: tx('稍後回來（選取的文字）...'), icon: '🔖', onClick: () => void laterOnWords(menuSmart.range) });
+      else items.push({ label: b.editTodo ? tx('修改稍後回來...') : tx('稍後回來...'), icon: '🔖', onClick: () => void editTodoDialog(b) });
+      if (b.editTodo) items.push({ label: tx('移除稍後回來'), icon: 'close', onClick: () => patchBlock(b.id, { editTodo: undefined }) });
+    }
+    if (items.length) items.push('sep');
     if (TEXTLIKE.includes(b.type)) {
       for (const it of SLASH_ITEMS.filter((x) => x.type && x.type !== 'divider')) {
         items.push({ label: it.label, icon: it.icon, checked: b.type === it.type, onClick: () => turnInto(b.id, it.type!) });
@@ -1713,18 +1791,12 @@ function BlockList({
       {
         label: tx('複製區塊'),
         icon: 'copy',
-        onClick: () => insertAfter(b.id, { ...b, id: mkBlock().id }, null),
+        onClick: () => insertAfter(b.id, { ...withoutMarks([b])[0], id: mkBlock().id }, null),
       },
       ...(b.type === 'link' || b.type === 'set'
         ? [
             { label: tx('以一行顯示'), icon: '▭', checked: !b.tile, onClick: () => patchBlock(b.id, { tile: undefined }) },
             { label: tx('以方塊顯示'), icon: '▦', checked: !!b.tile, onClick: () => patchBlock(b.id, { tile: true }) },
-          ]
-        : []),
-      ...(editorObj && !editorObj.isHome && !editorObj.isTemplate
-        ? [
-            { label: b.editTodo ? tx('修改稍後回來...') : tx('稍後回來...'), icon: '🔖', onClick: () => void editTodoDialog(b) },
-            ...(b.editTodo ? [{ label: tx('移除稍後回來'), icon: 'close' as const, onClick: () => patchBlock(b.id, { editTodo: undefined }) }] : []),
           ]
         : []),
       ...(editorObj && !editorObj.isHome
@@ -1892,11 +1964,14 @@ function BlockList({
               }}
               onRemove={() => removeBlock(b.id)}
             />
-            {b.editTodo && (
-              <button className="edit-todo-mark" contentEditable={false} title={tx('稍後回來：{0}', b.editTodo.name) + (b.editTodo.note ? `\n${b.editTodo.note}` : '')} aria-label={tx('稍後回來')} onClick={() => void editTodoDialog(b)}>
-                <Emo e="🔖" />
-              </button>
-            )}
+            <LaterMark
+              block={b}
+              later={editorObj?.later}
+              onBlock={() => void editTodoDialog(b)}
+              onUnblock={() => patchBlock(b.id, { editTodo: undefined })}
+              onEdit={(id) => void editMark(id)}
+              onRemove={removeMark}
+            />
           </div>
         );
       })}
@@ -2048,7 +2123,18 @@ function BlockList({
           </div>,
           document.body,
         )}
-      <FormatBar root={rootRef} onSmart={() => void smartLink()} />
+      <FormatBar
+        root={rootRef}
+        onSmart={() => void smartLink()}
+        onLater={
+          editorObj && !editorObj.isHome && !editorObj.isTemplate
+            ? () => {
+                const sel = window.getSelection();
+                if (sel?.rangeCount) void laterOnWords(sel.getRangeAt(0).cloneRange());
+              }
+            : undefined
+        }
+      />
       <MobileBar
         root={rootRef}
         onSlash={() => {
@@ -2685,7 +2771,35 @@ function paintSelection(attr: 'data-color' | 'data-bg', c: OptionColor | null): 
   return true;
 }
 
-function FormatBar({ root, onSmart }: { root: React.RefObject<HTMLDivElement | null>; onSmart: () => void }) {
+/** The bookmark beside a block with something to come back to: straight to it, or, with marked words, their menu. */
+function LaterMark({ block: b, later, onBlock, onUnblock, onEdit, onRemove }: { block: Block; later: EyesObject['later']; onBlock: () => void; onUnblock: () => void; onEdit: (id: string) => void; onRemove: (id: string) => void }) {
+  const pop = usePopover();
+  const words = wordMarks(b, later);
+  if (!b.editTodo && !words.length) return null;
+  const all = [...(b.editTodo ? [{ t: b.editTodo, edit: onBlock, remove: onUnblock }] : []), ...words.map((w) => ({ t: w.t, edit: () => onEdit(w.id), remove: () => onRemove(w.id) }))];
+  return (
+    <>
+      <button className="edit-todo-mark" contentEditable={false} title={all.map(({ t }) => tx('稍後回來：{0}', t.name) + (t.note ? `\n${t.note}` : '')).join('\n')} aria-label={tx('稍後回來')} onClick={(e) => (words.length ? pop.open(e) : onBlock())}>
+        <Emo e="🔖" />
+        {all.length > 1 && <small>{all.length}</small>}
+      </button>
+      {pop.anchor && (
+        <Popover anchor={pop.anchor} onClose={pop.close} width={280}>
+          <MenuList
+            onClose={pop.close}
+            items={all.flatMap(({ t, edit, remove }, i): (MenuItem | 'sep')[] => [
+              ...(i ? ['sep' as const] : []),
+              { label: tx('修改：{0}', t.name), icon: '🔖', onClick: edit },
+              { label: tx('移除：{0}', t.name), icon: 'close', onClick: remove },
+            ])}
+          />
+        </Popover>
+      )}
+    </>
+  );
+}
+
+function FormatBar({ root, onSmart, onLater }: { root: React.RefObject<HTMLDivElement | null>; onSmart: () => void; onLater?: () => void }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
@@ -2710,10 +2824,11 @@ function FormatBar({ root, onSmart }: { root: React.RefObject<HTMLDivElement | n
     paintSelection(attr, c);
     setPaletteOpen(false);
   };
-  const btn = (label: string, title: string, fn: () => void, cls = '') => (
+  const btn = (label: React.ReactNode, title: string, fn: () => void, cls = '') => (
     <button
       className={`fmt-btn ${cls}`}
       title={title}
+      aria-label={title}
       onMouseDown={(e) => {
         e.preventDefault();
         fn();
@@ -2723,7 +2838,7 @@ function FormatBar({ root, onSmart }: { root: React.RefObject<HTMLDivElement | n
     </button>
   );
   return (
-    <div className="format-bar" style={{ left: Math.max(8, Math.min(pos.x - 120, window.innerWidth - 248)), top: Math.max(8, pos.y - 46) }}>
+    <div className="format-bar" style={{ left: Math.max(8, Math.min(pos.x - 140, window.innerWidth - 288)), top: Math.max(8, pos.y - 46) }}>
       {btn('B', tx('粗體 Ctrl+B'), () => run('bold'), 'b')}
       {btn('I', tx('斜體 Ctrl+I'), () => run('italic'), 'i')}
       {btn('U', tx('底線 Ctrl+U'), () => run('underline'), 'u')}
@@ -2750,6 +2865,7 @@ function FormatBar({ root, onSmart }: { root: React.RefObject<HTMLDivElement | n
         });
       })}
       {btn('⇢', tx('自動連結：前往這個字的主頁面'), onSmart, 'smart-btn')}
+      {onLater && btn(<Emo e="🔖" />, tx('稍後回來：標記選取的文字'), onLater, 'later-btn')}
       {btn('A', tx('文字顏色與背景'), () => setPaletteOpen((v) => !v), 'color')}
       {btn('✕', tx('清除格式'), () => run('removeFormat'))}
       {paletteOpen && (

@@ -310,6 +310,8 @@ export interface EyesObject {
   name: string;
   /** 自動連結 words not linked on this page (在此頁取消連結). */
   smartOff?: string[];
+  /** 稍後回來 on some words: what is to be done, by the id their span carries (data-later). One whose words are gone is not listed. */
+  later?: Record<string, EditTodo>;
   icon: string;
   cover: string;
   description: string;

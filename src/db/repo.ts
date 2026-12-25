@@ -6,6 +6,7 @@ import { dayKey, textLength, readChars } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
 import { saveVersion, versionSig } from './versions';
 import { allBlockIds, allBlocks, markTemplateBlocks, templateByBlocks } from '../lib/blocks';
+import { withoutLaterMarks } from '../lib/sanitize';
 import { removeTemplateCopies } from '../lib/templateCleanup';
 import type {
   Block,
@@ -380,7 +381,7 @@ export function syncBlocks(blocks: Block[], oldT: Block[], newT: Block[]): Block
   // or the template's text followed by what the object filled in).
   let list = blocks;
   const tagged = new Set(list.map((b) => b.tpl).filter(Boolean));
-  const plain = (b: Block) => b.text.trim();
+  const plain = (b: Block) => withoutLaterMarks(b.text).trim();
   let from = 0;
   list = [...list];
   for (const t of oldT) {
