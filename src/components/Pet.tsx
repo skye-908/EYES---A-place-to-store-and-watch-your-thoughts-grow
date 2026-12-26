@@ -1,8 +1,9 @@
 // 桌寵: a small companion over the pages. It can be dragged anywhere, and asked about
 // what is in the space (lib/ask): the answer lists pages and places to jump to.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { create } from 'zustand';
 import { answer, type Answer, type Found, type Tie } from '../lib/ask';
+import { desk, hasDesk } from '../lib/desk';
 import { tx } from '../i18n';
 import { useBackClose } from '../state/backClose';
 import { openObject } from '../state/router';
@@ -26,11 +27,15 @@ interface PetState {
   spaceId: string;
   setOpen: (open: boolean) => void;
 }
-const usePet = create<PetState>((set) => ({ open: false, turns: [], spaceId: '', setOpen: (open) => set({ open }) }));
-export const togglePet = () => usePet.setState((s) => ({ open: !s.open }));
+export const usePet = create<PetState>((set) => ({ open: false, turns: [], spaceId: '', setOpen: (open) => set({ open }) }));
+/** Ctrl J: ask it, wherever it is. */
+export const togglePet = () => {
+  if (hasDesk() && useUI.getState().petDesk) void desk('tell', { looks: null });
+  else usePet.setState((s) => ({ open: !s.open }));
+};
 
 /** Tell an open page to show a block (one just being opened looks for it by itself). */
-function goTo(id: string, blockId?: string) {
+export function goTo(id: string, blockId?: string) {
   if (blockId) sessionStorage.setItem(FOCUS_BLOCK_KEY, blockId);
   usePet.getState().setOpen(false);
   openObject(id);
@@ -40,7 +45,7 @@ function goTo(id: string, blockId?: string) {
 const W = 72;
 const H = 50;
 /** Falls asleep after this long without a tap or a key. */
-const SLEEP_MS = 90_000;
+export const SLEEP_MS = 90_000;
 const AT = 'eyes.pet.at';
 /** Where it stands: how far across and down the room it has (0 to 1), so it fits any window. */
 interface Spot {
@@ -65,7 +70,8 @@ function room() {
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export function Pet() {
-  const on = useUI((s) => s.pet);
+  // (There is one of it: on the desktop, or here.)
+  const on = useUI((s) => s.pet && !(s.petDesk && hasDesk()));
   return on ? <PetOn /> : null;
 }
 
@@ -122,19 +128,8 @@ function PetOn() {
     return () => clearTimeout(t);
   }, [walk]);
 
-  const last = turns[turns.length - 1];
-  // Its eye goes round once for each question, however soon the answer is there.
-  const [searching, setSearching] = useState(false);
-  const asked = last?.id;
-  const answered = useRef(asked);
-  useEffect(() => {
-    if (!asked || asked === answered.current) return;
-    answered.current = asked;
-    setSearching(true);
-    const t = setTimeout(() => setSearching(false), 880);
-    return () => clearTimeout(t);
-  }, [asked]);
-  const talk: PetMood = !open || !last ? 'idle' : !last.a || searching ? 'think' : last.a.kind === 'none' ? 'sad' : 'happy';
+  const searching = useSearching(turns);
+  const talk = moodOf(open, turns, searching);
   const asleep = useAsleep(open);
   const mood: PetMood = drag ? 'idle' : walking ? (walk.left ? 'left' : 'right') : asleep ? 'sleep' : talk;
   const look = useLook(button);
@@ -191,6 +186,25 @@ function PetOn() {
   );
 }
 
+/** Its eye goes round once for each question, however soon the answer is there. */
+export function useSearching(turns: Turn[]): boolean {
+  const [searching, setSearching] = useState(false);
+  const asked = turns[turns.length - 1]?.id;
+  const answered = useRef(asked);
+  useEffect(() => {
+    if (!asked || asked === answered.current) return;
+    answered.current = asked;
+    setSearching(true);
+    const t = setTimeout(() => setSearching(false), 880);
+    return () => clearTimeout(t);
+  }, [asked]);
+  return searching;
+}
+export function moodOf(open: boolean, turns: Turn[], searching: boolean): PetMood {
+  const last = turns[turns.length - 1];
+  return !open || !last ? 'idle' : !last.a || searching ? 'think' : last.a.kind === 'none' ? 'sad' : 'happy';
+}
+
 let asleepNow = false;
 /** Nothing touched for a while (never while it is being talked to). */
 function useAsleep(open: boolean): boolean {
@@ -218,6 +232,9 @@ function useAsleep(open: boolean): boolean {
   return asleep;
 }
 
+/** The eighth of a turn towards a point this far off; straight ahead for one near. */
+export const lookAt = (dx: number, dy: number): Look | null => (Math.hypot(dx, dy) < 70 ? null : (((Math.round((Math.atan2(-dy, dx) * 4) / Math.PI) + 8) % 8) as Look));
+
 /** Towards the mouse; straight ahead when it is near. Undefined where there is no mouse. */
 function useLook(ref: RefObject<HTMLElement | null>): Look | null | undefined {
   const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -227,9 +244,7 @@ function useLook(ref: RefObject<HTMLElement | null>): Look | null | undefined {
     const f = (e: PointerEvent) => {
       const b = ref.current?.getBoundingClientRect();
       if (!b) return;
-      const dx = e.clientX - (b.left + b.width / 2);
-      const dy = e.clientY - (b.top + b.height / 2);
-      setLook(Math.hypot(dx, dy) < 70 ? null : (((Math.round((Math.atan2(-dy, dx) * 4) / Math.PI) + 8) % 8) as Look));
+      setLook(lookAt(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2)));
     };
     window.addEventListener('pointermove', f, { passive: true });
     return () => window.removeEventListener('pointermove', f);
@@ -237,7 +252,10 @@ function useLook(ref: RefObject<HTMLElement | null>): Look | null | undefined {
   return mouse ? look : undefined;
 }
 
-function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood }) {
+const Go = createContext(goTo);
+
+/** `at`: the pet it stands beside (without it, where the style sheet says); `go`: opens a page. */
+export function PetPanel({ at, mood, go = goTo, keyboard }: { at?: { x: number; y: number }; mood: PetMood; go?: typeof goTo; keyboard?: boolean }) {
   const space = useSpace();
   const { setOpen, turns } = usePet();
   const [text, setText] = useState('');
@@ -251,8 +269,8 @@ function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood })
 
   useEffect(() => {
     if (usePet.getState().spaceId !== spaceId) usePet.setState({ spaceId, turns: [] });
-    if (!isMobile()) input.current?.focus();
-  }, [spaceId]);
+    if (keyboard || !isMobile()) input.current?.focus();
+  }, [spaceId, keyboard]);
   // A new question at the top, its answer under it.
   useLayoutEffect(() => {
     const el = list.current;
@@ -272,9 +290,8 @@ function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood })
     usePet.setState((s) => ({ turns: s.turns.map((t) => (t.id === id ? { ...t, a } : t)) }));
   };
 
-  const phone = isMobile();
-  const above = at.y > window.innerHeight / 2;
-  const style = phone
+  const above = !!at && at.y > window.innerHeight / 2;
+  const style = !at || isMobile()
     ? undefined
     : {
         left: clamp(at.x + W - 380, 12, window.innerWidth - 392),
@@ -284,6 +301,7 @@ function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood })
   const examples = recent ? [tx('有沒有提過「{0}」？', recent), tx('「{0}」跟什麼有關？', recent)] : [];
 
   return (
+    <Go.Provider value={go}>
     <section
       className="pet-panel"
       role="dialog"
@@ -350,6 +368,7 @@ function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood })
         </button>
       </form>
     </section>
+    </Go.Provider>
   );
 }
 
@@ -372,11 +391,12 @@ function usePage(id: string) {
 }
 
 function FoundRow({ f, words }: { f: Found; words: string[] }) {
+  const go = useContext(Go);
   const p = usePage(f.id);
   if (!p) return null;
   return (
     <li className="pet-hit">
-      <button className="pet-page" onClick={() => goTo(f.id)}>
+      <button className="pet-page" onClick={() => go(f.id)}>
         <ObjIcon obj={p.obj} type={p.type} size={18} />
         <span className="ellipsis grow">
           <Marked text={p.name} words={words} />
@@ -384,7 +404,7 @@ function FoundRow({ f, words }: { f: Found; words: string[] }) {
         <span className="muted small">{p.type?.name}</span>
       </button>
       {f.places.map((x, i) => (
-        <button key={i} className="pet-place" onClick={() => goTo(f.id, x.blockId)}>
+        <button key={i} className="pet-place" onClick={() => go(f.id, x.blockId)}>
           {x.prop && <b>{x.prop}：</b>}
           <Marked text={x.text} words={words} />
         </button>
@@ -395,11 +415,12 @@ function FoundRow({ f, words }: { f: Found; words: string[] }) {
 }
 
 function TieRow({ t }: { t: Tie }) {
+  const go = useContext(Go);
   const p = usePage(t.id);
   if (!p) return null;
   return (
     <li className="pet-hit">
-      <button className="pet-page" onClick={() => goTo(t.id)}>
+      <button className="pet-page" onClick={() => go(t.id)}>
         <ObjIcon obj={p.obj} type={p.type} size={18} />
         <span className="ellipsis grow">{p.name}</span>
         <span className="muted small">{p.type?.name}</span>

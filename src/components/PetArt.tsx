@@ -1,15 +1,15 @@
 // The 桌寵's looks: a mechanical eye. Its frames are in assets/pet-eye.webp, 8 to a
-// row, each in a cell of 104 by 72, by what the row shows.
+// row, each in a cell of 104 by 72, by what the row shows; its colour is the theme's
+// (lib/petSheet).
 import { useEffect, useState } from 'react';
-import sheet from '../assets/pet-eye.webp';
+import { COLS, petSheet, ROWS } from '../lib/petSheet';
+import { useThemeName } from '../state/looks';
 import { useUI } from '../state/ui';
 
 export type PetMood = 'idle' | 'think' | 'happy' | 'sad' | 'sleep' | 'left' | 'right';
 /** Where it looks, an eighth of a turn each: 0 to the right, 2 up, 4 to the left, 6 down. */
 export type Look = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-const COLS = 8;
-const ROWS = 11;
 const ROW = { ahead: 0, right: 1, left: 2, blink: 3, happy: 4, sad: 7, sleep: 8, around: 9, look: 10 };
 /** The row, the frame in it, and for how long (ms). */
 type Frame = [row: number, col: number, ms: number];
@@ -39,6 +39,16 @@ function idling(glance: boolean): (Frame | [null, null, number])[] {
 
 export function PetArt({ mood = 'idle', look, width = 72 }: { mood?: PetMood; look?: Look | null; width?: number }) {
   const motion = useUI((s) => s.motion);
+  const coarse = useUI((s) => s.emojiStyle === 'pixel');
+  const theme = useThemeName();
+  const [sheet, setSheet] = useState('');
+  useEffect(() => {
+    let on = true;
+    void petSheet(theme, coarse).then((url) => on && setSheet(url));
+    return () => {
+      on = false;
+    };
+  }, [theme, coarse]);
   const [at, setAt] = useState<[number, number] | null>(null);
   useEffect(() => {
     const first = mood === 'idle' ? null : PLAY[mood][0];
@@ -59,12 +69,12 @@ export function PetArt({ mood = 'idle', look, width = 72 }: { mood?: PetMood; lo
   const [r, c] = at ?? (look === undefined || look === null ? [ROW.ahead, 0] : [ROW.look, look]);
   return (
     <span
-      className={`pet-art ${mood}`}
+      className={`pet-art ${mood} ${coarse ? 'coarse' : ''}`}
       aria-hidden="true"
       style={{
         width,
         height: Math.round((width * 72) / 104),
-        backgroundImage: `url("${sheet}")`,
+        backgroundImage: sheet && `url("${sheet}")`,
         backgroundSize: `${COLS * 100}% ${ROWS * 100}%`,
         backgroundPosition: `${(c / (COLS - 1)) * 100}% ${(r / (ROWS - 1)) * 100}%`,
       }}

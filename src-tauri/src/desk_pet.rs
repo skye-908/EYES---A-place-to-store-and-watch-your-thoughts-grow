@@ -1,0 +1,422 @@
+//! The 桌寵 on the desktop: a small see-through window of its own, over other windows.
+//! Its looks and its talk are the web UI's (pet.html, src/components/DeskPet.tsx); here is
+//! what a page cannot do: where the window stands, the mouse outside it, its menu.
+//!
+//! While it is out, closing the main window only hides it: the pet stays, and it can open
+//! the app again. It ends from the pet's menu.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
+
+pub const MAIN: &str = "main";
+pub const PET: &str = "pet";
+/// The window with only the pet in it, and how wide it is with what it says (DeskPet.tsx
+/// and .desk in app.css know the first two too).
+const W: f64 = 104.0;
+const H: f64 = 88.0;
+const OPEN_W: f64 = 396.0;
+const OPEN_H: f64 = 620.0;
+
+#[derive(Default)]
+pub struct Desk {
+    /// From the window's corner to the mouse, while it is held.
+    grab: Mutex<Option<(f64, f64)>>,
+    shut: Mutex<Shut>,
+    open: AtomicBool,
+    quitting: AtomicBool,
+}
+
+/// A rectangle of the screen (physical pixels): left, top, right, bottom.
+type Area = (i32, i32, i32, i32);
+
+/// The nearest place for something of this size that is wholly in the area.
+fn within(area: Area, x: i32, y: i32, w: i32, h: i32) -> (i32, i32) {
+    (x.min(area.2 - w).max(area.0), y.min(area.3 - h).max(area.1))
+}
+
+fn has(area: Area, x: i32, y: i32) -> bool {
+    x >= area.0 && x < area.2 && y >= area.1 && y < area.3
+}
+
+/// The screens, less the taskbar.
+fn screens(win: &WebviewWindow) -> Vec<(Area, f64)> {
+    let area = |m: &tauri::Monitor| {
+        let r = m.work_area();
+        (
+            (r.position.x, r.position.y, r.position.x + r.size.width as i32, r.position.y + r.size.height as i32),
+            m.scale_factor(),
+        )
+    };
+    // The main one first: it is where the pet goes when its own screen is gone.
+    let mut all: Vec<_> = win.primary_monitor().ok().flatten().iter().map(area).collect();
+    all.extend(win.available_monitors().unwrap_or_default().iter().map(area));
+    all
+}
+
+/// The screen a point is on, else the nearest one's.
+fn screen_at(all: &[(Area, f64)], x: i32, y: i32) -> Option<(Area, f64)> {
+    all.iter().find(|(a, _)| has(*a, x, y)).or_else(|| {
+        all.iter().min_by_key(|(a, _)| {
+            let (nx, ny) = within(*a, x, y, 1, 1);
+            i64::from(nx - x).pow(2) + i64::from(ny - y).pow(2)
+        })
+    }).copied()
+}
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+fn pet(app: &AppHandle) -> Result<WebviewWindow, String> {
+    app.get_webview_window(PET).ok_or_else(|| "no-pet".into())
+}
+
+fn spot_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+    Some(app.path().app_config_dir().ok()?.join("desk-pet.json"))
+}
+fn saved_spot(app: &AppHandle) -> Option<(i32, i32)> {
+    serde_json::from_slice(&std::fs::read(spot_file(app)?).ok()?).ok()
+}
+fn save_spot(app: &AppHandle, at: (i32, i32)) {
+    // (Where it stands is not worth an error.)
+    if let Some(f) = spot_file(app) {
+        let _ = f.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(f, serde_json::to_vec(&at).unwrap_or_default());
+    }
+}
+
+pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Bring it out, or put it away. (Async: on Windows a window made in a plain command hangs.)
+#[tauri::command]
+pub async fn desk_pet_show(app: AppHandle, on: bool) -> Result<(), String> {
+    if !on {
+        if let Some(w) = app.get_webview_window(PET) {
+            // Never both gone: there would be no way back in.
+            let hidden = app.get_webview_window(MAIN).is_some_and(|m| !m.is_visible().unwrap_or(true));
+            if hidden {
+                show_main(&app);
+            }
+            w.destroy().map_err(err)?;
+        }
+        return Ok(());
+    }
+    if app.get_webview_window(PET).is_some() {
+        return Ok(());
+    }
+    let desk = app.state::<Desk>();
+    *desk.shut.lock().unwrap() = Shut::default();
+    desk.open.store(false, Ordering::Relaxed);
+    let w = WebviewWindowBuilder::new(&app, PET, WebviewUrl::App("pet.html".into()))
+        .title("EYES")
+        .inner_size(W, H)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build()
+        .map_err(err)?;
+    let saved = saved_spot(&app);
+    place(&w, saved)?;
+    w.show().map_err(err)?;
+    // Again now that the system has settled its size (once more a moment later: some take a while).
+    place(&w, saved)?;
+    std::thread::sleep(Duration::from_millis(250));
+    if !desk.open.load(Ordering::Relaxed) && desk.grab.lock().unwrap().is_none() {
+        place(&w, saved)?;
+    }
+    Ok(())
+}
+
+/// Put it where it was, or a first time in the main screen's corner.
+fn place(w: &WebviewWindow, saved: Option<(i32, i32)>) -> Result<(), String> {
+    let all = screens(w);
+    let screen = match saved {
+        Some(at) => screen_at(&all, at.0, at.1),
+        None => all.first().copied(),
+    };
+    let Some((area, scale)) = screen else { return Ok(()) };
+    let at = saved.unwrap_or((area.2, area.3));
+    let (x, y) = within(area, at.0, at.1, (W * scale) as i32, (H * scale) as i32);
+    let (_, off) = stands(w, SHUT)?;
+    w.set_position(PhysicalPosition::new(x + off.0, y + off.1)).map_err(err)
+}
+
+/// Where the mouse is from the pet's window corner, in the page's pixels.
+#[tauri::command]
+pub fn desk_pet_mouse(app: AppHandle) -> Result<(f64, f64), String> {
+    let w = pet(&app)?;
+    let (m, at, scale) = (w.cursor_position().map_err(err)?, w.outer_position().map_err(err)?, w.scale_factor().map_err(err)?);
+    Ok(((m.x - f64::from(at.x)) / scale, (m.y - f64::from(at.y)) / scale))
+}
+
+/// Take hold of it at a point of its window (the page's pixels; read here, a quick mouse
+/// would be somewhere else already).
+#[tauri::command]
+pub fn desk_pet_hold(app: AppHandle, desk: State<'_, Desk>, x: f64, y: f64) -> Result<(), String> {
+    let scale = pet(&app)?.scale_factor().map_err(err)?;
+    *desk.grab.lock().unwrap() = Some((x * scale, y * scale));
+    Ok(())
+}
+/// Bring it under the mouse; `drop`: and leave it there.
+#[tauri::command]
+pub fn desk_pet_drag(app: AppHandle, desk: State<'_, Desk>, drop: bool) -> Result<(), String> {
+    let w = pet(&app)?;
+    let mut grab = desk.grab.lock().unwrap();
+    let Some((dx, dy)) = *grab else { return Ok(()) };
+    let mouse = w.cursor_position().map_err(err)?;
+    if let Some((area, scale)) = screen_at(&screens(&w), mouse.x as i32, mouse.y as i32) {
+        let (_, off) = stands(&w, desk.shut.lock().unwrap().room)?;
+        let (x, y) = within(area, (mouse.x - dx) as i32 - off.0, (mouse.y - dy) as i32 - off.1, (W * scale) as i32, (H * scale) as i32);
+        w.set_position(PhysicalPosition::new(x + off.0, y + off.1)).map_err(err)?;
+        if drop {
+            save_spot(&app, (x, y));
+        }
+    }
+    if drop {
+        *grab = None;
+    }
+    Ok(())
+}
+
+/// A step to the side; false at the edge of the screen.
+#[tauri::command]
+pub fn desk_pet_step(app: AppHandle, desk: State<'_, Desk>, dx: f64) -> Result<bool, String> {
+    if desk.open.load(Ordering::Relaxed) {
+        return Ok(false);
+    }
+    let w = pet(&app)?;
+    let (at, off) = stands(&w, desk.shut.lock().unwrap().room)?;
+    let Some((area, scale)) = screen_at(&screens(&w), at.0, at.1) else {
+        return Ok(false);
+    };
+    let step = (dx * scale).round() as i32;
+    let to = within(area, at.0 + step, at.1, (W * scale) as i32, (H * scale) as i32).0;
+    w.set_position(PhysicalPosition::new(to + off.0, at.1 + off.1)).map_err(err)?;
+    Ok(to == at.0 + step)
+}
+
+/// Which end of its window the pet is at (as DeskPet.tsx draws it), and how tall that is.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    /// What it says is over the pet, else under it.
+    above: bool,
+    /// The pet at the left end, else the right.
+    left: bool,
+    height: f64,
+}
+/// As DeskPet.tsx begins.
+const SHUT: Room = Room { above: true, left: false, height: H };
+
+/// The shut window: some systems do not let one be as small as the pet.
+#[derive(Clone, Copy)]
+struct Shut {
+    room: Room,
+    /// The pet's own corner on the screen.
+    at: (i32, i32),
+    size: (i32, i32),
+}
+impl Default for Shut {
+    fn default() -> Self {
+        Shut { room: SHUT, at: (0, 0), size: (0, 0) }
+    }
+}
+
+/// A window's corner, for the pet at this end of it to be at `at`.
+fn corner(room: Room, at: (i32, i32), size: (i32, i32), scale: f64) -> (i32, i32) {
+    let px = |n: f64| (n * scale) as i32;
+    (
+        if room.left { at.0 } else { at.0 + px(W) - size.0 },
+        if room.above { at.1 + px(H) - size.1 } else { at.1 },
+    )
+}
+
+/// The pet's corner on the screen, and how far from it the window's is.
+type Stands = ((i32, i32), (i32, i32));
+fn stands(w: &WebviewWindow, room: Room) -> Result<Stands, String> {
+    let (p, s) = (w.outer_position().map_err(err)?, w.outer_size().map_err(err)?);
+    let off = corner(room, (0, 0), (s.width as i32, s.height as i32), w.scale_factor().map_err(err)?);
+    Ok(((p.x - off.0, p.y - off.1), off))
+}
+
+fn room_for(area: Area, scale: f64, at: (i32, i32)) -> Room {
+    let px = |n: f64| (n * scale) as i32;
+    let over = at.1 + px(H) - area.1;
+    let under = area.3 - at.1;
+    let above = over >= under;
+    Room {
+        above,
+        left: at.0 + px(W) - px(OPEN_W) < area.0,
+        height: OPEN_H.min(f64::from(if above { over } else { under }) / scale),
+    }
+}
+
+/// Where there is room for what it says; the pet keeps its place.
+#[tauri::command]
+pub fn desk_pet_room(app: AppHandle, desk: State<'_, Desk>) -> Result<Room, String> {
+    let w = pet(&app)?;
+    let mut shut = desk.shut.lock().unwrap();
+    if !desk.open.load(Ordering::Relaxed) {
+        let s = w.outer_size().map_err(err)?;
+        shut.size = (s.width as i32, s.height as i32);
+        shut.at = stands(&w, shut.room)?.0;
+    }
+    let (area, scale) = screen_at(&screens(&w), shut.at.0, shut.at.1).ok_or("no-screen")?;
+    Ok(room_for(area, scale, shut.at))
+}
+
+/// Open into that room; without one, back to only the pet.
+#[tauri::command]
+pub fn desk_pet_open(app: AppHandle, desk: State<'_, Desk>, room: Option<Room>) -> Result<(), String> {
+    let w = pet(&app)?;
+    let scale = w.scale_factor().map_err(err)?;
+    let mut shut = desk.shut.lock().unwrap();
+    let was = desk.open.swap(room.is_some(), Ordering::Relaxed);
+    let size = match room {
+        Some(room) => {
+            shut.room = room;
+            ((OPEN_W * scale) as i32, (room.height * scale) as i32)
+        }
+        None if was => shut.size,
+        None => return Ok(()),
+    };
+    let (x, y) = corner(shut.room, shut.at, size, scale);
+    w.set_position(PhysicalPosition::new(x, y)).map_err(err)?;
+    w.set_size(PhysicalSize::new(size.0 as u32, size.1 as u32)).map_err(err)?;
+    if room.is_some() {
+        w.set_focus().map_err(err)?;
+    }
+    Ok(())
+}
+
+/// Show a page in the main window.
+#[tauri::command]
+pub fn desk_pet_go(app: AppHandle, to: Value) -> Result<(), String> {
+    show_main(&app);
+    app.emit_to(MAIN, "desk-go", to).map_err(err)
+}
+
+/// From the main window: how things look now, or (`null`) that it is to be asked something.
+#[tauri::command]
+pub fn desk_pet_tell(app: AppHandle, looks: Option<Value>) -> Result<(), String> {
+    match looks {
+        Some(l) => app.emit_to(PET, "desk-looks", l),
+        None => app.emit_to(PET, "desk-ask", ()),
+    }
+    .map_err(err)
+}
+
+/// The words of its menu, in the app's language.
+#[derive(Deserialize)]
+pub struct Words {
+    ask: String,
+    open: String,
+    home: String,
+    quit: String,
+}
+#[tauri::command]
+pub fn desk_pet_menu(app: AppHandle, words: Words) -> Result<(), String> {
+    let item = |id: &str, text: &str| MenuItemBuilder::with_id(id, text).build(&app).map_err(err);
+    let menu = MenuBuilder::new(&app)
+        .items(&[&item("desk-ask", &words.ask)?, &item("desk-open", &words.open)?, &item("desk-home", &words.home)?])
+        .separator()
+        .item(&item("desk-quit", &words.quit)?)
+        .build()
+        .map_err(err)?;
+    pet(&app)?.popup_menu(&menu).map_err(err)
+}
+
+pub fn on_menu(app: &AppHandle, id: &str) {
+    match id {
+        "desk-ask" => {
+            let _ = app.emit_to(PET, "desk-ask", ());
+        }
+        "desk-open" => show_main(app),
+        // The app turns the setting off, and that puts it away.
+        "desk-home" => {
+            show_main(app);
+            let _ = app.emit_to(MAIN, "desk-home", ());
+        }
+        "desk-quit" => {
+            app.state::<Desk>().quitting.store(true, Ordering::Relaxed);
+            // What is being written is saved first.
+            let _ = app.emit("desk-quit", ());
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(700));
+                app.exit(0);
+            });
+        }
+        _ => {}
+    }
+}
+
+pub fn on_window(window: &Window, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else { return };
+    let app = window.app_handle();
+    if app.state::<Desk>().quitting.load(Ordering::Relaxed) {
+        return;
+    }
+    match window.label() {
+        MAIN if app.get_webview_window(PET).is_some() => {
+            api.prevent_close();
+            let _ = window.hide();
+            let _ = app.emit_to(MAIN, "desk-hidden", ());
+        }
+        // (Alt F4 on it: it is put away from its menu or the settings.)
+        PET => api.prevent_close(),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const SCREEN: Area = (0, 0, 1920, 1040);
+
+    #[test]
+    fn stays_on_the_screen() {
+        assert_eq!(within(SCREEN, 5000, -40, 104, 88), (1816, 0));
+        assert_eq!(within(SCREEN, 300, 200, 104, 88), (300, 200));
+    }
+    #[test]
+    fn a_screen_that_is_gone_gives_the_nearest() {
+        let all = [(SCREEN, 1.0), ((1920, 0, 3200, 984), 1.5)];
+        assert_eq!(screen_at(&all, 2000, 10).unwrap().1, 1.5);
+        assert_eq!(screen_at(&all, -900, 500).unwrap().1, 1.0);
+        assert_eq!(screen_at(&all, 9000, 500).unwrap().1, 1.5);
+    }
+    #[test]
+    fn opens_where_there_is_room_and_the_pet_does_not_move() {
+        for (at, above, left) in [((1816, 952), true, false), ((0, 0), false, true), ((10, 900), true, true), ((1500, 100), false, false)] {
+            for scale in [1.0, 1.25, 2.0] {
+                let area = (0, 0, (1920.0 * scale) as i32, (1040.0 * scale) as i32);
+                let at = ((f64::from(at.0) * scale) as i32, (f64::from(at.1) * scale) as i32);
+                let room = room_for(area, scale, at);
+                assert_eq!((room.above, room.left), (above, left));
+                let size = ((OPEN_W * scale) as i32, (room.height * scale) as i32);
+                let (x, y) = corner(room, at, size, scale);
+                let (right, bottom) = (x + size.0, y + size.1);
+                assert!(x >= -1 && y >= -1 && right <= area.2 + 1 && bottom <= area.3 + 1, "{at:?} {scale}: {x} {y} {right} {bottom}");
+                let px = |n: f64| (n * scale) as i32;
+                assert_eq!((if left { x } else { right - px(W) }, if above { bottom - px(H) } else { y }), at);
+            }
+        }
+    }
+}

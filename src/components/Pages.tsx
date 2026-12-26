@@ -1,3 +1,4 @@
+import { hasDesk } from '../lib/desk';
 import { useEffect, useRef, useState } from 'react';
 import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, addTasksToHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
@@ -619,7 +620,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, pet, setPet, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, pet, setPet, petDesk, setPetDesk, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -812,6 +813,14 @@ export function Settings() {
               <input type="checkbox" checked={pet} onChange={(e) => setPet(e.target.checked)} /> {tx('顯示桌寵')}
             </label>
             <p className="muted small">{tx('點一下就能問它某樣東西在哪裡、跟什麼有關，拖拽可以換位置。它只搜尋這台裝置上的資料，不需要網路。')}</p>
+            {hasDesk() && (
+              <>
+                <label className="check-line">
+                  <input type="checkbox" checked={pet && petDesk} disabled={!pet} onChange={(e) => setPetDesk(e.target.checked)} /> {tx('常駐在桌面')}
+                </label>
+                <p className="muted small">{tx('桌寵會離開視窗，待在桌面最上層。這時關掉 EYES 的視窗，EYES 仍會在背景執行；要完全結束，請在桌寵上按右鍵，選「結束 EYES」。')}</p>
+              </>
+            )}
           </section>
 
           <section className="settings-card">

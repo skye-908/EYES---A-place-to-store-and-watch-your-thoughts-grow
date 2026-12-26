@@ -53,6 +53,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    // The app, and the 桌寵's window on the desktop.
+    rolldownOptions: { input: ['index.html', 'pet.html'] },
   },
   test: {
     environment: 'jsdom',

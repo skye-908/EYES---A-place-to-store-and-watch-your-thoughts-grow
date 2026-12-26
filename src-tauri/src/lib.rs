@@ -5,6 +5,8 @@
 //! do itself (see `oauth`).
 
 mod bigfile;
+#[cfg(desktop)]
+mod desk_pet;
 mod oauth;
 #[cfg(windows)]
 mod updates;
@@ -12,6 +14,15 @@ mod updates;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
+    // Opened again while it runs (its window may only be hidden, see desk_pet): show that one.
+    // (It must be the first plugin.)
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| desk_pet::show_main(app)));
+    #[cfg(desktop)]
+    let builder = builder
+        .manage(desk_pet::Desk::default())
+        .on_window_event(desk_pet::on_window)
+        .on_menu_event(|app, e| desk_pet::on_menu(app, e.id().as_ref()));
     #[cfg(windows)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -30,6 +41,26 @@ pub fn run() {
             bigfile::bigfile_close_write,
             bigfile::bigfile_open_read,
             bigfile::bigfile_read,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_show,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_mouse,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_hold,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_drag,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_step,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_room,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_open,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_go,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_tell,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_menu,
             #[cfg(windows)]
             updates::update_status,
             #[cfg(windows)]

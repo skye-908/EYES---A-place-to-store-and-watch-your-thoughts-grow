@@ -4028,3 +4028,100 @@ test('從 PDF 匯入條目: each heading an entry, its fields in the template, i
   // The words are the ones typed, not look-alikes: a search finds them.
   await expect(rows.nth(5)).toHaveText(/外表：藍色頭髮，水藍色的眼睛。/);
 });
+
+test('The loading screen and the 桌寵 are in the theme\'s colours, from the first paint', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('eyes.theme', 'glitch');
+    localStorage.setItem('eyes.pet', 'on');
+  });
+  // Before the app runs: index.html alone.
+  await page.route('**/assets/index-*.js', (r) => r.abort());
+  await page.goto('/#/');
+  const colour = (s: string) => page.locator(s).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await colour('.splash')).toBe('rgb(14, 19, 38)');
+  expect(await colour('.splash-eye')).toBe('rgb(74, 210, 255)');
+  await page.unroute('**/assets/index-*.js');
+  await page.reload();
+  await expect(page.locator('.splash')).toHaveCount(0, { timeout: 15_000 });
+  // The eye: how blue the middle of its first frame is, and how wide the picture.
+  const eye = () =>
+    page.locator('.pet .pet-art').evaluate(async (el) => {
+      const url = getComputedStyle(el).backgroundImage.slice(5, -2);
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, img.width / 8, img.height / 11).data;
+      let [r, b] = [0, 0];
+      for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - px[i + 2]) > 60) (r += px[i]), (b += px[i + 2]);
+      return { width: img.width, blue: b > r * 2 };
+    });
+  await expect.poll(eye).toEqual({ width: 384, blue: true });
+  await page.goto('/#/settings');
+  await page.locator('.theme-choice', { hasText: 'EYES終端' }).click();
+  await expect.poll(eye).toEqual({ width: 384, blue: false });
+  // 表情符號 › 標準: as it was drawn.
+  await page.getByRole('button', { name: '標準', exact: true }).click();
+  await expect.poll(async () => (await eye()).width).toBe(832);
+});
+
+test('桌寵 on the desktop: asked in its own window, what it finds opens in the app', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop', 'There is no desktop on a phone.');
+  await page.goto('/#/');
+  await expect(page.locator('.home')).toBeVisible();
+  const pet = await context.newPage();
+  await pet.setViewportSize({ width: 396, height: 620 });
+  // The native side (src-tauri/src/desk_pet.rs), as far as this page asks it.
+  await pet.addInitScript(() => {
+    const w = window as any;
+    w.calls = [];
+    w.heard = {};
+    let n = 0;
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+    w.__TAURI_INTERNALS__ = {
+      transformCallback: (f: unknown) => ((w[`cb${++n}`] = f), n),
+      invoke: async (cmd: string, args: any) => {
+        if (cmd === 'plugin:event|listen') return (w.heard[args.event] = args.handler);
+        if (cmd === 'desk_pet_mouse') return [-500, 40];
+        w.calls.push([cmd, args]);
+        if (cmd === 'desk_pet_room') return { above: true, left: false, height: 620 };
+        return false;
+      },
+    };
+    w.say = (event: string, payload: unknown) => w[`cb${w.heard[event]}`]({ event, id: 0, payload });
+  });
+  await pet.goto('/pet.html');
+  await expect(pet.locator('.pet')).toBeVisible();
+  expect(await pet.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  const calls = (name: string) => pet.evaluate((n) => (window as any).calls.filter((c: any) => c[0] === n).map((c: any) => c[1]), name);
+
+  // Dragged: the window is moved, and it does not open.
+  const b = (await pet.locator('.pet').boundingBox())!;
+  await pet.mouse.move(b.x + 30, b.y + 20);
+  await pet.mouse.down();
+  await pet.mouse.move(b.x + 10, b.y - 40, { steps: 4 });
+  await pet.mouse.up();
+  await expect.poll(async () => (await calls('desk_pet_drag')).at(-1)).toEqual({ drop: true });
+  await expect(pet.locator('.pet-panel')).toHaveCount(0);
+
+  await pet.locator('.pet').click({ button: 'right' });
+  await expect.poll(async () => (await calls('desk_pet_menu'))[0]?.words.quit).toBe('結束 EYES');
+
+  await pet.locator('.pet').click();
+  await expect(pet.locator('.pet-panel')).toBeVisible();
+  await expect.poll(async () => (await calls('desk_pet_open')).at(-1)).toEqual({ room: { above: true, left: false, height: 620 } });
+  await pet.getByLabel('問題').fill('歡迎來到 EYES');
+  await pet.keyboard.press('Enter');
+  await pet.locator('.pet-page').first().click();
+  await expect.poll(async () => (await calls('desk_pet_go'))[0]?.to?.id).toBeTruthy();
+  await expect(pet.locator('.pet-panel')).toHaveCount(0);
+  await expect.poll(async () => (await calls('desk_pet_open')).at(-1)).toEqual({ room: null });
+
+  // The app changes theme: so does the pet.
+  await pet.evaluate(() => (window as any).say('desk-looks', { theme: 'glitch', emojiStyle: 'pixel', font: 'wenkai', motion: true, spaceId: localStorage.getItem('eyes.space'), lang: 'zh' }));
+  await expect(pet.locator('html')).toHaveAttribute('data-theme', 'glitch');
+});

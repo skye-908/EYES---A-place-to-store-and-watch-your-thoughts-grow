@@ -6,6 +6,7 @@ import { navigate, openObject, useRoute } from './state/router';
 import { useUI } from './state/ui';
 import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
+import { DeskPetLink } from './components/DeskPetLink';
 import { Pet, togglePet } from './components/Pet';
 import { PdfImportHost } from './components/PdfImport';
 import { SearchPalette } from './components/SearchPalette';
@@ -31,29 +32,10 @@ import { DialogHost } from './components/dialogs';
 import { TemplateSheet } from './components/TemplateSheet';
 import { createWithTemplate } from './components/newObject';
 import { lang, tx } from './i18n';
-import { THEMES, themeFor } from './lib/themes';
-
-function useTheme() {
-  const theme = useUI((s) => s.theme);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const name = themeFor(theme, mq.matches);
-      document.documentElement.dataset.theme = name;
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[name].bar);
-    };
-    apply();
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
-  }, [theme]);
-  const font = useUI((s) => s.font);
-  useEffect(() => {
-    document.documentElement.dataset.font = font;
-  }, [font]);
-}
+import { useLooks } from './state/looks';
 
 export default function App() {
-  useTheme();
+  useLooks();
   const { spaceId, setSpace } = useUI();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +73,7 @@ export default function App() {
 function SplashArt({ welcome }: { welcome?: string }) {
   return (
     <div className="splash-art">
-      <img className="splash-eye" src="./splash-eye.png" alt="" />
+      <div className="splash-eye" />
       <div className="splash-bar">
         {/* Continues the bar index.html started: its animation counts from the page load. */}
         <span style={{ animationDelay: `-${Math.round(performance.now())}ms` }} />
@@ -311,6 +293,7 @@ function Shell() {
       </div>
       <MobileNav />
       <Pet />
+      <DeskPetLink />
       <TabsPanel />
       <ObjectContextMenu />
       {searchOpen && <SearchPalette />}

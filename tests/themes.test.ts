@@ -1,6 +1,7 @@
 // @ts-expect-error The app has no Node types; the tests run in Node.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { tint } from '../src/lib/petSheet';
 import { THEMES, themeFor, type ThemeName } from '../src/lib/themes';
 
 const css: string = readFileSync('src/styles/app.css', 'utf8');
@@ -47,5 +48,28 @@ describe('themes', () => {
   it.each(['light', 'glitch', 'mint'] as const)('%s: what is written on a filled button can be read', (name) => {
     const v = vars(name);
     for (const [text, back] of [['--on-solid', '--solid'], ['--on-solid-2', '--solid-2'], ['--on-fab', '--fab']]) expect(contrast(hex(v, text), hex(v, back)), back).toBeGreaterThan(4.5);
+  });
+});
+
+describe('the 桌寵 in a theme', () => {
+  it('turns the green of its eye, and leaves the metal', () => {
+    const px = (r: number, g: number, b: number) => new Uint8ClampedArray([r, g, b, 255]);
+    const green = [110, 200, 30] as const;
+    const as = (theme: Parameters<typeof tint>[1], from: readonly [number, number, number]) => {
+      const p = px(...from);
+      tint(p, theme);
+      return [...p.slice(0, 3)];
+    };
+    expect(as('dark', green)).toEqual([...green]);
+    const [r, g, b] = as('glitch', green);
+    expect(b).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(r); // cyan-blue
+    const mint = as('light', green);
+    expect(mint[2]).toBeGreaterThan(mint[0]);
+    expect(as('glitch', [150, 152, 148])).toEqual([150, 152, 148]);
+  });
+  it('is the same before the app loads (boot-lang.js)', () => {
+    const boot = readFileSync('public/boot-lang.js', 'utf8') as string;
+    for (const [name, t] of Object.entries(THEMES)) expect(boot).toContain(`${name}: '${t.bar}'`);
   });
 });
