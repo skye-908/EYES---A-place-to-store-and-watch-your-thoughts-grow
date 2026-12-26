@@ -56,3 +56,18 @@ describe('稍後回來 on words', () => {
     expect(Object.keys(mergeObject(b, a).later!).sort()).toEqual(['a', 'b']);
   });
 });
+
+describe('how a card shows', () => {
+  it('a set in full, as a line or as a square, and back; its own views stay', async () => {
+    const { cardShow, showCardAs } = await import('../src/lib/blocks');
+    const set = line('s', '', { type: 'set', targetId: 'o', views: [{ id: 'v' }] as Block['views'] });
+    expect(cardShow(set, true)).toBe('inline');
+    const asLine = { ...set, ...showCardAs('line') };
+    expect([asLine.type, cardShow(asLine, true)]).toEqual(['link', 'line']);
+    const asTile = { ...asLine, ...showCardAs('tile') };
+    expect(cardShow(asTile, true)).toBe('tile');
+    const back = { ...asTile, ...showCardAs('inline') };
+    expect([back.type, back.tile, back.views, cardShow(back, true)]).toEqual(['set', undefined, set.views, 'inline']);
+    expect(cardShow(set, false)).toBe('line'); // its target is no set any more
+  });
+});

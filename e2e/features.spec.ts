@@ -3719,3 +3719,55 @@ test('/屬性: a property found by name, or made on the spot, sits in the page a
   if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '屬性', exact: true }).click();
   await expect(panel.locator('.rel-row', { hasText: '心情' })).toHaveCount(1);
 });
+
+test('a set in a page: in full, as a line or as a square, and back', async ({ page }, info) => {
+  const shot = async (n: string) => process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/set-${info.project.name}-${n}.png` }));
+  await newPageTitled(page, '放集合');
+  await slash(page, '內嵌集合');
+  await page.locator('.palette-input input').fill('我的任務');
+  await page.locator('.palette-item').first().click();
+  const full = page.locator('.editor .inline-set');
+  const line = page.locator('.editor .link-card');
+  const tile = page.locator('.editor .tile-card');
+  await expect(full).toHaveCount(1);
+  await page.waitForTimeout(3000);
+  // From its own head.
+  await full.getByRole('button', { name: '顯示方式' }).click();
+  await page.waitForTimeout(300);
+  await shot('1');
+  await page.getByRole('menuitem', { name: '以一行顯示' }).click();
+  await expect(line).toHaveText(/我的任務/);
+  await expect(full).toHaveCount(0);
+  // From the card's menu.
+  const choose = async (card: Locator, how: string) => {
+    if (isMobile(page)) {
+      await hold(page, card, 800);
+      await page.getByRole('toolbar', { name: '已選取的區塊' }).getByRole('button', { name: '更多' }).click();
+    } else await card.click({ button: 'right' });
+    await page.waitForTimeout(300);
+    if (how === '以方塊顯示') await shot('2');
+    await page.getByRole('menuitem', { name: how }).click();
+    if (isMobile(page)) await page.getByRole('button', { name: '結束選取' }).first().click();
+    await page.waitForTimeout(300);
+  };
+  await choose(line, '以方塊顯示');
+  await expect(tile).toHaveCount(1);
+  await page.waitForTimeout(700);
+  await page.reload();
+  await expect(tile).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await choose(tile, '內嵌顯示');
+  await expect(full).toHaveCount(1);
+  await expect(full.locator('.set')).toBeVisible();
+  // A page's card has no such choice.
+  await page.locator('.editor .editable').last().click();
+  await slash(page, '連結到物件');
+  await page.locator('.palette-input input').fill('歡迎來到');
+  await page.locator('.palette-item').first().click();
+  await expect(line).toHaveCount(1);
+  if (!isMobile(page)) {
+    await line.click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: '以方塊顯示' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '內嵌顯示' })).toHaveCount(0);
+  }
+});

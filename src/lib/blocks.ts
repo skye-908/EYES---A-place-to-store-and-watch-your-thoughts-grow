@@ -118,6 +118,20 @@ export function withoutEditTodo(blocks: Block[], id: string): Block[] {
   });
 }
 
+/** How a page's or a set's card shows: a set in full, a line, or a square. */
+export type CardShow = 'inline' | 'line' | 'tile';
+
+/** `isSet`: its target is a set or a collection (only those show in full). */
+export function cardShow(b: Block, isSet: boolean): CardShow {
+  return b.tile ? 'tile' : b.type === 'set' && isSet ? 'inline' : 'line';
+}
+
+/** The change that shows a card another way. (An inline set's own views stay on it, for when it is one again.) */
+export function showCardAs(how: CardShow): Partial<Block> {
+  if (how === 'tile') return { tile: true };
+  return { type: how === 'inline' ? 'set' : 'link', tile: undefined };
+}
+
 /** Every block id, columns included. */
 export function allBlockIds(blocks: Block[]): string[] {
   return allBlocks(blocks).map((b) => b.id);

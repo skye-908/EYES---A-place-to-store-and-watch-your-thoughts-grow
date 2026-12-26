@@ -52,7 +52,7 @@ import { ActivityBlock } from '../Activity';
 import { BookmarkBlock, EmbedBlock, FileBlock, LatexBlock, ObjectListBlock, ProgressBlock, TableBlock, TocBlock, filesToBlocks, pasteLinesInCell, type Patch } from './blocks';
 import { blockViewStore, copyViews } from '../sets/viewStore';
 import { appAlert, appChoose, appConfirm, appPair, appPrompt } from '../dialogs';
-import { allBlocks, doneLater, editTodoName, laterItems, withoutMarks, wordMarks } from '../../lib/blocks';
+import { allBlocks, cardShow, doneLater, editTodoName, laterItems, showCardAs, withoutMarks, wordMarks, type CardShow } from '../../lib/blocks';
 import { TOOLS, useToolbar, type ToolId } from './toolbar';
 import { SharedSection } from '../Shared';
 import { TasksSection } from '../Tasks';
@@ -1767,16 +1767,15 @@ function BlockList({
     return linked || range.toString().trim() ? { range, linked } : null;
   };
 
-  /** A page's or a set's card as a line or as a square (every card among these blocks). */
+  /** A page's or a set's card as a line or as a square, a set in full too (every card among these blocks). */
   const tileItems = (list: Block[]): MenuItem[] => {
     const cards = list.filter((b) => b.type === 'link' || b.type === 'set');
     if (!cards.length) return [];
     const ids = new Set(cards.map((b) => b.id));
-    const show = (tile?: true) => commit(blocksRef.current.map((b) => (ids.has(b.id) ? { ...b, tile } : b)));
-    return [
-      { label: tx('以一行顯示'), icon: '▭', checked: cards.every((b) => !b.tile), onClick: () => show() },
-      { label: tx('以方塊顯示'), icon: '▦', checked: cards.every((b) => b.tile), onClick: () => show(true) },
-    ];
+    const isSet = (b: Block) => isSetTarget(space, b.targetId);
+    // In full: the sets among them; pages stay as they are.
+    const show = (how: CardShow) => commit(blocksRef.current.map((b) => (ids.has(b.id) && (how !== 'inline' || isSet(b)) ? { ...b, ...showCardAs(how) } : b)));
+    return cardShowItems(cards.some(isSet), (how) => cards.every((b) => cardShow(b, isSet(b)) === how), show);
   };
 
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
@@ -2409,6 +2408,7 @@ function TileCard({ targetId, blockId }: { targetId?: string; blockId?: string }
 
 function InlineSet({ block: b, patch }: { block: Block; patch: Patch }) {
   const { objects, typeOf } = useSpace();
+  const showPop = usePopover();
   const targetId = b.targetId;
   const o = targetId ? objects.get(targetId) : undefined;
   const layout = o ? typeOf(o)?.layout : undefined;
@@ -2439,11 +2439,31 @@ function InlineSet({ block: b, patch }: { block: Block; patch: Patch }) {
         <button className="icon-btn small" aria-label={tx('開啟完整頁面')} title={tx('開啟完整頁面')} {...openProps(o.id)}>
           <Icon name="open" size={15} />
         </button>
+        <button className="icon-btn small" aria-label={tx('顯示方式')} title={tx('顯示方式')} aria-haspopup="menu" onClick={showPop.open}>
+          <Icon name="more" size={15} />
+        </button>
+        {showPop.anchor && (
+          <Popover anchor={showPop.anchor} onClose={showPop.close} width={200}>
+            <MenuList onClose={showPop.close} items={cardShowItems(true, (how) => how === 'inline', (how) => patch(showCardAs(how)))} />
+          </Popover>
+        )}
       </div>
       <SetView obj={o} embedded viewStore={own ? blockViewStore(b, patch) : undefined} toolbarExtra={toggle} />
     </div>
   );
 }
+
+const isSetTarget = (space: Pick<ReturnType<typeof useSpace>, 'objects' | 'typeOf'>, id?: string): boolean => {
+  const o = id ? space.objects.get(id) : undefined;
+  const layout = o && space.typeOf(o)?.layout;
+  return layout === 'set' || layout === 'collection';
+};
+
+const cardShowItems = (sets: boolean, on: (how: CardShow) => boolean, show: (how: CardShow) => void): MenuItem[] => [
+  ...(sets ? [{ label: tx('內嵌顯示'), icon: '▤', checked: on('inline'), onClick: () => show('inline') }] : []),
+  { label: tx('以一行顯示'), icon: '▭', checked: on('line'), onClick: () => show('line') },
+  { label: tx('以方塊顯示'), icon: '▦', checked: on('tile'), onClick: () => show('tile') },
+];
 
 /** The inline set's own name, editable in place. */
 function InlineSetName({ id, name, placeholder }: { id: string; name: string; placeholder: string }) {

@@ -3,6 +3,7 @@ import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, addTa
 import { CoverPicker, downscaleImage } from './ObjectPage';
 import { ImageCropper } from './ImageCropper';
 import type { Block, EyesObject, Space } from '../db/schema';
+import { cardShow, showCardAs, type CardShow } from '../lib/blocks';
 import { newId } from '../lib/id';
 import { htmlToText } from '../lib/sanitize';
 import { SLASH_ITEMS } from './editor/blockTypes';
@@ -390,7 +391,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
     el.addEventListener('pointercancel', onUp);
   };
   const add = (b: Block) => changeBlocks((cur) => [...cur, b]);
-  const label = (b: Block): { icon: string; text: string } => {
+  const label = (b: Block): { icon: string; text: string; isSet?: boolean } => {
     if (b.type === 'favorites') return { icon: '⭐', text: tx('我的最愛') };
     if (b.type === 'recent') return { icon: '🕘', text: tx('最近編輯') };
     if (b.type === 'activity') return { icon: '🗓️', text: tx('編輯紀錄') };
@@ -399,7 +400,9 @@ function HomeEditor({ home }: { home: EyesObject }) {
     if (b.type === 'tasks') return { icon: '✅', text: tx('任務') };
     if (b.type === 'set' || b.type === 'link') {
       const o = b.targetId ? space.objects.get(b.targetId) : undefined;
-      return { icon: b.type === 'set' ? '▦' : '↗', text: o ? o.name || tx('未命名') : tx('已刪除的物件') };
+      const layout = o && space.typeOf(o)?.layout;
+      const isSet = layout === 'set' || layout === 'collection';
+      return { icon: isSet ? '▦' : '↗', text: o ? o.name || tx('未命名') : tx('已刪除的物件'), isSet };
     }
     const item = SLASH_ITEMS.find((x) => x.type === b.type);
     const t = htmlToText(b.text).trim();
@@ -437,12 +440,14 @@ function HomeEditor({ home }: { home: EyesObject }) {
             <span className="grow ellipsis">{l.text}</span>
             {(b.type === 'link' || b.type === 'set') && (
               <div className="seg small home-tile-seg" role="group" aria-label={tx('{0} 的顯示方式', l.text)}>
-                <button className={!b.tile ? 'on' : ''} aria-pressed={!b.tile} onClick={() => changeBlocks((cur) => cur.map((x) => (x.id === b.id ? { ...x, tile: undefined } : x)))}>
-                  {b.type === 'set' ? tx('集合') : tx('一行')}
-                </button>
-                <button className={b.tile ? 'on' : ''} aria-pressed={!!b.tile} onClick={() => changeBlocks((cur) => cur.map((x) => (x.id === b.id ? { ...x, tile: true } : x)))}>
-                  {tx('方塊')}
-                </button>
+                {([...(l.isSet ? [['inline', tx('內嵌')]] : []), ['line', tx('一行')], ['tile', tx('方塊')]] as [CardShow, string][]).map(([how, name]) => {
+                  const on = cardShow(b, !!l.isSet) === how;
+                  return (
+                    <button key={how} className={on ? 'on' : ''} aria-pressed={on} onClick={() => changeBlocks((cur) => cur.map((x) => (x.id === b.id ? { ...x, ...showCardAs(how) } : x)))}>
+                      {name}
+                    </button>
+                  );
+                })}
               </div>
             )}
             <button className="icon-btn tiny" aria-label={tx('移除 {0}', l.text)} onClick={() => changeBlocks((cur) => cur.filter((x) => x.id !== b.id))}>

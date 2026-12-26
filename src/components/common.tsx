@@ -420,7 +420,7 @@ const PIXEL_FOR: Record<string, string> = {
   words: '🔢', copy: '📋', bin: '🗑️', restore: '♻️', export: '📤', pin: '📌', back: '⬅️', forward: '➡️', widget: '🧩',
   template: '📑', close: '❌', tabs: '🗂️', star: '⭐', link: '🔗', plus: '➕', edit: '✏️', search: '🔍',
   settings: '⚙️', home: '🏠',
-  '↑': '⬆️', '↓': '⬇️', '⇄': '🔄', '✕': '❌', '☑': '☑️', '▭': '➖', '▦': '🔲', '🗑': '🗑️', '↗': '↗️',
+  '↑': '⬆️', '↓': '⬇️', '⇄': '🔄', '✕': '❌', '☑': '☑️', '▭': '➖', '▦': '🔲', '▤': '📊', '🗑': '🗑️', '↗': '↗️',
   '⧉': '📑', '▶': '▶️', '▸': '▶️', '—': '➖', '⇢': '🔗', '✎': '✏️', '▫️': '⬜',
 };
 export function MenuIcon({ icon }: { icon: string }) {
