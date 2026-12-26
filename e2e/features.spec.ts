@@ -4125,3 +4125,48 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
   await pet.evaluate(() => (window as any).say('desk-looks', { theme: 'glitch', emojiStyle: 'pixel', font: 'wenkai', motion: true, spaceId: localStorage.getItem('eyes.space'), lang: 'zh' }));
   await expect(pet.locator('html')).toHaveAttribute('data-theme', 'glitch');
 });
+
+test('back in a tab: its own pages, then up to the collection, never to a page of another tab', async ({ page }) => {
+  await page.goto('/#/');
+  await page.locator('.home-card, .home-row').filter({ hasText: '我的任務' }).first().click();
+  const title = page.locator('.title-input');
+  await expect(title).toHaveText('我的任務');
+  const set = page.url();
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  const cells = page.locator('.set .grid tbody .name-cell');
+  await expect(cells).toHaveCount(3);
+  const names = (await cells.allTextContents()).map((n) => n.trim());
+  const newTab = async (i: number) => {
+    await longPress(page, `.set .grid tbody tr:nth-child(${i + 1}) .name-cell`);
+    await page.getByRole('menuitem', { name: '在新分頁開啟' }).click();
+    await expect(title).toHaveText(names[i]);
+  };
+  const back = () => (isMobile(page) ? page.evaluate(() => void (window as unknown as { __eyesBack: () => void }).__eyesBack()) : page.getByRole('button', { name: '上一頁' }).click());
+
+  await newTab(0);
+  // Another tab, showing something else, is the page seen last…
+  await page.evaluate(() => (location.hash = '#/graph'));
+  await expect(page.locator('.title-input')).toHaveCount(0);
+  await page.evaluate((h) => (location.hash = h), new URL(set).hash);
+  await expect(title).toHaveText('我的任務');
+  await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
+  await newTab(1);
+  // …and back goes up to the collection, then on, and out at the home page.
+  await back();
+  await expect(title).toHaveText('我的任務');
+  // Down again and back: as in any tab.
+  await page.waitForTimeout(700); // (taps just after a long press are ignored)
+  await cells.nth(2).click();
+  await expect(title).toHaveText(names[2]);
+  await page.getByRole('navigation', { name: '同一集合的物件' }).getByRole('button', { name: '上一個物件' }).click();
+  await expect(title).toHaveText(names[1]);
+  await back();
+  await expect(title).toHaveText(names[2]);
+  await back();
+  await expect(title).toHaveText('我的任務');
+  // Up from where the tab began: not down to the page it came up from.
+  if (isMobile(page)) await back();
+  else await page.keyboard.press('Alt+ArrowLeft');
+  await expect(title.filter({ hasText: '我的任務' })).toHaveCount(0);
+  await expect(title.filter({ hasText: names[1] })).toHaveCount(0);
+});

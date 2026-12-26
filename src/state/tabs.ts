@@ -1,7 +1,9 @@
 // Open pages as tabs. Each tab remembers its page (a hash route) and where it
 // was scrolled to; the active tab follows the address bar. Saved on this device.
 
-import { notePush } from './router';
+import type { Opener } from '../lib/parent';
+import { lastMove, notePush, setTabWay, type Move } from './router';
+import { useBrowse } from './browse';
 import { noteEntry } from './backClose';
 import { create } from 'zustand';
 import { newId } from '../lib/id';
@@ -12,6 +14,25 @@ export interface Tab {
   scroll: number;
   /** The pages gone through to this one (hashes), for the path in the top bar. */
   path?: string[];
+  /** The pages before this one in the tab, for going back: each visit, the latest last. */
+  back?: string[];
+  /** Where it was opened from. */
+  from?: Opener;
+  /** The pages gone up from to this one (not to go round in circles). */
+  below?: string[];
+}
+const DEEPEST = 60;
+
+/** A tab after its page changed. */
+export function stepTab(t: Tab, hash: string, move: Move): Tab {
+  const next = { ...t, hash, scroll: 0, path: stepPath(pathOf(t), hash) };
+  const back = t.back ?? [];
+  const at = move.back ? back.lastIndexOf(hash) : -1;
+  if (at >= 0) return { ...next, back: back.slice(0, at) };
+  // Up from where the tab began.
+  if (move.replace && move.back) return { ...next, path: [hash], back, below: [...(t.below ?? []), t.hash] };
+  if (move.replace) return { ...next, back };
+  return { ...next, back: [...back, t.hash].slice(-DEEPEST), below: [] };
 }
 
 const LONGEST = 20;
@@ -31,7 +52,8 @@ interface TabsState {
   setPanel: (open: boolean) => void;
   /** Keep the active tab on the page the address bar shows. */
   follow: (hash: string) => void;
-  openInNewTab: (hash: string) => void;
+  /** `set`: the set or collection it is opened from. */
+  openInNewTab: (hash: string, set?: string) => void;
   switchTo: (id: string) => void;
   close: (id: string) => void;
   closeOthers: (id: string) => void;
@@ -49,6 +71,8 @@ function load(): { tabs: Tab[]; activeId: string } {
       const active = tabs.find((t) => t.id === raw.activeId) ?? tabs[0];
       if (active) {
         // The address the app was opened at wins over the saved one.
+        // (Only the window loaded again: what was before is still before.)
+        if (active.hash !== current || current === '#/') active.back = active.below = [];
         active.path = stepPath(pathOf(active), current);
         active.hash = current;
         return { tabs, activeId: active.id };
@@ -74,7 +98,9 @@ const scroller = () => document.querySelector<HTMLElement>('.page-scroll');
 function go(hash: string, scroll: number) {
   if (norm(location.hash) !== hash) {
     // Keep the place in the history (for Android's back), not a panel's mark.
-    history.replaceState({ eyesIdx: Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0 }, '', hash);
+    const idx = Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0;
+    history.replaceState({ eyesIdx: idx }, '', hash);
+    notePush(idx, 'page');
     noteEntry();
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
@@ -110,18 +136,21 @@ export const useTabs = create<TabsState>((set, get) => {
       const active = tabs.find((t) => t.id === activeId);
       if (!active || active.hash === h) return;
       update(
-        tabs.map((t) => (t.id === activeId ? { ...t, hash: h, scroll: 0, path: stepPath(pathOf(t), h) } : t)),
+        // (An entry the app did not make: opened at an address, as at the start.)
+        tabs.map((t) => (t.id !== activeId ? t : { ...stepTab(t, h, lastMove()), ...(history.state ? {} : { back: [], below: [] }) })),
         activeId,
       );
     },
-    openInNewTab: (hash) => {
+    openInNewTab: (hash, set) => {
       const tabs = withScroll();
       const { activeId } = get();
-      const tab = { id: newId('tab'), hash: norm(hash), scroll: 0 };
+      const here = norm(location.hash);
+      const { from, ids, setId } = useBrowse.getState();
+      const id = objectId(hash);
+      const tab: Tab = { id: newId('tab'), hash: norm(hash), scroll: 0, from: { page: objectId(here), set: set ?? (id && norm(from) === here && ids.includes(id) ? setId : undefined) } };
       const at = tabs.findIndex((t) => t.id === activeId);
       tabs.splice(at + 1, 0, tab);
       update(tabs, tab.id);
-      // A new tab is its own history entry, so back returns to the tab you came from.
       if (norm(location.hash) !== tab.hash) {
         const idx = (Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0) + 1;
         history.pushState({ eyesIdx: idx }, '', tab.hash);
@@ -161,5 +190,30 @@ export const useTabs = create<TabsState>((set, get) => {
   };
 });
 
+const objectId = (hash: string): string | undefined => {
+  const m = hash.match(/^#\/obj\/([^/]+)/);
+  return m ? decodeURIComponent(m[1]) : undefined;
+};
+
+/** The page above another, by what the space holds (the app shell gives it). */
+let above: (id: string, from: Opener, avoid: Set<string>) => string | null = () => null;
+export const setAbove = (f: typeof above) => void (above = f);
+setTabWay({
+  before: () => {
+    const { tabs, activeId } = useTabs.getState();
+    return tabs.find((t) => t.id === activeId)?.back?.at(-1) ?? null;
+  },
+  above: () => {
+    const { tabs, activeId } = useTabs.getState();
+    const t = tabs.find((x) => x.id === activeId);
+    const id = objectId(location.hash);
+    if (!t || !id) return null;
+    const below = (t.below ?? []).map(objectId).filter((x): x is string => !!x);
+    // (Where it was opened from says nothing about the pages further up.)
+    const up = above(id, below.length ? {} : (t.from ?? {}), new Set(below));
+    return up && objectHash(up);
+  },
+});
+
 export const objectHash = (id: string) => `#/obj/${encodeURIComponent(id)}`;
-export const openInNewTab = (id: string) => useTabs.getState().openInNewTab(objectHash(id));
+export const openInNewTab = (id: string, set?: string) => useTabs.getState().openInNewTab(objectHash(id), set);

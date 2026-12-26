@@ -812,7 +812,7 @@ function RowMenu({ o, container }: { o: EyesObject; container: EyesObject }) {
             onClose={pop.close}
             items={[
               { label: tx('開啟'), icon: 'forward', onClick: () => openObject(o.id) },
-              { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id) },
+              { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id, container.id) },
               { label: o.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },
               ...(container.items
                 ? [{ label: tx('從收藏集移除'), icon: 'close' as const, onClick: () => void removeFromCollection(container.id, [o.id]) }]

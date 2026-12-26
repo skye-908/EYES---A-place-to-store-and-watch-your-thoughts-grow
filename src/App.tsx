@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cleanTemplateCopies, ensureFirstSpace, relinkTemplates } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
-import { navigate, openObject, useRoute } from './state/router';
+import { backButton, navigate, openObject, useRoute } from './state/router';
+import { parentOf } from './lib/parent';
 import { useUI } from './state/ui';
 import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
@@ -25,7 +26,7 @@ import { Icon } from './components/common';
 import { TabsPanel, TabStrip } from './components/TabsPanel';
 import { ReminderScheduler } from './components/Reminders';
 import { ObjectContextMenu } from './components/ObjectOpen';
-import { useTabs } from './state/tabs';
+import { setAbove, useTabs } from './state/tabs';
 import { useBackClose } from './state/backClose';
 import { startAutoSync } from './sync/controller';
 import { DialogHost } from './components/dialogs';
@@ -239,6 +240,32 @@ function Shell() {
     };
   }, []);
 
+  // Back stays in the tab: at its first page, it goes to the one above.
+  const live = useRef(space);
+  live.current = space;
+  useEffect(() => {
+    setAbove((id, from, avoid) => parentOf(id, live.current.objects, live.current.backlinks, from, avoid));
+    // A mouse's back button and Alt ←, which the browser would take over the history of all tabs.
+    const mouse = (e: MouseEvent) => {
+      if (e.button !== 3) return;
+      e.preventDefault();
+      if (e.type === 'mouseup') backButton();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      backButton();
+    };
+    window.addEventListener('mousedown', mouse);
+    window.addEventListener('mouseup', mouse);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('mousedown', mouse);
+      window.removeEventListener('mouseup', mouse);
+      window.removeEventListener('keydown', key);
+    };
+  }, []);
+
   // Collapse the sidebar when the window becomes narrow.
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 900px)');
@@ -322,7 +349,7 @@ function MobileNav() {
   const route = useRoute();
   return (
     <nav className="mobile-nav" aria-label={tx('主要導覽')}>
-      <button aria-label={tx('返回')} onClick={() => history.back()}>
+      <button aria-label={tx('返回')} onClick={() => backButton()}>
         <Icon name="back" size={22} />
       </button>
       <button aria-label={tx('首頁')} className={route.name === 'home' ? 'on' : ''} onClick={() => navigate({ name: 'home' })}>

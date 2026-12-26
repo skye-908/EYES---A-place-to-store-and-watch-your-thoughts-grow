@@ -102,7 +102,7 @@ export function ObjectContextMenu() {
         onClose={hide}
         items={[
           { label: tx('開啟'), icon: 'forward', onClick: () => openObject(o.id) },
-          { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id) },
+          { label: tx('在新分頁開啟'), icon: 'tabs', onClick: () => openInNewTab(o.id, at.container) },
           ...(types.get(o.typeId)?.layout === 'todo' && !o.isTemplate ? [{ label: tx('編輯任務'), icon: 'settings', onClick: () => openTaskDialog({ id: o.id }) }] : []),
           'sep',
           { label: o.isFavorite ? tx('取消最愛') : tx('加入最愛'), icon: 'star', onClick: () => void updateObject(o.id, { isFavorite: !o.isFavorite }) },

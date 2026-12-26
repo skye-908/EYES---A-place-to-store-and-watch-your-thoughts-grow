@@ -19,7 +19,7 @@ import { db } from '../db/db';
 import { allBlocks, withoutMarks } from '../lib/blocks';
 import { saveTextFile, safeFileName } from '../lib/platform';
 import { useSpace } from '../state/space';
-import { navigate, openObject } from '../state/router';
+import { navigate, openObject, pageBack } from '../state/router';
 import { BrowsePanel } from './BrowsePanel';
 import { useUI } from '../state/ui';
 import { COVERS, Cover, EmoText, EmojiPicker, Icon, MenuList, ObjIcon, Popover, coverStyle, relativeTime, usePopover, type MenuItem } from './common';
@@ -517,7 +517,7 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
       void setArchived([obj.id], !obj.isArchived);
       if (!obj.isArchived) {
         ui.showToast(tx('已移到垃圾桶'));
-        history.length > 1 ? history.back() : navigate({ name: 'home' }, true);
+        pageBack();
       }
     },
   });

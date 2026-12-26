@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { EyesObject } from '../db/schema';
 import { updateObject } from '../db/repo';
 import { useSpace } from '../state/space';
-import { navigate, parseHash, useRoute, routeHash } from '../state/router';
+import { backButton, navigate, parseHash, useRoute, routeHash } from '../state/router';
 import { norm, pathOf, stepPath, useTabs } from '../state/tabs';
 import { useUI } from '../state/ui';
 import { Emo, Icon, MenuList, ObjIcon, Popover, relativeTime, usePopover } from './common';
@@ -94,7 +94,7 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
             <Icon name="menu" />
           </button>
         )}
-        <button className="icon-btn hide-mobile" aria-label={tx('上一頁')} onClick={() => history.back()}>
+        <button className="icon-btn hide-mobile" aria-label={tx('上一頁')} onClick={() => backButton()}>
           <Icon name="back" />
         </button>
         <button className="icon-btn hide-mobile" aria-label={tx('下一頁')} onClick={() => history.forward()}>

@@ -64,6 +64,9 @@ export function routeHash(r: Route): string {
  */
 export const historyIndex = (): number => Number((history.state as { eyesIdx?: number } | null)?.eyesIdx) || 0;
 
+// The first entry is the app's too (one without a state was made by going to an address).
+if (!history.state) history.replaceState({ eyesIdx: 0 }, '', location.href);
+
 /**
  * What each entry of the app's history is, by its depth: a page, or a panel /
  * menu / dialog layer (state/backClose). Android's back jumps straight to the
@@ -94,6 +97,7 @@ export function navigate(r: Route, replace = false, dir: 'forward' | 'back' = 'f
   }
   noteEntry();
   direction = dir;
+  replacing = replace;
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
@@ -113,6 +117,15 @@ let shown = location.hash;
 /** The hash a transition is already moving to (popstate and hashchange both fire for one change). */
 let target = shown;
 let direction: 'forward' | 'back' = 'back';
+let replacing = false;
+/** How the shown page was come to (for its tab, see state/tabs). */
+let move: Move = { back: true, replace: false };
+export interface Move {
+  back: boolean;
+  /** In place of the page before, not after it. */
+  replace: boolean;
+}
+export const lastMove = (): Move => move;
 /** The next change brings its own animation (a swipe): no view transition. */
 let instant = false;
 const listeners = new Set<() => void>();
@@ -158,7 +171,10 @@ function onLocation() {
   const next = location.hash;
   const dir = direction;
   direction = 'back'; // a popstate is the back (or forward) button
+  const replace = replacing;
+  replacing = false;
   if (next === target) return;
+  move = { back: dir === 'back', replace };
   target = next;
   // A field being edited saves when it loses the focus; going away does not take it by itself.
   const el = document.activeElement;
@@ -204,30 +220,44 @@ export function navigateInstant(r: Route, replace = false): void {
   navigate(r, replace);
 }
 
+/** The open tab's own way back (state/tabs registers it): the browser's history is all the tabs' together. */
+interface TabWay {
+  /** The page before this one in the tab. */
+  before: () => string | null;
+  /** The page a level above this one, where the tab began at it. */
+  above: () => string | null;
+}
+let way: TabWay = { before: () => null, above: () => null };
+export const setTabWay = (w: TabWay) => void (way = w);
+
 /**
- * What Android's back button does (main.tsx): one step back while there is
- * one, else the home page, and on the home page with nothing before, 'exit'.
+ * One page back in the open tab, never to one seen in another tab. Where the tab began at
+ * this page: to the one above it (its collection first, see lib/parent), else home. On the
+ * home page with nothing before, 'exit'.
  */
+export function pageBack(): 'back' | 'home' | 'exit' {
+  const to = way.before();
+  if (to) {
+    // Back in the history when it is just behind, over the entries of layers closed since.
+    const cur = historyIndex();
+    let j = cur;
+    while (j >= 0 && (kinds[j] === 'layer' || pages[j] === location.hash)) j--;
+    if (j >= 0 && (pages[j] || '#/') === to) jumpBack(j - cur);
+    else navigate(parseHash(to), true, 'back');
+    return 'back';
+  }
+  if (parseHash(location.hash).name === 'home') return 'exit';
+  const up = way.above();
+  navigate(up ? parseHash(up) : { name: 'home' }, true, 'back');
+  return up ? 'back' : 'home';
+}
+
+/** What Android's back button does (main.tsx), and the arrows: an open panel, menu or dialog (or selection mode) closes first. */
 export function backButton(): 'back' | 'home' | 'exit' {
-  // An open panel, menu or dialog (or selection mode) closes first.
-  if (hasOpenLayer()) {
-    // To just under its entry, over any left by panels closed since.
-    jumpBack(topLayerIndex() - 1 - historyIndex());
-    return 'back';
-  }
-  const cur = historyIndex();
-  if (cur > 0) {
-    // The previous page, over the entries of layers closed since.
-    let j = cur - 1;
-    while (j > 0 && kinds[j] === 'layer') j--;
-    jumpBack(j - cur);
-    return 'back';
-  }
-  if (parseHash(location.hash).name !== 'home') {
-    navigate({ name: 'home' }, true);
-    return 'home';
-  }
-  return 'exit';
+  if (!hasOpenLayer()) return pageBack();
+  // To just under its entry, over any left by panels closed since.
+  jumpBack(topLayerIndex() - 1 - historyIndex());
+  return 'back';
 }
 // The end-to-end tests press it.
 (window as unknown as { __eyesBack?: typeof backButton }).__eyesBack = backButton;
