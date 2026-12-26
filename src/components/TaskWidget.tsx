@@ -9,13 +9,14 @@ import { noon } from '../lib/tasks';
 import { hasWidget, setWidget, startWidget, widgetTask } from '../lib/widget';
 import { navigate } from '../state/router';
 import { useSpace } from '../state/space';
+import { useToday } from '../state/today';
 import { useUI } from '../state/ui';
 import { formatDate } from './common';
-import { openTaskDialog, setTab, useCategories, useTasks, useToday } from './Tasks';
+import { openTaskDialog, setTab, useCategories, useTasks } from './Tasks';
 import { lang, tx } from '../i18n';
 
 /** The theme's colours as #rrggbb (Android reads nothing else). */
-function colorsNow(names: string[]): Record<string, string> {
+export function colorsNow(names: string[]): Record<string, string> {
   const el = document.createElement('span');
   document.body.appendChild(el);
   const g = document.createElement('canvas').getContext('2d')!;

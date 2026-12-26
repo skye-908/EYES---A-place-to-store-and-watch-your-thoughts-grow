@@ -61,10 +61,10 @@ export function sharedContent(s: Pick<Share, 'subject' | 'text' | 'files'>): { n
   return { name: short(subject || first || file || tx('已分享項目')), blocks: lines.filter((l) => l.trim()).map((l) => block('text', linked(l))) };
 }
 
-/** Make the page of a share, in this space. Made once, even when the same share comes again. */
-export async function createShared(spaceId: Id, s: Share): Promise<void> {
+/** Make the page of a share, in this space; its name. Made once, even when the same share comes again (''). */
+export async function createShared(spaceId: Id, s: Share): Promise<string> {
   const id = `obj_share_${s.id}`;
-  if (await db.objects.get(id)) return;
+  if (await db.objects.get(id)) return '';
   const { name, url, blocks } = sharedContent(s);
   const files: Block[] = [];
   for (const [i, f] of s.files.entries()) {
@@ -80,4 +80,5 @@ export async function createShared(spaceId: Id, s: Share): Promise<void> {
     { id, name, blocks: body.length ? body : [block('text')], relations: { [KEY]: s.at, ...(url ? { url } : {}) } },
     null,
   );
+  return name;
 }

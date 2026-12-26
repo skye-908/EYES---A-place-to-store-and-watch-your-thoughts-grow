@@ -39,16 +39,15 @@ function idling(glance: boolean): (Frame | [null, null, number])[] {
 
 export function PetArt({ mood = 'idle', look, width = 72 }: { mood?: PetMood; look?: Look | null; width?: number }) {
   const motion = useUI((s) => s.motion);
-  const coarse = useUI((s) => s.emojiStyle === 'pixel');
   const theme = useThemeName();
   const [sheet, setSheet] = useState('');
   useEffect(() => {
     let on = true;
-    void petSheet(theme, coarse).then((url) => on && setSheet(url));
+    void petSheet(theme).then((url) => on && setSheet(url));
     return () => {
       on = false;
     };
-  }, [theme, coarse]);
+  }, [theme]);
   const [at, setAt] = useState<[number, number] | null>(null);
   useEffect(() => {
     const first = mood === 'idle' ? null : PLAY[mood][0];
@@ -69,7 +68,7 @@ export function PetArt({ mood = 'idle', look, width = 72 }: { mood?: PetMood; lo
   const [r, c] = at ?? (look === undefined || look === null ? [ROW.ahead, 0] : [ROW.look, look]);
   return (
     <span
-      className={`pet-art ${mood} ${coarse ? 'coarse' : ''}`}
+      className={`pet-art ${mood}`}
       aria-hidden="true"
       style={{
         width,

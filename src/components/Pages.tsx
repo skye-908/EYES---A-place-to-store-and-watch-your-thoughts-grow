@@ -1,4 +1,5 @@
 import { hasDesk } from '../lib/desk';
+import { GREETING_SLOTS, greetingComma, greetingFor, greetingSlot } from '../lib/greeting';
 import { hasPhonePet } from '../lib/phonePet';
 import { useEffect, useRef, useState } from 'react';
 import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, addTasksToHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
@@ -32,24 +33,8 @@ import { langSetting, setLang, tx, type LangSetting } from '../i18n';
 
 // ---------------------------------------------------------------- home
 
-/** The four times of day for the home page's greeting, and what each says unless changed. */
-export const GREETING_SLOTS = [
-  { label: tx('深夜'), hours: tx('0–5 點'), text: tx('夜深了') },
-  { label: tx('早上'), hours: tx('5–12 點'), text: tx('早安') },
-  { label: tx('下午'), hours: tx('12–18 點'), text: tx('午安') },
-  { label: tx('晚上'), hours: tx('18–24 點'), text: tx('晚安') },
-];
-
 /** The home cover's shape (width : height), the same on every screen, so a cropped picture fits it exactly. */
 export const HOME_COVER_ASPECT = 3;
-
-/** Which of the four times of day an hour is in (深夜, 早上, 下午, 晚上). */
-export const greetingSlot = (hour: number) => (hour < 5 ? 0 : hour < 12 ? 1 : hour < 18 ? 2 : 3);
-
-export function greetingFor(space: Space, hour: number): string {
-  const i = greetingSlot(hour);
-  return space.greetings?.[i]?.trim() || GREETING_SLOTS[i].text;
-}
 
 /** 問候語: the greeting for each time of day, in 空間設定. */
 function GreetingSettings({ space }: { space: Space }) {
@@ -203,7 +188,7 @@ export function Home() {
           <div className="home-head">
             <h1 className="home-greet">
               {greet}
-              {/[，。！？!?,.~～…]$/.test(greet) ? ' ' : tx('，')}
+              {greetingComma(greet)}
               <span className="muted home-space">
                 <SpaceAvatar icon={space.space.icon} size={30} /> {space.space.name}
               </span>
@@ -813,7 +798,7 @@ export function Settings() {
                 <label className="check-line">
                   <input type="checkbox" checked={pet && petDesk} disabled={!pet} onChange={(e) => setPetDesk(e.target.checked)} /> {tx('常駐在手機畫面上')}
                 </label>
-                <p className="muted small">{tx('桌寵會浮在主畫面和其他 App 上面，關掉 EYES 也還在。第一次開啟時，請在手機設定裡允許 EYES「顯示在其他應用程式上層」。拖到畫面下方的 ✕ 可以收起來。')}</p>
+                <p className="muted small">{tx('桌寵會浮在主畫面和其他 App 上面，關掉 EYES 也還在。第一次開啟時，請在手機設定裡允許 EYES「顯示在其他應用程式上層」。拖到畫面下方的 ✕ 會先收起來，下次打開 EYES 再出現。')}</p>
               </>
             )}
             {hasDesk() && (

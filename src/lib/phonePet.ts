@@ -1,13 +1,16 @@
 // The 桌寵 over the phone's other apps: what the app and its native side say to each other
 // (scripts/EyesPet.kt, scripts/android-pet.mjs). The bridge takes nothing, as any frame could
 // call it: sync() makes the app fetch what is wanted from here.
+import { create } from 'zustand';
+import type { Says } from './petSays';
+import type { WidgetArt } from './widgetArt';
+
 export interface PhonePetStatus {
   /** The phone lets EYES show something over other apps. */
   allowed: boolean;
-  /** It was put away on the phone. */
-  away: boolean;
-  /** The look of the picture it has. */
+  /** The look of the picture it has, and which letters. */
   id: string;
+  letters: string;
   /** A page it found, to show here (DeskGo as JSON), or ''. */
   want: string;
 }
@@ -18,15 +21,23 @@ export interface PhonePetWant {
   id: string;
   /** The frames (base64), when it has others. */
   sheet?: string;
-  coarse: boolean;
   motion: boolean;
-  words: { title: string; text: string; ask: string; away: string };
+  words: { title: string; text: string; ask: string; away: string; talk: string };
+  /** What it can say by itself, with the app closed. */
+  says?: Says & { colors: Record<'panel' | 'line' | 'text' | 'accent' | 'on', string> };
+  /** The app's letters for that, when it has others. */
+  letters?: WidgetArt;
+  /** …and to say now, once. */
+  say?: string;
 }
 const w = window as unknown as {
   EyesPet?: { sync: () => void; leave: () => void };
   __eyesPet?: (status: string) => PhonePetWant | null;
 };
 export const hasPhonePet = (): boolean => typeof w.EyesPet?.sync === 'function';
+/** Waiting to be said by the pet over the phone's apps. */
+export const usePhoneSay = create<{ text: string }>(() => ({ text: '' }));
+export const sayOnPhone = (text: string): void => usePhoneSay.setState({ text });
 export const syncPhonePet = (): void => w.EyesPet?.sync();
 /** Out of sight, not closed. */
 export const leaveToPhone = (): void => w.EyesPet?.leave();

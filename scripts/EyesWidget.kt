@@ -71,6 +71,7 @@ object EyesWidget {
     (next.remove("art") as? JSONObject)?.let { EyesArt.set(ctx, it) }
     val left = JSONArray(each(ticks(ctx)).filter { it.optLong("seq") > took })
     prefs(ctx).edit().putString("data", next.toString()).putString("ticks", left.toString()).commit()
+    EyesPet.ticked(ctx, left)
     update(ctx)
   }
 
@@ -82,6 +83,7 @@ object EyesWidget {
     val next = JSONArray(each(ticks(ctx)).filterNot(same))
     next.put(JSONObject().put("id", id).put("daily", daily).put("day", day).put("on", on).put("at", clock()).put("seq", seq))
     prefs(ctx).edit().putString("ticks", next.toString()).putLong("seq", seq).commit()
+    EyesPet.ticked(ctx, next)
     EyesReminders.skip(ctx, if (daily) "$id:$day" else id, on)
     update(ctx)
     page?.get()?.invoke()
@@ -353,8 +355,8 @@ object EyesWidget {
 
 /** The app's letters and icons, drawn by the page (src/lib/widgetArt.ts): a widget has only the system's font. */
 object EyesArt {
-  private class Glyph(val x: Int, val y: Int, val w: Int, val own: Boolean)
-  private class Sheet(val id: String, val size: Float, val up: Float, val height: Int, val picture: Bitmap, val glyphs: Map<String, Glyph>, val icons: Map<String, Bitmap>) {
+  internal class Glyph(val x: Int, val y: Int, val w: Int, val own: Boolean)
+  internal class Sheet(val id: String, val size: Float, val up: Float, val height: Int, val picture: Bitmap, val glyphs: Map<String, Glyph>, val icons: Map<String, Bitmap>) {
     val longest = glyphs.keys.maxOfOrNull { it.length } ?: 1
   }
   /** A letter to set: from the sheet, or (not on it) in the system's font. */
@@ -392,28 +394,32 @@ object EyesArt {
     val id = id(ctx)
     if (id.isEmpty()) return null
     sheet?.let { if (it.id == id) return it }
-    return try {
-      val j = JSONObject(file(ctx).readText())
+    return read(file(ctx), id)?.also { sheet = it }
+  }
+
+  /** The letters kept in a file (the 桌寵 has its own). */
+  internal fun read(from: File, id: String): Sheet? =
+    try {
+      val j = JSONObject(from.readText())
       val g = j.getJSONObject("glyphs")
       val i = j.getJSONObject("icons")
       Sheet(
         id, j.getDouble("size").toFloat(), j.getDouble("up").toFloat(), j.getInt("height"), picture(j.getString("sheet"))!!,
         g.keys().asSequence().associateWith { k -> g.getJSONArray(k).let { Glyph(it.getInt(0), it.getInt(1), it.getInt(2), it.optInt(3) == 1) } },
         i.keys().asSequence().mapNotNull { k -> picture(i.getString(k))?.let { k to it } }.toMap(),
-      ).also { sheet = it }
+      )
     } catch (e: Exception) {
       null
     }
-  }
 
   fun icon(ctx: Context, key: String): Bitmap? = get(ctx)?.icons?.get(key)
 
   /** Text as a picture: `size` in sp, at most `room` dp wide, on up to `lines` lines. */
-  fun text(ctx: Context, text: String, size: Float, color: Int, room: Int, lines: Int = 1, bold: Boolean = false, strike: Boolean = false): Bitmap {
+  fun text(ctx: Context, text: String, size: Float, color: Int, room: Int, lines: Int = 1, bold: Boolean = false, strike: Boolean = false): Bitmap = text(ctx, text, size, color, room, lines, bold, strike, get(ctx))
+  internal fun text(ctx: Context, text: String, size: Float, color: Int, room: Int, lines: Int, bold: Boolean, strike: Boolean, s: Sheet?): Bitmap {
     val m = ctx.resources.displayMetrics
     val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, m)
     val most = maxOf(room * m.density, px * 2)
-    val s = get(ctx)
     val k = if (s == null) 1f else px / s.size
     val own = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = px; this.color = color; isFakeBoldText = bold }
     val height = if (s == null) px * 1.25f else s.height * k

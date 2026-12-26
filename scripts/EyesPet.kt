@@ -1,6 +1,7 @@
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -29,6 +30,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
@@ -45,17 +47,24 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
+import org.json.JSONArray
 import org.json.JSONObject
 
 // The 桌寵 over the phone's other apps (see scripts/android-pet.mjs, src/lib/phonePet.ts).
@@ -63,15 +72,31 @@ import org.json.JSONObject
 // EyesPetService draws it, in a process of its own (":pet") with no web page in it: small, and
 // it stays when EYES is closed. A tap opens EyesPetPanel, a see-through page of the app where
 // it is asked; that one is in the app's process, where the notes can be read.
-// The two sides only share files (EyesPet.dir): what the app wants, the pet's picture, and
-// whether it was put away on the phone.
+// The two sides only share files (EyesPet.dir): what the app wants, the pet's picture, what it
+// can say (with the app's letters for it), and whether it was put away on the phone.
 
 object EyesPet {
   const val AWAY = "app.eyes.PET_AWAY"
+  /** What to say now, on the intent that starts it. */
+  const val SAY = "say"
   fun dir(ctx: Context) = File(ctx.filesDir, "eyes-pet").apply { mkdirs() }
   private fun config(ctx: Context) = File(dir(ctx), "config.json")
   fun away(ctx: Context) = File(dir(ctx), "away")
   fun sheet(ctx: Context) = File(dir(ctx), "sheet")
+  fun letters(ctx: Context) = File(dir(ctx), "letters")
+  private fun ticks(ctx: Context) = File(dir(ctx), "ticks.json")
+
+  /** What was ticked in the widget and EYES has not taken yet (a file: the pet is in another process). */
+  fun ticked(ctx: Context, list: JSONArray) = try {
+    write(ticks(ctx), list.toString().toByteArray())
+  } catch (e: java.io.IOException) {
+    // (It would ask about a task that is done.)
+  }
+  fun ticksLeft(ctx: Context): JSONArray = try {
+    JSONArray(ticks(ctx).readText())
+  } catch (e: Exception) {
+    JSONArray()
+  }
 
   fun allowed(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
@@ -91,21 +116,32 @@ object EyesPet {
     part.renameTo(file)
   }
 
-  /** From the page: on or off, the picture when it is another one, and the words. */
+  /** From the page: on or off, the picture and the letters when they are others, the words. */
   fun set(ctx: Context, next: JSONObject) {
-    val had = look(ctx)
+    val before = wanted(ctx)
     val picture = next.optString("sheet")
     next.remove("sheet")
-    if (picture.isNotEmpty()) write(sheet(ctx), Base64.decode(picture, Base64.DEFAULT)) else next.put("id", had)
+    if (picture.isNotEmpty()) write(sheet(ctx), Base64.decode(picture, Base64.DEFAULT)) else next.put("id", before?.optString("id") ?: "")
+    val art = next.remove("letters") as? JSONObject
+    if (art != null) write(letters(ctx), art.toString().toByteArray())
+    next.put("letters", art?.optString("id") ?: before?.optString("letters") ?: "")
+    if (!next.has("says")) before?.optJSONObject("says")?.let { next.put("says", it) }
+    val say = next.remove("say") as? String
     val on = next.optBoolean("on")
     if (!on) away(ctx).delete()
     write(config(ctx), next.toString().toByteArray())
-    if (on && !away(ctx).exists()) start(ctx) else ctx.stopService(Intent(ctx, EyesPetService::class.java))
+    if (on && !away(ctx).exists()) start(ctx, say) else ctx.stopService(Intent(ctx, EyesPetService::class.java))
   }
 
-  fun start(ctx: Context) {
+  /** EYES is opened: one that was put away on the phone is back. */
+  fun opened(ctx: Context) {
+    if (away(ctx).delete() && wanted(ctx)?.optBoolean("on") == true) start(ctx)
+  }
+
+  fun start(ctx: Context, say: String? = null) {
     if (!allowed(ctx) || !sheet(ctx).exists()) return
     val intent = Intent(ctx, EyesPetService::class.java)
+    if (!say.isNullOrEmpty()) intent.putExtra(SAY, say)
     try {
       if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent) else ctx.startService(intent)
     } catch (e: Exception) {
@@ -113,7 +149,15 @@ object EyesPet {
     }
   }
 
-  fun status(ctx: Context): JSONObject = JSONObject().put("allowed", allowed(ctx)).put("away", away(ctx).exists()).put("id", look(ctx))
+  fun status(ctx: Context): JSONObject = JSONObject().put("allowed", allowed(ctx)).put("id", look(ctx)).put("letters", wanted(ctx)?.optString("letters") ?: "")
+
+  /** EYES itself is what is on the screen. (The pet is in a process of its own.) */
+  fun inside(ctx: Context): Boolean = try {
+    ctx.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
+      .any { it.processName == ctx.packageName && it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND }
+  } catch (e: Exception) {
+    false
+  }
 
   /** Known only inside the app: what opens a page in it comes from its own panel. */
   fun key(ctx: Context): String {
@@ -131,10 +175,48 @@ class EyesPetReceiver : BroadcastReceiver() {
   }
 }
 
+/** What it says by itself, picked with the app closed: the same as src/lib/petSays.ts. */
+object EyesSays {
+  class Say(val text: String, val to: JSONObject?)
+  /** Tests set these. */
+  internal var clock: () -> Long = System::currentTimeMillis
+  internal var random: () -> Float = { Random.nextFloat() }
+  private var last = ""
+
+  private fun each(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+  private fun lines(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }
+  private fun say(o: JSONObject) = Say(o.optString("text"), o.optJSONObject("to"))
+
+  fun pick(says: JSONObject, ticks: JSONArray): Say? {
+    val now = Calendar.getInstance().apply { timeInMillis = clock() }
+    val day = String.format(Locale.ROOT, "%04d-%02d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH))
+    val weekday = "${now.get(Calendar.DAY_OF_WEEK) - 1}"
+    val daily = each(says.optJSONArray("daily")).filter { t ->
+      // Ticked in the widget, with EYES closed.
+      val tick = each(ticks).lastOrNull { it.optString("id") == t.optString("id") && it.optString("day") == day }
+      t.optString("days").contains(weekday) && !(tick?.optBoolean("on") ?: lines(t.optJSONArray("did")).contains(day))
+    }
+    val hour = now.get(Calendar.HOUR_OF_DAY)
+    val greet = lines(says.optJSONArray("greet")).getOrNull(if (hour < 5) 0 else if (hour < 12) 1 else if (hour < 18) 2 else 3)
+    return one(listOf(daily.map(::say), each(says.optJSONArray("later")).map(::say), each(says.optJSONArray("shared")).map(::say), listOfNotNull(greet).map { Say(it, null) }))
+  }
+  fun back(says: JSONObject): Say? = one(listOf(lines(says.optJSONArray("back")).map { Say(it, null) }))
+
+  /** One of the kinds there is something of, then one of it; another than last time if there is one. */
+  private fun one(kinds: List<List<Say>>): Say? {
+    val other = kinds.map { k -> k.filter { it.text != last } }.filter { it.isNotEmpty() }
+    val from = other.ifEmpty { kinds.filter { it.isNotEmpty() } }
+    if (from.isEmpty()) return null
+    val any = { n: Int -> (random() * n).toInt().coerceIn(0, n - 1) }
+    val kind = from[any(from.size)]
+    return kind[any(kind.size)].also { last = it.text }
+  }
+}
+
 /** The eye: frames of 104 by 72, 8 to a row (as in src/components/PetArt.tsx). */
 @SuppressLint("ViewConstructor")
 class EyesPetView(ctx: Context) : View(ctx) {
-  private val paint = Paint()
+  private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
   private val from = Rect()
   private val to = Rect()
   private val clock = Handler(Looper.getMainLooper())
@@ -178,22 +260,22 @@ class EyesPetView(ctx: Context) : View(ctx) {
     }
   }
 
-  fun use(next: Bitmap?, coarse: Boolean) {
+  fun use(next: Bitmap?) {
     picture = next
-    paint.isFilterBitmap = !coarse
-    paint.isAntiAlias = !coarse
     invalidate()
   }
 
   fun feel(next: String) {
-    if (next == mood && running) return
+    if (next == mood) return
     mood = next
     left.clear()
-    run(running)
+    clock.removeCallbacks(step)
+    if (running) step.run()
   }
 
   /** (Nothing is drawn while the screen is off.) */
   fun run(on: Boolean) {
+    if (on == running) return
     running = on
     clock.removeCallbacks(step)
     if (on) step.run()
@@ -209,6 +291,32 @@ class EyesPetView(ctx: Context) : View(ctx) {
   }
 }
 
+/** What it says, in a bubble with its corner towards the pet, and the way to ask it. */
+@SuppressLint("ViewConstructor")
+class EyesPetBubble(ctx: Context, text: Bitmap, ask: Bitmap, colors: JSONObject?, said: String, askWord: String, onText: (() -> Unit)?, onAsk: () -> Unit) : LinearLayout(ctx) {
+  private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
+  private fun shape(fill: Int, line: Int, round: Int) = GradientDrawable().apply { setColor(fill); cornerRadius = dp(round).toFloat(); if (line != 0) setStroke(maxOf(1, dp(1)), line) }
+
+  init {
+    orientation = VERTICAL
+    setPadding(dp(14), dp(12), dp(14), dp(12))
+    background = shape(EyesWidget.parse(colors?.optString("panel"), 0xFF374914.toInt()), EyesWidget.parse(colors?.optString("line"), 0xFF4D5A52.toInt()), 16)
+    contentDescription = said
+    addView(ImageView(ctx).apply {
+      setImageBitmap(text)
+      contentDescription = said
+      if (onText != null) setOnClickListener { onText() }
+    }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    addView(FrameLayout(ctx).apply {
+      background = shape(EyesWidget.parse(colors?.optString("accent"), 0xFF54A724.toInt()), 0, 10)
+      setPadding(dp(14), dp(8), dp(14), dp(8))
+      contentDescription = askWord
+      addView(ImageView(ctx).apply { setImageBitmap(ask) }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+      setOnClickListener { onAsk() }
+    }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10); gravity = Gravity.END })
+  }
+}
+
 class EyesPetService : Service() {
   private val main = Handler(Looper.getMainLooper())
   private val windows get() = getSystemService(WindowManager::class.java)
@@ -219,6 +327,11 @@ class EyesPetService : Service() {
   private var shownAsForeground = false
   private var asked = false
   private var motion = true
+  /** Of the bubble, and what is not about its moving (see `calm`). */
+  private val talk = Handler(Looper.getMainLooper())
+  private var says: JSONObject? = null
+  private var words = JSONObject()
+  private var letters: EyesArt.Sheet? = null
 
   private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
   private val wide get() = dp(W)
@@ -241,6 +354,7 @@ class EyesPetService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
+    intent?.getStringExtra(EyesPet.SAY)?.let { line -> talk.post { say(EyesSays.Say(line, null)) } }
     return START_STICKY
   }
 
@@ -271,12 +385,12 @@ class EyesPetService : Service() {
       // Started again by the phone itself, which may not allow it yet: once it is on the screen.
       if (!shownAsForeground && !asked) {
         asked = true
-        main.postDelayed({ if (eye != null) foreground(want) }, 1500)
+        talk.postDelayed({ if (eye != null) foreground(want) }, 1500)
       }
     }
   }
 
-  /** Put away on the phone: it stays away until it is turned on in EYES. */
+  /** Put away on the phone: it stays away until EYES is opened again. */
   private fun putAway() {
     try {
       EyesPet.away(this).writeText("1")
@@ -304,6 +418,7 @@ class EyesPetService : Service() {
   }
   private fun hide(yes: Boolean) {
     val v = eye ?: return
+    if (yes) hush()
     v.visibility = if (yes) View.INVISIBLE else View.VISIBLE
     main.removeCallbacks(calm)
     calm.run()
@@ -313,7 +428,13 @@ class EyesPetService : Service() {
 
   private val screen = object : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+      if (intent.action == Intent.ACTION_USER_PRESENT) {
+        // Unlocked: once the screen under it is there.
+        talk.postDelayed({ if (awake && bubble == null) says?.let(EyesSays::back)?.let(::say) }, 700)
+        return
+      }
       awake = intent.action == Intent.ACTION_SCREEN_ON
+      if (!awake) hush()
       calm.run()
     }
   }
@@ -327,18 +448,21 @@ class EyesPetService : Service() {
       null
     } ?: return false
     motion = want.optBoolean("motion", true) && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
-    val words = want.optJSONObject("words") ?: JSONObject()
+    words = want.optJSONObject("words") ?: JSONObject()
+    says = want.optJSONObject("says")
+    want.optString("letters").let { id -> if (id.isNotEmpty() && id != letters?.id) letters = EyesArt.read(EyesPet.letters(this), id) }
     val had = eye
     val v = had ?: EyesPetView(this)
     v.still = !motion
-    v.use(b, want.optBoolean("coarse"))
+    v.use(b)
     v.contentDescription = words.optString("title")
     if (had == null) {
       v.setPadding(dp(PAD), dp(PAD), dp(PAD), dp(PAD))
-      val p = layout(wide, high, 0)
+      // (Told of each touch beside it, though not where: something is being done on the phone.)
+      val p = layout(wide, high, WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
       v.setOnTouchListener(::touch)
       // (As a screen reader presses it.)
-      v.setOnClickListener { ask() }
+      v.setOnClickListener { tapped() }
       val spot = home(p)
       p.x = spot.first
       p.y = spot.second
@@ -350,7 +474,7 @@ class EyesPetService : Service() {
       eye = v
       at = p
       awake = getSystemService(PowerManager::class.java).isInteractive
-      registerReceiver(screen, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
+      registerReceiver(screen, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) })
     }
     calm.run()
     return true
@@ -360,6 +484,9 @@ class EyesPetService : Service() {
     val v = eye ?: return
     eye = null
     main.removeCallbacksAndMessages(null)
+    talk.removeCallbacksAndMessages(null)
+    hush()
+    adrift = null
     v.run(false)
     drop(v)
     hideBin()
@@ -422,52 +549,194 @@ class EyesPetService : Service() {
     // (Another size of things on the screen, too.)
     p.width = wide
     p.height = high
+    hush()
+    adrift = null
     val (x, y) = home(p)
     move(x, y)
   }
 
   // ---- what it does by itself
 
-  private val sleep = Runnable { eye?.feel("sleep") }
+  /** Where it was before it began to drift. */
+  private var adrift: Pair<Int, Int>? = null
+  private val calling get() = eye?.let { awake && it.visibility == View.VISIBLE } ?: false
+
+  /** Its eye closes for a while, now and then. */
+  private val rest = object : Runnable {
+    override fun run() {
+      val v = eye ?: return
+      if (v.mood == "left" || v.mood == "right") return again(1000)
+      if (v.mood == "sleep") {
+        v.feel("idle")
+        again(40_000L + Random.nextLong(70_000))
+      } else {
+        v.feel("sleep")
+        again(30_000L + Random.nextLong(45_000))
+      }
+    }
+    private fun again(ms: Long) {
+      main.postDelayed(this, ms)
+    }
+  }
   private val stroll = object : Runnable {
     override fun run() {
       val p = at ?: return
       val v = eye ?: return
-      if (v.mood == "sleep") return
+      if (adrift != null) return
       val x = home(p).first + ((Random.nextFloat() - 0.5f) * dp(150)).roundToInt()
       val by = x.coerceIn(0, maxOf(0, room().first - p.width)) - p.x
-      if (abs(by) >= dp(14)) walk(p.x, by) else main.postDelayed(this, pause())
+      if (v.mood == "idle" && abs(by) >= dp(14)) glide(p.x + by, p.y, abs(by) / resources.displayMetrics.density * 30, false) { main.postDelayed(this, pause()) }
+      else main.postDelayed(this, pause())
     }
   }
   private fun pause() = 14_000L + Random.nextLong(18_000)
-  private fun walk(start: Int, by: Int) {
+
+  /** To a place; `ease`: quick at first. */
+  private fun glide(x: Int, y: Int, ms: Float, ease: Boolean, then: () -> Unit) {
     val p = at ?: return
-    val began = android.os.SystemClock.uptimeMillis()
-    val ms = abs(by) / resources.displayMetrics.density * 30
-    eye?.feel(if (by < 0) "left" else "right")
+    val (x0, y0) = p.x to p.y
+    val began = SystemClock.uptimeMillis()
+    if (abs(x - x0) > dp(6)) eye?.feel(if (x < x0) "left" else "right")
     main.post(object : Runnable {
       override fun run() {
         if (eye == null) return
-        val t = ((android.os.SystemClock.uptimeMillis() - began) / ms).coerceAtMost(1f)
-        move(start + (by * t).roundToInt(), p.y)
-        if (t < 1f) main.postDelayed(this, 33) else {
+        val t = ((SystemClock.uptimeMillis() - began) / maxOf(1f, ms)).coerceAtMost(1f)
+        val k = if (ease) 1 - (1 - t) * (1 - t) else t
+        move(x0 + ((x - x0) * k).roundToInt(), y0 + ((y - y0) * k).roundToInt())
+        if (t < 1f) main.postDelayed(this, if (ease) 16 else 33) else {
           eye?.feel("idle")
-          main.postDelayed(stroll, pause())
+          then()
         }
       }
     })
   }
 
-  /** Nothing touched it for now: awake a while, then asleep. */
+  /** Nothing touched for some minutes: slowly over the screen, now this way, now that. */
+  private val drift = object : Runnable {
+    private var x = 0f
+    private var y = 0f
+    private var way = 0.0
+    private var before = 0L
+    override fun run() {
+      val p = at ?: return
+      val v = eye ?: return
+      // (Not in the middle of a stroll.)
+      if (adrift == null && (v.mood == "left" || v.mood == "right")) {
+        main.postDelayed(this, 1000)
+        return
+      }
+      val now = SystemClock.uptimeMillis()
+      if (adrift == null) {
+        adrift = p.x to p.y
+        x = p.x.toFloat()
+        y = p.y.toFloat()
+        way = Random.nextDouble(Math.PI * 2)
+        before = now
+      }
+      val far = DRIFT * resources.displayMetrics.density * minOf(200L, now - before) / 1000f
+      before = now
+      if (v.mood != "sleep") {
+        way += (Random.nextDouble() - 0.5) * 0.1
+        x += (cos(way) * far).toFloat()
+        y += (sin(way) * far).toFloat()
+        val (w, h) = room()
+        val (mx, my) = (w - p.width).toFloat() to (h - p.height).toFloat()
+        // Off the edges.
+        if (x < 0 || x > mx) way = Math.PI - way
+        if (y < 0 || y > my) way = -way
+        x = x.coerceIn(0f, maxOf(0f, mx))
+        y = y.coerceIn(0f, maxOf(0f, my))
+        if (x.roundToInt() != p.x || y.roundToInt() != p.y) move(x.roundToInt(), y.roundToInt())
+      }
+      main.postDelayed(this, 40)
+    }
+  }
+
+  /** Something was touched, or it was: awake, back in its place, and from now on by itself again. */
   private val calm: Runnable = Runnable {
     main.removeCallbacksAndMessages(null)
     val v = eye ?: return@Runnable
-    val on = awake && v.visibility == View.VISIBLE
-    v.run(on)
+    v.run(calling)
     v.feel("idle")
-    if (!on || !motion) return@Runnable
-    main.postDelayed(sleep, 90_000)
+    if (!calling || bubble != null) return@Runnable
+    val from = adrift
+    val p = at
+    if (from != null && p != null) {
+      val far = hypot((from.first - p.x).toFloat(), (from.second - p.y).toFloat()) / resources.displayMetrics.density
+      return@Runnable glide(from.first, from.second, (far * 2.2f).coerceIn(200f, 900f), true) {
+        adrift = null
+        alone()
+      }
+    }
+    alone()
+  }
+  private fun alone() {
+    if (!motion) return
+    main.postDelayed(rest, 60_000L + Random.nextLong(60_000))
     main.postDelayed(stroll, pause())
+    main.postDelayed(drift, DRIFT_AFTER)
+  }
+
+  // ---- what it says
+
+  private var bubble: EyesPetBubble? = null
+  private var hushed = -1000L
+  private val quiet = Runnable {
+    hush()
+    calm.run()
+  }
+
+  private fun say(what: EyesSays.Say) {
+    val p = at ?: return
+    if (!calling || held || what.text.isEmpty()) return
+    hush()
+    val word = words.optString("talk").ifEmpty { "?" }
+    val c = says?.optJSONObject("colors")
+    val (w, h) = room()
+    val most = (minOf(w - dp(24), dp(300)) - dp(28)) / resources.displayMetrics.density
+    val ink = EyesWidget.parse(c?.optString("text"), 0xFF68B327.toInt())
+    val b = EyesPetBubble(
+      this,
+      EyesArt.text(this, if (what.to == null) what.text else "${what.text} ›", 15f, ink, most.toInt(), 6, false, false, letters),
+      EyesArt.text(this, word, 14f, EyesWidget.parse(c?.optString("on"), Color.WHITE), 200, 1, false, false, letters),
+      c, what.text, word,
+      what.to?.let { to -> { quiet.run(); open(to) } },
+    ) { quiet.run(); ask() }
+    b.measure(View.MeasureSpec.makeMeasureSpec(w - dp(16), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST))
+    val l = layout(b.measuredWidth, b.measuredHeight, WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+    // Over it, or under where there is no room; its end at the pet's.
+    val over = p.y - l.height
+    l.x = (if (p.x + p.width / 2 > w / 2) p.x + p.width - dp(PAD) - l.width else p.x + dp(PAD)).coerceIn(0, maxOf(0, w - l.width))
+    l.y = if (over >= 0) over else p.y + p.height
+    b.setOnTouchListener { _, e ->
+      if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) quiet.run()
+      false
+    }
+    try {
+      windows.addView(b, l)
+    } catch (e: Exception) {
+      return
+    }
+    bubble = b
+    calm.run()
+    talk.postDelayed(quiet, SAY_MS)
+  }
+
+  private fun hush() {
+    val b = bubble ?: return
+    bubble = null
+    hushed = SystemClock.uptimeMillis()
+    talk.removeCallbacks(quiet)
+    drop(b)
+  }
+
+  private fun open(to: JSONObject) {
+    val where = JSONObject(to.toString()).put("spaceId", says?.optString("spaceId") ?: "")
+    try {
+      startActivity(EyesPetPanel.page(this, where.toString()))
+    } catch (e: Exception) {
+      // (Not from here on this phone.)
+    }
   }
 
   // ---- touched
@@ -477,12 +746,26 @@ class EyesPetService : Service() {
   private var fromX = 0
   private var fromY = 0
   private var held = false
+  private var wasAsleep = false
+
+  /** Tapped: only woken; asked at once in EYES; anywhere else it says something first. */
+  private fun tapped() {
+    if (wasAsleep || SystemClock.uptimeMillis() - hushed < 500) return calm.run()
+    val what = if (EyesPet.inside(this)) null else says?.let { EyesSays.pick(it, EyesPet.ticksLeft(this)) }
+    if (what != null) say(what) else ask()
+  }
 
   private fun touch(v: View, e: MotionEvent): Boolean {
     val p = at ?: return false
+    if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+      if (!held && bubble == null) calm.run()
+      return false
+    }
     when (e.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         main.removeCallbacksAndMessages(null)
+        wasAsleep = eye?.mood == "sleep"
+        if (bubble != null) hush()
         eye?.feel("idle")
         downX = e.rawX
         downY = e.rawY
@@ -494,6 +777,7 @@ class EyesPetService : Service() {
         if (!held && hypot(e.rawX - downX, e.rawY - downY) < ViewConfiguration.get(this).scaledTouchSlop) return true
         if (!held) {
           held = true
+          adrift = null
           showBin()
         }
         move(fromX + (e.rawX - downX).roundToInt(), fromY + (e.rawY - downY).roundToInt())
@@ -518,8 +802,8 @@ class EyesPetService : Service() {
           places.edit().putFloat("x", p.x / maxOf(1f, (w - p.width).toFloat())).putFloat("y", p.y / maxOf(1f, (h - p.height).toFloat())).apply()
           calm.run()
         } else {
-          calm.run()
-          if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+          if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick() else calm.run()
+          wasAsleep = false
         }
         held = false
       }
@@ -528,8 +812,9 @@ class EyesPetService : Service() {
   }
 
   private fun ask() {
+    main.removeCallbacksAndMessages(null)
     eye?.feel("think")
-    main.postDelayed({ if (eye?.mood == "think") calm.run() }, 4000)
+    main.postDelayed(calm, 4000)
     try {
       startActivity(EyesPetPanel.intent(this))
     } catch (e: Exception) {
@@ -582,6 +867,11 @@ class EyesPetService : Service() {
     const val W = 72 + 2 * PAD
     const val H = 50 + 2 * PAD
     const val BIN = 56
+    /** Nothing touched for this long, and it drifts; so far in a second (dp). */
+    const val DRIFT_AFTER = 300_000L
+    const val DRIFT = 14f
+    /** A bubble nobody touches. */
+    const val SAY_MS = 10_000L
     const val NOTE = 7301
   }
 }
@@ -626,9 +916,7 @@ class EyesPetPanel : Activity() {
     @JavascriptInterface
     fun go(to: String) {
       main.post {
-        val intent = Intent(this@EyesPetPanel, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (to.isNotEmpty() && to.length < 1000) intent.setAction("app.eyes.PET_GO").putExtra("eyesPet", to).putExtra("eyesPetKey", EyesPet.key(this@EyesPetPanel))
-        startActivity(intent)
+        startActivity(page(this@EyesPetPanel, to))
         shut()
       }
     }
@@ -757,6 +1045,10 @@ class EyesPetPanel : Activity() {
   companion object {
     const val PAGE = "http://tauri.localhost/pet.html"
     const val CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data: blob:; frame-src 'none'"
+    /** EYES, at a page ('' = only the app). */
+    fun page(ctx: Context, to: String): Intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+      if (to.isNotEmpty() && to.length < 1000) setAction("app.eyes.PET_GO").putExtra("eyesPet", to).putExtra("eyesPetKey", EyesPet.key(ctx))
+    }
     fun intent(ctx: Context): Intent = Intent(ctx, EyesPetPanel::class.java).setAction("app.eyes.PET_ASK").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
   }
 }

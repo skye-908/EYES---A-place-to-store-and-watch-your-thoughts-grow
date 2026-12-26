@@ -7159,9 +7159,6 @@ html:not(.font-ready) .splash-text {
   flex: none;
   background-repeat: no-repeat;
 }
-.pet-art.coarse {
-  image-rendering: pixelated;
-}
 .pet .pet-art {
   filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.3));
   animation: pet-float 3.2s ease-in-out infinite;
@@ -7352,6 +7349,50 @@ html:not(.font-ready) .splash-text {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* What it says by itself. */
+.pet-say {
+  position: fixed;
+  z-index: 35;
+  width: max-content;
+  max-width: min(290px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  animation: pet-say-in 0.18s ease-out;
+}
+.pet-say-text {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  line-height: 1.55;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.pet-say-text {
+  cursor: pointer;
+}
+button.pet-say-text span {
+  color: var(--accent);
+}
+@keyframes pet-say-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+[data-motion='off'] .pet-say {
+  animation: none;
+}
 /* On the desktop, in a window of its own: nothing but the pet, and its talk beside it. */
 html.desk,
 .desk body {
@@ -7502,6 +7543,22 @@ html.desk,
   bottom: auto;
   top: 84px;
   max-height: calc(100vh - 92px);
+}
+.desk .pet-say {
+  position: absolute;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.desk .at-right .pet-say {
+  right: 10px;
+}
+.desk .at-left .pet-say {
+  left: 10px;
+}
+.desk .above .pet-say {
+  bottom: 84px;
+}
+.desk .below .pet-say {
+  top: 84px;
 }
 /* Over a phone's other apps: the panel at the bottom, a tap beside it shuts it. */
 .phone-pet {

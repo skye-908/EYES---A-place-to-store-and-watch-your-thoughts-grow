@@ -46,6 +46,14 @@ pub fn run() {
             #[cfg(desktop)]
             desk_pet::desk_pet_mouse,
             #[cfg(desktop)]
+            desk_pet::desk_pet_rest,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_inside,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_float,
+            #[cfg(desktop)]
+            desk_pet::desk_pet_back,
+            #[cfg(desktop)]
             desk_pet::desk_pet_hold,
             #[cfg(desktop)]
             desk_pet::desk_pet_drag,

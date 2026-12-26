@@ -1,36 +1,46 @@
 // The app's side of the 桌寵 outside it (on the desktop, or over the phone's other apps):
 // brings it out and keeps its looks in step, and opens what it found.
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { lang, tx } from '../i18n';
 import { desk, hasDesk, hear, type DeskGo, type DeskLooks } from '../lib/desk';
 import { petSheetData } from '../lib/petSheet';
-import { answerPhonePet, hasPhonePet, syncPhonePet } from '../lib/phonePet';
+import type { Says } from '../lib/petSays';
+import { answerPhonePet, hasPhonePet, syncPhonePet, usePhoneSay, type PhonePetWant } from '../lib/phonePet';
+import { widgetArt, type WidgetArt } from '../lib/widgetArt';
 import { useThemeName } from '../state/looks';
+import { navigate } from '../state/router';
 import { useUI } from '../state/ui';
 import { goTo } from './Pet';
+import { useSays } from './PetSays';
+import { setTab } from './Tasks';
+import { colorsNow } from './TaskWidget';
 
 export function DeskPetLink() {
   return hasDesk() ? <Link /> : hasPhonePet() ? <PhoneLink /> : null;
 }
 
-/** Show what it found. */
+/** Show what it found, or spoke of. */
 function show(to: DeskGo) {
   // Past the title screen, if it is still there.
   if (document.querySelector('.splash.title')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   if (to.spaceId && to.spaceId !== useUI.getState().spaceId) useUI.getState().setSpace(to.spaceId);
-  goTo(to.id, to.blockId);
+  if (to.view === 'tasks') {
+    setTab('daily');
+    navigate({ name: 'tasks' });
+  } else goTo(to.id, to.blockId, to.markId);
 }
 
 /** On a phone: it stands over the other apps, drawn by the native side (lib/phonePet). */
 function PhoneLink() {
   const out = useUI((s) => s.pet && s.petDesk);
   const theme = useThemeName();
-  const coarse = useUI((s) => s.emojiStyle === 'pixel');
   const motion = useUI((s) => s.motion);
-  const id = `1|${theme}|${coarse}`;
-  const now = useRef({ out, coarse, motion, id });
-  now.current = { out, coarse, motion, id };
+  const id = `2|${theme}`;
+  const now = useRef({ out, motion, id });
+  now.current = { out, motion, id };
   const sheet = useRef({ id: '', data: '' });
+  /** What it can say, and the letters for it. */
+  const talk = useRef<{ says: PhonePetWant['says']; letters?: WidgetArt; say: string }>({ says: undefined, say: '' });
   /** Turned on just now: the phone's setting for it is opened once (`there`: it is on the screen). */
   const asking = useRef<'' | 'ask' | 'asked' | 'there'>('');
   useEffect(() => {
@@ -47,13 +57,6 @@ function PhoneLink() {
   useEffect(
     () =>
       answerPhonePet((s) => {
-        const off = (why?: string) => {
-          // (After this answer.)
-          setTimeout(() => {
-            useUI.getState().setPetDesk(false);
-            if (why) useUI.getState().showToast(why);
-          });
-        };
         if (s.want) {
           try {
             const to = JSON.parse(s.want) as DeskGo;
@@ -62,28 +65,36 @@ function PhoneLink() {
             /* not a page */
           }
         }
-        const { out, coarse, motion, id } = now.current;
-        const words = { title: tx('EYES 桌寵'), text: tx('點桌寵就能問；拖到下方的 ✕ 可以收起來'), ask: tx('問桌寵'), away: tx('收起來') };
-        const answer = { on: out, id, coarse, motion, words };
+        const { out, motion, id } = now.current;
+        const words = { title: tx('EYES 桌寵'), text: tx('點桌寵聽它說話或問它；拖到下方的 ✕ 會先收起來，下次打開 EYES 再出現'), ask: tx('詢問 EYE-WIT'), away: tx('收起來'), talk: tx('詢問 EYE-WIT') };
+        const answer: PhonePetWant = { on: out, id, motion, words };
         if (!out) return answer;
-        if (s.away) {
-          off();
-          return { ...answer, on: false };
-        }
         if (!s.allowed) {
           if (asking.current === 'ask') {
             asking.current = 'asked';
             return { ...answer, on: false, ask: true };
           }
           // Back from the phone's setting without it (or it was taken back later).
-          if (asking.current !== 'asked' && document.visibilityState === 'visible') off(tx('手機還沒有允許 EYES 顯示在其他應用程式上層，桌寵先留在 EYES 裡。'));
+          if (asking.current !== 'asked' && document.visibilityState === 'visible')
+            // (After this answer.)
+            setTimeout(() => {
+              useUI.getState().setPetDesk(false);
+              useUI.getState().showToast(tx('手機還沒有允許 EYES 顯示在其他應用程式上層，桌寵先留在 EYES 裡。'));
+            });
           return { ...answer, on: false };
         }
         asking.current = '';
-        if (s.id === id) return answer;
         // Its picture in this look first.
-        if (sheet.current.id !== id) return null;
-        return { ...answer, sheet: sheet.current.data };
+        if (s.id !== id && sheet.current.id !== id) return null;
+        const { says, letters, say } = talk.current;
+        talk.current.say = '';
+        return {
+          ...answer,
+          ...(s.id === id ? {} : { sheet: sheet.current.data }),
+          ...(says ? { says } : {}),
+          ...(letters && letters.id !== s.letters ? { letters } : {}),
+          ...(say ? { say } : {}),
+        };
       }),
     [],
   );
@@ -91,7 +102,7 @@ function PhoneLink() {
     let on = true;
     syncPhonePet();
     if (out)
-      petSheetData(theme, coarse)
+      petSheetData(theme)
         .then((data) => {
           if (!on) return;
           sheet.current = { id, data };
@@ -101,7 +112,41 @@ function PhoneLink() {
     return () => {
       on = false;
     };
-  }, [out, theme, coarse, motion, id]);
+  }, [out, theme, motion, id]);
+  return out ? <PhoneSays talk={talk.current} /> : null;
+}
+
+/** Hands over what it can say, in the app's letters, each time that changes. */
+function PhoneSays({ talk }: { talk: { says: PhonePetWant['says']; letters?: WidgetArt; say: string } }) {
+  const says = useSays();
+  const text = useMemo(() => JSON.stringify(says), [says]);
+  const say = usePhoneSay((s) => s.text);
+  const theme = useThemeName();
+  const font = useUI((s) => s.font);
+  const pixel = useUI((s) => s.emojiStyle === 'pixel');
+  useEffect(() => {
+    let old = false;
+    const send = async () => {
+      const s = JSON.parse(text) as Says;
+      const all = [...s.daily, ...s.later, ...s.shared].map((x) => x.text);
+      const letters = await widgetArt([...all, ...s.greet, ...s.back, tx('詢問 EYE-WIT'), '›', say], [], pixel, getComputedStyle(document.body).fontFamily, 'pet');
+      if (old) return;
+      const c = colorsNow(['panel', 'line-strong', 'text', 'solid', 'on-solid']);
+      talk.says = { ...s, colors: { panel: c.panel, line: c['line-strong'], text: c.text, accent: c.solid, on: c['on-solid'] } };
+      talk.letters = letters;
+      if (say) {
+        talk.say = say;
+        usePhoneSay.setState({ text: '' });
+      }
+      syncPhonePet();
+    };
+    // What it is to say now does not wait.
+    const t = setTimeout(() => void send(), say ? 50 : 700);
+    return () => {
+      old = true;
+      clearTimeout(t);
+    };
+  }, [text, say, theme, font, pixel, talk]);
   return null;
 }
 

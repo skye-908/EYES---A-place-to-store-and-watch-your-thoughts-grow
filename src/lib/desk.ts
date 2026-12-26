@@ -1,5 +1,6 @@
 // The 桌寵 on the desktop: what its window and the main one say to each other
 // (src-tauri/src/desk_pet.rs).
+import type { SayGo } from './petSays';
 import { isTauri } from './platform';
 
 /** There is a desktop for it to stand on. */
@@ -23,10 +24,8 @@ export function hear<T>(event: string, f: (x: T) => void): () => void {
   };
 }
 
-/** A page to show in the main window. */
-export interface DeskGo {
-  id: string;
-  blockId?: string;
+/** What to show in the main window. */
+export interface DeskGo extends SayGo {
   spaceId: string;
 }
 /** What the pet's window takes over from the app as it changes. */

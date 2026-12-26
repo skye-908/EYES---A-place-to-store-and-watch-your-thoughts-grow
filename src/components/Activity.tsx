@@ -10,7 +10,7 @@ import { useSpace } from '../state/space';
 import { EmoText, Icon, ObjIcon } from './common';
 import { openProps } from './ObjectOpen';
 import { displayName } from './sets/SetView';
-import { useToday } from './Tasks';
+import { useToday } from '../state/today';
 import { TopBar } from './TopBar';
 import { lang, tx } from '../i18n';
 

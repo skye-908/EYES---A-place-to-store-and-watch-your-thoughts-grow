@@ -5,15 +5,16 @@ import { create } from 'zustand';
 import { answer, type Answer, type Found, type Tie } from '../lib/ask';
 import type { Counted } from '../lib/stats';
 import { desk, hasDesk } from '../lib/desk';
-import { hasPhonePet } from '../lib/phonePet';
+import { hasPhonePet, sayOnPhone } from '../lib/phonePet';
 import { tx } from '../i18n';
 import { useBackClose } from '../state/backClose';
 import { openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { isMobile, useUI } from '../state/ui';
-import { FOCUS_BLOCK_KEY } from './EditTodos';
+import { FOCUS_BLOCK_KEY, FOCUS_MARK_KEY } from './EditTodos';
 import { Icon, ObjIcon } from './common';
 import { displayName } from './sets/SetView';
+import { SayBubble } from './PetSays';
 import { PetArt, type Look, type PetMood } from './PetArt';
 
 interface Turn {
@@ -27,9 +28,20 @@ interface PetState {
   /** Kept while the app is open, for the space it is about. */
   turns: Turn[];
   spaceId: string;
+  /** What it says by itself, here in the app. */
+  said: string;
   setOpen: (open: boolean) => void;
 }
-export const usePet = create<PetState>((set) => ({ open: false, turns: [], spaceId: '', setOpen: (open) => set({ open }) }));
+export const usePet = create<PetState>((set) => ({ open: false, turns: [], spaceId: '', said: '', setOpen: (open) => set({ open, said: '' }) }));
+const standsOut = () => useUI.getState().petDesk && (hasDesk() || hasPhonePet());
+/** Have it say something, wherever it is; false when there is no pet. */
+export function petSay(text: string): boolean {
+  if (!useUI.getState().pet) return false;
+  if (standsOut() && hasPhonePet()) sayOnPhone(text);
+  else if (!standsOut()) usePet.setState({ said: text });
+  else return false;
+  return true;
+}
 /** Ctrl J: ask it, wherever it is. */
 export const togglePet = () => {
   if (hasDesk() && useUI.getState().petDesk) void desk('tell', { looks: null });
@@ -37,8 +49,10 @@ export const togglePet = () => {
 };
 
 /** Tell an open page to show a block (one just being opened looks for it by itself). */
-export function goTo(id: string, blockId?: string) {
+export function goTo(id: string, blockId?: string, markId?: string) {
   if (blockId) sessionStorage.setItem(FOCUS_BLOCK_KEY, blockId);
+  if (markId) sessionStorage.setItem(FOCUS_MARK_KEY, markId);
+  else sessionStorage.removeItem(FOCUS_MARK_KEY);
   usePet.getState().setOpen(false);
   openObject(id);
   if (blockId) window.dispatchEvent(new Event('eyes:reveal'));
@@ -78,7 +92,7 @@ export function Pet() {
 }
 
 function PetOn() {
-  const { open, setOpen, turns } = usePet();
+  const { open, setOpen, turns, said } = usePet();
   const [spot, setSpot] = useState(savedSpot);
   const [, resized] = useState(0);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -99,7 +113,7 @@ function PetOn() {
 
   // A short stroll near its place now and then.
   useEffect(() => {
-    if (open || drag) return;
+    if (open || drag || said) return;
     let t: ReturnType<typeof setTimeout>;
     const next = () => {
       t = setTimeout(
@@ -121,7 +135,7 @@ function PetOn() {
     };
     next();
     return () => clearTimeout(t);
-  }, [open, drag, spot]);
+  }, [open, drag, spot, said]);
   const [walking, setWalking] = useState(false);
   useEffect(() => {
     if (!walk.ms) return;
@@ -183,6 +197,17 @@ function PetOn() {
       >
         <PetArt mood={mood} look={look} width={W} />
       </button>
+      {said && !open && (
+        <SayBubble
+          say={{ text: said }}
+          ask={() => setOpen(true)}
+          close={() => usePet.setState({ said: '' })}
+          style={{
+            ...(at.x + W / 2 > window.innerWidth / 2 ? { right: clamp(window.innerWidth - at.x - W, 10, window.innerWidth) } : { left: clamp(at.x, 10, window.innerWidth) }),
+            ...(at.y > window.innerHeight / 2 ? { bottom: window.innerHeight - at.y + 8 } : { top: at.y + H + 8 }),
+          }}
+        />
+      )}
       {open && <PetPanel at={at} mood={talk} />}
     </>
   );

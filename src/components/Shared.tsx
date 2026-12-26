@@ -1,18 +1,21 @@
 // 已分享項目: what was shared to EYES from other apps. A tool of the home page with a page
 // of its own, like 繼續編輯 (not an object: nothing can link to it). Each item is a page.
 import { useEffect, useMemo } from 'react';
-import { setArchived } from '../db/repo';
+import { setArchived, updateObject } from '../db/repo';
 import type { EyesObject } from '../db/schema';
 import { createShared, sharedAt, takeOffShared } from '../db/shared';
 import { allBlocks } from '../lib/blocks';
 import { fileKind } from '../lib/files';
 import { htmlToText } from '../lib/sanitize';
+import { savedLine } from '../lib/petSays';
 import { onShares } from '../lib/share';
 import { navigate } from '../state/router';
 import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
 import { EmoText, Icon, MenuList, ObjIcon, Popover, relativeTime, usePopover } from './common';
+import { appPrompt } from './dialogs';
 import { openProps } from './ObjectOpen';
+import { petSay } from './Pet';
 import { TopBar } from './TopBar';
 import { useFile } from './useFile';
 import { tx } from '../i18n';
@@ -32,8 +35,10 @@ export function ShareReceiver() {
     () =>
       onShares(
         async (s) => {
-          await createShared(spaceId, s);
+          const name = await createShared(spaceId, s);
           openShared();
+          // (The 桌寵 says it, where there is one; what is missing is said in any case.)
+          if (name && petSay(savedLine(name)) && !s.skipped) return;
           useUI.getState().showToast(s.skipped ? tx('已存到「已分享項目」，{0} 個檔案讀不到或太大（上限 100 MB）', s.skipped) : tx('已存到「已分享項目」'));
         },
         () => useUI.getState().showToast(tx('分享的內容沒有存成功，下次開啟時會再試')),
@@ -73,6 +78,14 @@ function Row({ obj }: { obj: EyesObject }) {
           <MenuList
             onClose={menu.close}
             items={[
+              {
+                label: tx('重新命名'),
+                icon: 'edit',
+                onClick: () =>
+                  void appPrompt(tx('新的名稱'), obj.name, { title: tx('重新命名') }).then((n) => {
+                    if (n?.trim()) void updateObject(obj.id, { name: n.trim() });
+                  }),
+              },
               {
                 label: tx('從這裡移除（保留頁面）'),
                 icon: 'check',

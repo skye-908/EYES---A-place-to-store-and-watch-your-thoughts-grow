@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 
@@ -22,13 +22,29 @@ const H: f64 = 88.0;
 const OPEN_W: f64 = 396.0;
 const OPEN_H: f64 = 620.0;
 
-#[derive(Default)]
 pub struct Desk {
     /// From the window's corner to the mouse, while it is held.
     grab: Mutex<Option<(f64, f64)>>,
     shut: Mutex<Shut>,
     open: AtomicBool,
+    /// Where it was before it began to drift.
+    origin: Mutex<Option<(i32, i32)>>,
+    /// When the main window was last left (`None`: it is in front).
+    left: Mutex<Option<Instant>>,
     quitting: AtomicBool,
+}
+
+impl Default for Desk {
+    fn default() -> Self {
+        Desk {
+            grab: Mutex::default(),
+            shut: Mutex::default(),
+            open: AtomicBool::new(false),
+            origin: Mutex::new(None),
+            left: Mutex::new(None),
+            quitting: AtomicBool::new(false),
+        }
+    }
 }
 
 /// A rectangle of the screen (physical pixels): left, top, right, bottom.
@@ -116,6 +132,7 @@ pub async fn desk_pet_show(app: AppHandle, on: bool) -> Result<(), String> {
     }
     let desk = app.state::<Desk>();
     *desk.shut.lock().unwrap() = Shut::default();
+    *desk.origin.lock().unwrap() = None;
     desk.open.store(false, Ordering::Relaxed);
     let w = WebviewWindowBuilder::new(&app, PET, WebviewUrl::App("pet.html".into()))
         .title("EYES")
@@ -158,12 +175,80 @@ fn place(w: &WebviewWindow, saved: Option<(i32, i32)>) -> Result<(), String> {
     w.set_position(PhysicalPosition::new(x + off.0, y + off.1)).map_err(err)
 }
 
-/// Where the mouse is from the pet's window corner, in the page's pixels.
+/// Where the mouse is from the pet's window corner, in the page's pixels; and on the screen.
 #[tauri::command]
-pub fn desk_pet_mouse(app: AppHandle) -> Result<(f64, f64), String> {
+pub fn desk_pet_mouse(app: AppHandle) -> Result<(f64, f64, f64, f64), String> {
     let w = pet(&app)?;
     let (m, at, scale) = (w.cursor_position().map_err(err)?, w.outer_position().map_err(err)?, w.scale_factor().map_err(err)?);
-    Ok(((m.x - f64::from(at.x)) / scale, (m.y - f64::from(at.y)) / scale))
+    Ok(((m.x - f64::from(at.x)) / scale, (m.y - f64::from(at.y)) / scale, m.x, m.y))
+}
+
+/// How long nothing was touched (seconds), mouse or keyboard, and whether the screen is
+/// locked, where the system tells.
+#[tauri::command]
+pub fn desk_pet_rest() -> (Option<f64>, bool) {
+    #[cfg(windows)]
+    return (system::idle(), system::locked());
+    #[cfg(not(windows))]
+    (None, false)
+}
+
+#[cfg(windows)]
+mod system {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    struct LastInput {
+        size: u32,
+        time: u32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetLastInputInfo(info: *mut LastInput) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTickCount() -> u32;
+    }
+    #[link(name = "wtsapi32")]
+    extern "system" {
+        fn WTSQuerySessionInformationW(server: *mut c_void, session: u32, class: i32, out: *mut *mut c_void, bytes: *mut u32) -> i32;
+        fn WTSFreeMemory(memory: *mut c_void);
+    }
+
+    pub fn idle() -> Option<f64> {
+        let mut last = LastInput { size: std::mem::size_of::<LastInput>() as u32, time: 0 };
+        // SAFETY: `last` is a LASTINPUTINFO with its size set.
+        unsafe { (GetLastInputInfo(&mut last) != 0).then(|| f64::from(GetTickCount().wrapping_sub(last.time)) / 1000.0) }
+    }
+
+    pub fn locked() -> bool {
+        const CURRENT_SESSION: u32 = u32::MAX;
+        const SESSION_INFO_EX: i32 = 25;
+        // WTSINFOEXW: Level (u32), then at 8 SessionId, SessionState and at 16 SessionFlags: 0 = locked.
+        const FLAGS_AT: usize = 16;
+        let (mut out, mut bytes) = (std::ptr::null_mut::<c_void>(), 0u32);
+        // SAFETY: on success `out` is a buffer of `bytes` bytes, freed after it is read.
+        unsafe {
+            if WTSQuerySessionInformationW(std::ptr::null_mut(), CURRENT_SESSION, SESSION_INFO_EX, &mut out, &mut bytes) == 0 || out.is_null() {
+                return false;
+            }
+            let at = out.cast::<u8>();
+            let locked = bytes as usize >= FLAGS_AT + 4 && at.cast::<u32>().read_unaligned() == 1 && at.add(FLAGS_AT).cast::<i32>().read_unaligned() == 0;
+            WTSFreeMemory(out);
+            locked
+        }
+    }
+}
+
+/// EYES itself is what is being used: in front now, or until this press on the pet.
+#[tauri::command]
+pub fn desk_pet_inside(app: AppHandle, desk: State<'_, Desk>) -> bool {
+    let Some(w) = app.get_webview_window(MAIN) else { return false };
+    if !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false) {
+        return false;
+    }
+    w.is_focused().unwrap_or(false) || desk.left.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(600))
 }
 
 /// Take hold of it at a point of its window (the page's pixels; read here, a quick mouse
@@ -189,6 +274,8 @@ pub fn desk_pet_drag(app: AppHandle, desk: State<'_, Desk>, drop: bool) -> Resul
             save_spot(&app, (x, y));
         }
     }
+    // It belongs where it is put.
+    *desk.origin.lock().unwrap() = None;
     if drop {
         *grab = None;
     }
@@ -210,6 +297,52 @@ pub fn desk_pet_step(app: AppHandle, desk: State<'_, Desk>, dx: f64) -> Result<b
     let to = within(area, at.0 + step, at.1, (W * scale) as i32, (H * scale) as i32).0;
     w.set_position(PhysicalPosition::new(to + off.0, at.1 + off.1)).map_err(err)?;
     Ok(to == at.0 + step)
+}
+
+/// Adrift: a little way over the screen; false at its edge.
+#[tauri::command]
+pub fn desk_pet_float(app: AppHandle, desk: State<'_, Desk>, dx: f64, dy: f64) -> Result<bool, String> {
+    if desk.open.load(Ordering::Relaxed) {
+        return Ok(false);
+    }
+    let w = pet(&app)?;
+    let (at, off) = stands(&w, desk.shut.lock().unwrap().room)?;
+    let Some((area, scale)) = screen_at(&screens(&w), at.0, at.1) else {
+        return Ok(false);
+    };
+    desk.origin.lock().unwrap().get_or_insert(at);
+    let want = (at.0 + (dx * scale).round() as i32, at.1 + (dy * scale).round() as i32);
+    let to = within(area, want.0, want.1, (W * scale) as i32, (H * scale) as i32);
+    w.set_position(PhysicalPosition::new(to.0 + off.0, to.1 + off.1)).map_err(err)?;
+    Ok(to == want)
+}
+
+/// The next place on the way back, quick at first; `to` itself when near.
+fn nearer(at: (i32, i32), to: (i32, i32)) -> (i32, i32) {
+    let (dx, dy) = (f64::from(to.0 - at.0), f64::from(to.1 - at.1));
+    let far = dx.hypot(dy);
+    let step = (far * 0.14).max(4.0);
+    if far <= step {
+        return to;
+    }
+    (at.0 + (dx / far * step).round() as i32, at.1 + (dy / far * step).round() as i32)
+}
+/// …and back to where it was before; true when there.
+#[tauri::command]
+pub fn desk_pet_back(app: AppHandle, desk: State<'_, Desk>) -> Result<bool, String> {
+    let mut origin = desk.origin.lock().unwrap();
+    let Some(home) = *origin else { return Ok(true) };
+    if desk.open.load(Ordering::Relaxed) {
+        return Ok(true);
+    }
+    let w = pet(&app)?;
+    let (at, off) = stands(&w, desk.shut.lock().unwrap().room)?;
+    let to = nearer(at, home);
+    w.set_position(PhysicalPosition::new(to.0 + off.0, to.1 + off.1)).map_err(err)?;
+    if to == home {
+        *origin = None;
+    }
+    Ok(to == home)
 }
 
 /// Which end of its window the pet is at (as DeskPet.tsx draws it), and how tall that is.
@@ -283,7 +416,7 @@ pub fn desk_pet_room(app: AppHandle, desk: State<'_, Desk>) -> Result<Room, Stri
 
 /// Open into that room; without one, back to only the pet.
 #[tauri::command]
-pub fn desk_pet_open(app: AppHandle, desk: State<'_, Desk>, room: Option<Room>) -> Result<(), String> {
+pub fn desk_pet_open(app: AppHandle, desk: State<'_, Desk>, room: Option<Room>, focus: bool) -> Result<(), String> {
     let w = pet(&app)?;
     let scale = w.scale_factor().map_err(err)?;
     let mut shut = desk.shut.lock().unwrap();
@@ -299,7 +432,7 @@ pub fn desk_pet_open(app: AppHandle, desk: State<'_, Desk>, room: Option<Room>) 
     let (x, y) = corner(shut.room, shut.at, size, scale);
     w.set_position(PhysicalPosition::new(x, y)).map_err(err)?;
     w.set_size(PhysicalSize::new(size.0 as u32, size.1 as u32)).map_err(err)?;
-    if room.is_some() {
+    if room.is_some() && focus {
         w.set_focus().map_err(err)?;
     }
     Ok(())
@@ -368,8 +501,11 @@ pub fn on_menu(app: &AppHandle, id: &str) {
 }
 
 pub fn on_window(window: &Window, event: &WindowEvent) {
-    let WindowEvent::CloseRequested { api, .. } = event else { return };
     let app = window.app_handle();
+    if let (MAIN, WindowEvent::Focused(on)) = (window.label(), event) {
+        *app.state::<Desk>().left.lock().unwrap() = (!on).then(Instant::now);
+    }
+    let WindowEvent::CloseRequested { api, .. } = event else { return };
     if app.state::<Desk>().quitting.load(Ordering::Relaxed) {
         return;
     }
@@ -401,6 +537,18 @@ mod tests {
         assert_eq!(screen_at(&all, 2000, 10).unwrap().1, 1.5);
         assert_eq!(screen_at(&all, -900, 500).unwrap().1, 1.0);
         assert_eq!(screen_at(&all, 9000, 500).unwrap().1, 1.5);
+    }
+    #[test]
+    fn finds_its_way_back() {
+        for from in [(1800, 900), (0, 0), (301, 199), (300, 200)] {
+            let mut at = from;
+            let mut n = 0;
+            while at != (300, 200) {
+                at = nearer(at, (300, 200));
+                n += 1;
+                assert!(n < 90, "{from:?} {at:?}");
+            }
+        }
     }
     #[test]
     fn opens_where_there_is_room_and_the_pet_does_not_move() {

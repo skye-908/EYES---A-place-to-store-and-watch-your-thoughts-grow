@@ -82,6 +82,7 @@ if (src.includes('EyesPetBridge')) {
   console.log('MainActivity already has the 桌寵 bridge.');
   process.exit(0);
 }
+if (/override fun onStart\b/.test(src)) fail('Unexpected MainActivity.kt: it has an onStart already.');
 const replace = (from, to) => {
   if (src.split(from).length !== 2) fail(`Unexpected MainActivity.kt: run the scripts for insets, progress, sharing, reminders and the widget first (${from.trim().slice(0, 60)}).`);
   src = src.replace(from, () => to);
@@ -110,6 +111,11 @@ const members = `
     fun leave() {
       runOnUiThread { moveTaskToBack(true) }
     }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    EyesPet.opened(applicationContext)
   }
 
   private fun eyesPetOpen(intent: Intent?) {

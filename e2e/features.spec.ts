@@ -2257,6 +2257,7 @@ test('a new page from the / button: the menu closes, no sheet; the page offers i
 });
 
 test('shared to EYES: links, text and pictures become pages listed in the home tool, each taken once', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('eyes.pet', 'on'));
   // What scripts/android-share.mjs adds on Android: shares are kept until the page says it has them.
   await page.addInitScript(() => {
     const w = window as any;
@@ -2284,7 +2285,8 @@ test('shared to EYES: links, text and pictures become pages listed in the home t
   await expect(tool).toContainText('還沒有分享任何項目');
   await page.evaluate(() => (window as any).testShare({ id: '1-a', text: '有趣的文章 https://www.example.com/a' }));
   await expect(page).toHaveURL(/#\/shared$/);
-  await expect(page.getByText('已存到「已分享項目」')).toBeVisible();
+  // The 桌寵 says so. (The tests have it off unless asked for.)
+  await expect(page.getByText('有趣的文章已收錄至EYES。')).toBeVisible();
   const items = page.locator('.shared-page .shared-item');
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText('有趣的文章');
@@ -2304,12 +2306,19 @@ test('shared to EYES: links, text and pictures become pages listed in the home t
   await items.nth(1).locator('.shared-open').click();
   await expect(page.locator('.title-input')).toHaveText('第一段靈感');
   await expect(page.locator('.editor .editable')).toHaveText(['第一段靈感', '第二段']);
+  // Another name, here and on the page.
+  await page.goto('/#/shared');
+  await page.getByRole('button', { name: '草圖 的選單' }).click();
+  await page.getByRole('menuitem', { name: '重新命名' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('港口的草圖');
+  await page.getByRole('dialog').getByRole('button', { name: '確定' }).click();
+  await expect(page.locator('.shared-name')).toHaveText(['港口的草圖', '第一段靈感', '有趣的文章']);
   // Off the list, the page stays; to the bin, it goes.
   await page.goto('/#/shared');
   await items.nth(1).getByRole('button', { name: '第一段靈感 的選單' }).click();
   await page.getByRole('menuitem', { name: '從這裡移除（保留頁面）' }).click();
-  await expect(page.locator('.shared-name')).toHaveText(['草圖', '有趣的文章']);
-  await page.getByRole('button', { name: '草圖 的選單' }).click();
+  await expect(page.locator('.shared-name')).toHaveText(['港口的草圖', '有趣的文章']);
+  await page.getByRole('button', { name: '港口的草圖 的選單' }).click();
   await page.getByRole('menuitem', { name: '移到垃圾桶' }).click();
   await expect(page.locator('.shared-name')).toHaveText(['有趣的文章']);
   await page.goto('/#/');
@@ -4061,10 +4070,10 @@ test('The loading screen and the 桌寵 are in the theme\'s colours, from the fi
       for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - px[i + 2]) > 60) (r += px[i]), (b += px[i + 2]);
       return { width: img.width, blue: b > r * 2 };
     });
-  await expect.poll(eye).toEqual({ width: 384, blue: true });
+  await expect.poll(eye).toEqual({ width: 832, blue: true });
   await page.goto('/#/settings');
   await page.locator('.theme-choice', { hasText: 'EYES終端' }).click();
-  await expect.poll(eye).toEqual({ width: 384, blue: false });
+  await expect.poll(eye).toEqual({ width: 832, blue: false });
   // 表情符號 › 標準: as it was drawn.
   await page.getByRole('button', { name: '標準', exact: true }).click();
   await expect.poll(async () => (await eye()).width).toBe(832);
@@ -4087,7 +4096,10 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
       transformCallback: (f: unknown) => ((w[`cb${++n}`] = f), n),
       invoke: async (cmd: string, args: any) => {
         if (cmd === 'plugin:event|listen') return (w.heard[args.event] = args.handler);
-        if (cmd === 'desk_pet_mouse') return [-500, 40];
+        if (cmd === 'desk_pet_mouse') return [-500, 40, 100, 100];
+        if (cmd === 'desk_pet_rest') return [w.idle ?? 0, !!w.locked];
+        if (cmd === 'desk_pet_inside') return !!w.inside;
+        if (cmd === 'desk_pet_back') return true;
         w.calls.push([cmd, args]);
         if (cmd === 'desk_pet_room') return { above: true, left: false, height: 620 };
         return false;
@@ -4112,15 +4124,49 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
   await pet.locator('.pet').click({ button: 'right' });
   await expect.poll(async () => (await calls('desk_pet_menu'))[0]?.words.quit).toBe('結束 EYES');
 
+  // Not in EYES: it says something first, with the way to ask.
   await pet.locator('.pet').click();
+  const says = pet.locator('.pet-say');
+  await expect(says).toContainText('我的空間');
+  await expect.poll(async () => (await calls('desk_pet_open')).at(-1)).toEqual({ room: { above: true, left: false, height: 270 }, focus: true });
+  await pet.screenshot({ path: info.outputPath('desk-say.png'), omitBackground: true });
+  await expect(pet.locator('.pet-panel')).toHaveCount(0);
+  await says.getByRole('button', { name: '詢問 EYE-WIT' }).click();
+  await expect(says).toHaveCount(0);
   await expect(pet.locator('.pet-panel')).toBeVisible();
-  await expect.poll(async () => (await calls('desk_pet_open')).at(-1)).toEqual({ room: { above: true, left: false, height: 620 } });
+  await expect.poll(async () => (await calls('desk_pet_open')).at(-1)).toEqual({ room: { above: true, left: false, height: 620 }, focus: true });
   await pet.getByLabel('問題').fill('歡迎來到 EYES');
   await pet.keyboard.press('Enter');
   await pet.locator('.pet-page').first().click();
   await expect.poll(async () => (await calls('desk_pet_go'))[0]?.to?.id).toBeTruthy();
   await expect(pet.locator('.pet-panel')).toHaveCount(0);
-  await expect.poll(async () => (await calls('desk_pet_open')).at(-1)).toEqual({ room: null });
+  await expect.poll(async () => (await calls('desk_pet_open')).at(-1)).toEqual({ room: null, focus: false });
+
+  // In EYES: asked at once.
+  await pet.evaluate(() => ((window as any).inside = true));
+  await pet.locator('.pet').click();
+  await expect(pet.locator('.pet-panel')).toBeVisible();
+  await pet.locator('.pet').click();
+  await expect(pet.locator('.pet-panel')).toHaveCount(0);
+  // The screen locked, and unlocked: it is glad to have you back.
+  await pet.evaluate(() => ((window as any).locked = true));
+  await pet.waitForTimeout(1500);
+  await expect(says).toHaveCount(0);
+  await pet.evaluate(() => ((window as any).locked = false));
+  await expect(says).toContainText(/回來了嗎？|有什麼新的靈感呢？|走吧，世界線還沒結束呢。/);
+  await expect.poll(async () => (await calls('desk_pet_open')).at(-1).focus).toBe(false);
+  await pet.locator('.pet').click();
+  await expect(says).toHaveCount(0);
+  // Nothing touched for five minutes: it drifts, until something is.
+  expect(await calls('desk_pet_float')).toEqual([]);
+  await pet.evaluate(() => ((window as any).idle = 301));
+  await expect.poll(async () => (await calls('desk_pet_float')).length, { timeout: 15_000 }).toBeGreaterThan(5);
+  for (const c of await calls('desk_pet_float')) expect(Math.abs(c.dx) + Math.abs(c.dy)).toBeLessThan(6);
+  await pet.evaluate(() => ((window as any).idle = 0));
+  await pet.waitForTimeout(1500);
+  const n = (await calls('desk_pet_float')).length;
+  await pet.waitForTimeout(600);
+  expect((await calls('desk_pet_float')).length).toBe(n);
 
   // The app changes theme: so does the pet.
   await pet.evaluate(() => (window as any).say('desk-looks', { theme: 'glitch', emojiStyle: 'pixel', font: 'wenkai', motion: true, spaceId: localStorage.getItem('eyes.space'), lang: 'zh' }));
@@ -4214,7 +4260,7 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
     if (window !== top) return;
     localStorage.setItem('eyes.pet', 'on');
     const w = window as any;
-    w.phone = { allowed: false, away: false, id: '', want: '' };
+    w.phone = { allowed: false, id: '', letters: '', want: '' };
     w.got = [];
     w.EyesPet = {
       sync: () =>
@@ -4223,7 +4269,7 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
           if (!a) return;
           w.phone.want = '';
           if (a.sheet) w.phone.id = a.id;
-          if (!a.on) w.phone.away = false;
+          if (a.letters) w.phone.letters = a.letters.id;
           w.got.push({ ...a, sheet: (a.sheet ?? '').slice(0, 5) });
         }),
       leave: () => {},
@@ -4263,10 +4309,23 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
   // What it found opens here.
   await say({ want: JSON.stringify({ id, spaceId: '' }) });
   await expect(page).toHaveURL(new RegExp(`#/obj/${id}`));
-  // Put away on the phone: off here too, and it is back in the app.
+  // What it can say while the app is closed goes along, in the app's letters (sent once).
+  await expect.poll(async () => (await last()).says?.greet?.length).toBe(4);
+  const says = (await last()).says;
+  expect(says.greet[3]).toBe('晚安，我的空間');
+  expect(says.colors.panel).toMatch(/^(#|rgb)/);
+  expect(await page.evaluate(() => (window as any).got.filter((a: any) => a.letters).length)).toBeGreaterThan(0);
+  await say({});
+  await expect.poll(async () => (await last()).letters).toBeUndefined();
+  // (For the native side's own check, by hand.)
+  if (process.env.EYES_PET_OUT) {
+    const sent = await page.evaluate(() => (window as any).got.filter((a: any) => a.letters).at(-1));
+    (await import('node:fs')).writeFileSync(process.env.EYES_PET_OUT, JSON.stringify(sent));
+  }
+  // Put away on the phone, it is only until EYES is opened again: it stays on here.
   await page.goto('/#/settings');
-  await say({ away: true });
-  await expect(box).not.toBeChecked();
+  await expect(box).toBeChecked();
+  await box.uncheck();
   await expect(page.locator('.pet')).toBeVisible();
   await expect.poll(async () => (await last()).on).toBe(false);
 });

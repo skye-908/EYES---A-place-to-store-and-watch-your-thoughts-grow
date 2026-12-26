@@ -82,13 +82,15 @@ async function icon(key: string, pixel: boolean): Promise<string | null> {
   return png(g);
 }
 
-let last: { key: string; art: WidgetArt } | null = null;
+/** The last one made, for the widgets and for the 桌寵. */
+const last = new Map<string, { key: string; art: WidgetArt }>();
 
-export async function widgetArt(texts: string[], iconKeys: string[], pixel: boolean, font: string): Promise<WidgetArt> {
+export async function widgetArt(texts: string[], iconKeys: string[], pixel: boolean, font: string, of = 'widget'): Promise<WidgetArt> {
   const all = [...new Set(letters(`${ALWAYS}${texts.join('')}`.replace(/\s/g, ' ')))].sort().slice(0, MOST);
   const icons = [...new Set(iconKeys)].sort();
   const key = JSON.stringify([all, icons, pixel, font]);
-  if (last?.key === key) return last.art;
+  const had = last.get(of);
+  if (had?.key === key) return had.art;
   const face = `${SIZE}px ${font}`;
   await document.fonts.load(face, all.join('')).catch(() => []);
   // Emoji first: which have a pixel picture.
@@ -133,6 +135,6 @@ export async function widgetArt(texts: string[], iconKeys: string[], pixel: bool
     glyphs,
     icons: Object.fromEntries(drawn.filter((d): d is [string, string] => !!d[1])),
   };
-  last = { key, art };
+  last.set(of, { key, art });
   return art;
 }

@@ -17,6 +17,7 @@ import { newId } from '../lib/id';
 import { pinWidget, useWidgetStatus } from '../lib/widget';
 import { navigate, openObject } from '../state/router';
 import { useSpace } from '../state/space';
+import { useToday } from '../state/today';
 import { useUI } from '../state/ui';
 import { Emo, EmoText, EmojiPicker, Icon, Modal, ObjIcon, formatDate } from './common';
 import { appConfirm } from './dialogs';
@@ -51,20 +52,6 @@ function CompactButton() {
 }
 const openTasks = () => navigate({ name: 'tasks' });
 
-/** Today, as a day key; changes when the day does, also while the app was in the background. */
-export function useToday(): string {
-  const [day, setDay] = useState(() => dayKey(Date.now()));
-  useEffect(() => {
-    const check = () => setDay(dayKey(Date.now()));
-    const t = window.setInterval(check, 20_000);
-    document.addEventListener('visibilitychange', check);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', check);
-    };
-  }, []);
-  return day;
-}
 
 /** Every task that is not in the bin nor a template. */
 export function useTasks(): EyesObject[] {

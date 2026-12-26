@@ -1,13 +1,12 @@
-// The 桌寵's frames (assets/pet-eye.webp) in a theme's colour, and coarser when 表情符號
-// is 像素: made once for each look, from the one picture.
+// The 桌寵's frames (assets/pet-eye.webp) in a theme's colour: made once for each, from the one
+// picture. (Always as fine as it is, also with 像素 icons.)
 import sheet from '../assets/pet-eye.webp';
 import type { ThemeName } from './themes';
 
 export const COLS = 8;
 export const ROWS = 11;
-/** A cell as drawn, and in the coarse version. */
+/** A cell as drawn. */
 const CELL = [104, 72] as const;
-const COARSE = [48, 33] as const;
 
 /** What its green (a hue around 90) becomes. `spread`: how much of its play of colour stays;
  *  `deep`: how far the darker parts turn (degrees). EYES終端 keeps it as it was drawn. */
@@ -54,33 +53,24 @@ export function tint(px: Uint8ClampedArray, theme: ThemeName): void {
 }
 
 const made = new Map<string, Promise<string>>();
-/** An address of the frames in this look. */
-export function petSheet(theme: ThemeName, coarse: boolean): Promise<string> {
-  const key = `${theme}|${coarse}`;
-  let p = made.get(key);
-  if (!p) made.set(key, (p = make(theme, coarse).catch(() => sheet)));
+/** An address of the frames in this theme. */
+export function petSheet(theme: ThemeName): Promise<string> {
+  let p = made.get(theme);
+  if (!p) made.set(theme, (p = make(theme).catch(() => sheet)));
   return p;
 }
-async function make(theme: ThemeName, coarse: boolean): Promise<string> {
-  if (!coarse && !IRIS[theme]) return sheet;
+async function make(theme: ThemeName): Promise<string> {
+  if (!IRIS[theme]) return sheet;
   const img = new Image();
   img.src = sheet;
   await img.decode();
-  const [w, h] = coarse ? COARSE : CELL;
   const canvas = document.createElement('canvas');
-  canvas.width = w * COLS;
-  canvas.height = h * ROWS;
+  canvas.width = CELL[0] * COLS;
+  canvas.height = CELL[1] * ROWS;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  g.imageSmoothingQuality = 'high';
-  // Each frame by itself, so none bleeds into the next.
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) g.drawImage(img, c * CELL[0], r * CELL[1], CELL[0], CELL[1], c * w, r * h, w, h);
+  g.drawImage(img, 0, 0);
   const data = g.getImageData(0, 0, canvas.width, canvas.height);
   tint(data.data, theme);
-  if (coarse) {
-    // Clean edges and fewer shades, like something drawn at this size.
-    const px = data.data;
-    for (let i = 0; i < px.length; i++) px[i] = i % 4 === 3 ? (px[i] > 110 ? 255 : 0) : Math.round(px[i] / 12) * 12;
-  }
   g.putImageData(data, 0, 0);
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok));
   if (!blob) return sheet;
@@ -90,8 +80,8 @@ async function make(theme: ThemeName, coarse: boolean): Promise<string> {
 }
 const blobs = new Map<string, Blob>();
 /** The same picture as base64, for the phone's own pet. */
-export async function petSheetData(theme: ThemeName, coarse: boolean): Promise<string> {
-  const url = await petSheet(theme, coarse);
+export async function petSheetData(theme: ThemeName): Promise<string> {
+  const url = await petSheet(theme);
   const blob = blobs.get(url) ?? (await (await fetch(url)).blob());
   return new Promise((ok, fail) => {
     const r = new FileReader();
