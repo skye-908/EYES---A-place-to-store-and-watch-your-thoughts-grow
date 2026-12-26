@@ -411,7 +411,7 @@ async function renderMermaid(code: string): Promise<string> {
   // Draw with the app's own colours, so diagrams match the light and dark themes.
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
-  const dark = document.documentElement.dataset.theme === 'dark';
+  const dark = css.colorScheme === 'dark';
   mm.initialize({
     startOnLoad: false,
     securityLevel: 'strict',

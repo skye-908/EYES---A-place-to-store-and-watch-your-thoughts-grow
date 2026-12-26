@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
-export type Theme = 'light' | 'dark' | 'system';
+import type { Theme } from '../lib/themes';
+
+export type { Theme };
 export type FontChoice = 'wenkai' | 'system';
 /** 表情符號: the pixel pack (where it has the emoji), or the system's. */
 export type EmojiStyle = 'pixel' | 'standard';

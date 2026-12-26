@@ -3771,3 +3771,24 @@ test('a set in a page: in full, as a line or as a square, and back', async ({ pa
     await expect(page.getByRole('menuitem', { name: '內嵌顯示' })).toHaveCount(0);
   }
 });
+
+test('the four themes: picked in the settings, and kept', async ({ page }) => {
+  await page.goto('/#/settings');
+  const themes = page.getByRole('group', { name: '主題' });
+  await expect(themes.getByRole('button')).toHaveText(['白天世界', 'EYES終端', '故障訊號', '漠視', '跟隨系統']);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  for (const [name, colour] of [
+    ['EYES終端', 'rgb(28, 47, 21)'],
+    ['故障訊號', 'rgb(14, 19, 38)'],
+    ['漠視', 'rgb(26, 31, 30)'],
+    ['白天世界', 'rgb(240, 255, 217)'],
+  ]) {
+    await themes.getByRole('button', { name }).click();
+    await expect.poll(bg).toBe(colour);
+  }
+  await themes.getByRole('button', { name: '故障訊號' }).click();
+  await page.waitForTimeout(300);
+  await page.reload();
+  await expect.poll(bg).toBe('rgb(14, 19, 38)');
+  await expect(themes.getByRole('button', { name: '故障訊號' })).toHaveAttribute('aria-pressed', 'true');
+});

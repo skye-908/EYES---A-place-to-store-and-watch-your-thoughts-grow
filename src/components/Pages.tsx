@@ -705,19 +705,31 @@ export function Settings() {
 
           <section className="settings-card">
             <h2>{tx('外觀')}</h2>
-            <div className="seg">
+            <div className="theme-choices" role="group" aria-label={tx('主題')}>
               {(
                 [
-                  ['light', tx('淺色')],
-                  ['dark', tx('深色')],
+                  ['light', tx('白天世界')],
+                  ['dark', tx('EYES終端')],
+                  ['glitch', tx('故障訊號')],
+                  ['mint', tx('漠視')],
                   ['system', tx('跟隨系統')],
                 ] as [Theme, string][]
               ).map(([k, label]) => (
-                <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)}>
+                <button key={k} className={`theme-choice${theme === k ? ' on' : ''}`} aria-pressed={theme === k} onClick={() => setTheme(k)}>
+                  <span className="theme-sample" aria-hidden="true">
+                    {(k === 'system' ? (['light', 'dark'] as const) : [k]).map((name) => (
+                      <span key={name} data-theme={name}>
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    ))}
+                  </span>
                   {label}
                 </button>
               ))}
             </div>
+            <p className="muted small">{tx('跟隨系統：淺色時用「白天世界」，深色時用「EYES終端」。')}</p>
             {/* In both languages, so it can be found whichever the interface is in. */}
             <h3 className="settings-sub">語言 / Language</h3>
             <div className="seg" role="group" aria-label="語言 / Language">

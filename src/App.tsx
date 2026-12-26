@@ -29,15 +29,16 @@ import { DialogHost } from './components/dialogs';
 import { TemplateSheet } from './components/TemplateSheet';
 import { createWithTemplate } from './components/newObject';
 import { lang, tx } from './i18n';
+import { THEMES, themeFor } from './lib/themes';
 
 function useTheme() {
   const theme = useUI((s) => s.theme);
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
-      const dark = theme === 'dark' || (theme === 'system' && mq.matches);
-      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c2f15' : '#f0ffd9');
+      const name = themeFor(theme, mq.matches);
+      document.documentElement.dataset.theme = name;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[name].bar);
     };
     apply();
     mq.addEventListener('change', apply);
