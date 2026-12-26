@@ -786,30 +786,33 @@ export async function ensureHome(spaceId: Id): Promise<EyesObject> {
  * off), with the same id on every device.
  */
 export async function moveEditTodosIntoHome(homeId: Id): Promise<void> {
-  const home = await db.objects.get(homeId);
-  if (!home || home.relations.__editTodosBlock) return;
-  const hidden = Array.isArray(home.relations.__homeHidden) ? (home.relations.__homeHidden as string[]) : [];
-  const has = home.blocks.some((b) => b.type === 'editTodos');
-  const blocks = has || hidden.includes('editTodos') ? home.blocks : [{ id: `${homeId}:editTodos`, type: 'editTodos' as const, text: '' }, ...home.blocks];
-  await updateObject(homeId, { blocks, relations: { ...home.relations, __editTodosBlock: true, __homeHidden: hidden.filter((x) => x !== 'editTodos') } });
+  await updateObject(homeId, (home) => {
+    if (home.relations.__editTodosBlock) return null;
+    const hidden = Array.isArray(home.relations.__homeHidden) ? (home.relations.__homeHidden as string[]) : [];
+    const has = home.blocks.some((b) => b.type === 'editTodos');
+    const blocks = has || hidden.includes('editTodos') ? home.blocks : [{ id: `${homeId}:editTodos`, type: 'editTodos' as const, text: '' }, ...home.blocks];
+    return { blocks, relations: { ...home.relations, __editTodosBlock: true, __homeHidden: hidden.filter((x) => x !== 'editTodos') } };
+  });
 }
 
 /** 已分享項目 joins home pages made before it, once: under 繼續編輯 (first without it), with the same id on every device. */
 export async function addSharedToHome(homeId: Id): Promise<void> {
-  const home = await db.objects.get(homeId);
-  if (!home || home.relations.__sharedBlock) return;
-  const blocks = [...home.blocks];
-  if (!blocks.some((b) => b.type === 'shared')) blocks.splice(blocks.findIndex((b) => b.type === 'editTodos') + 1, 0, { id: `${homeId}:shared`, type: 'shared', text: '' });
-  await updateObject(homeId, { blocks, relations: { ...home.relations, __sharedBlock: true } });
+  await updateObject(homeId, (home) => {
+    if (home.relations.__sharedBlock) return null;
+    const blocks = [...home.blocks];
+    if (!blocks.some((b) => b.type === 'shared')) blocks.splice(blocks.findIndex((b) => b.type === 'editTodos') + 1, 0, { id: `${homeId}:shared`, type: 'shared', text: '' });
+    return { blocks, relations: { ...home.relations, __sharedBlock: true } };
+  });
 }
 
 /** 任務 joins home pages made before it, once: under 繼續編輯 (first without it), with the same id on every device. */
 export async function addTasksToHome(homeId: Id): Promise<void> {
-  const home = await db.objects.get(homeId);
-  if (!home || home.relations.__tasksBlock) return;
-  const blocks = [...home.blocks];
-  if (!blocks.some((b) => b.type === 'tasks')) blocks.splice(blocks.findIndex((b) => b.type === 'editTodos') + 1, 0, { id: `${homeId}:tasks`, type: 'tasks', text: '' });
-  await updateObject(homeId, { blocks, relations: { ...home.relations, __tasksBlock: true } });
+  await updateObject(homeId, (home) => {
+    if (home.relations.__tasksBlock) return null;
+    const blocks = [...home.blocks];
+    if (!blocks.some((b) => b.type === 'tasks')) blocks.splice(blocks.findIndex((b) => b.type === 'editTodos') + 1, 0, { id: `${homeId}:tasks`, type: 'tasks', text: '' });
+    return { blocks, relations: { ...home.relations, __tasksBlock: true } };
+  });
 }
 
 /** Copy a block to the end of the home page (an inline set keeps showing the same set). */
@@ -822,7 +825,7 @@ export async function pinToHome(spaceId: Id, block: Block): Promise<void> {
     tpl: undefined,
     ...(b.columns ? { columns: b.columns.map((c) => c.map(fresh)) } : {}),
   });
-  await updateObject(home.id, { blocks: [...home.blocks, fresh(copy)] });
+  await updateObject(home.id, (cur) => ({ blocks: [...cur.blocks, fresh(copy)] }));
 }
 
 // ---------------------------------------------------------------- 編輯紀錄

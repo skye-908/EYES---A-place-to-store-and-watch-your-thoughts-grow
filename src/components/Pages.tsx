@@ -10,7 +10,7 @@ import { htmlToText } from '../lib/sanitize';
 import { SLASH_ITEMS } from './editor/blockTypes';
 import { BlockEditor } from './editor/BlockEditor';
 import { exportBackup, importBackup, parseBackup } from '../db/backup';
-import { db, getMeta, requestPersistence } from '../db/db';
+import { getMeta, requestPersistence } from '../db/db';
 import { openBinaryFiles, openTextFile, saveTextFile, isTauri } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
@@ -336,25 +336,18 @@ const HOME_FIXED: Record<string, { label: string; icon: string }> = {
   quick: { label: tx('快速建立'), icon: '⚡' },
 };
 
-/** Changes to the home page's blocks from 編輯首頁, in order. */
-let homeQueue: Promise<void> = Promise.resolve();
-
 /** 編輯首頁: the home page's widgets as a list to reorder, remove and add to. */
 function HomeEditor({ home }: { home: EyesObject }) {
   const space = useSpace();
   const pickObject = useUI((s) => s.pickObject);
   const addPop = usePopover();
   const hidden = homeHidden(home);
-  const setHidden = (list: string[]) => void updateObject(home.id, { relations: { ...home.relations, __homeHidden: list } });
+  const setHidden = (fn: (list: string[]) => string[]) =>
+    void updateObject(home.id, (cur) => ({ relations: { ...cur.relations, __homeHidden: fn(homeHidden(cur)) } }));
   const blocks = home.blocks;
-  // Each change is made to the blocks as saved, one after another: two quick changes
-  // (方塊 on two cards, say) must not undo each other.
-  const changeBlocks = (fn: (list: Block[]) => Block[]) => {
-    homeQueue = homeQueue.then(async () => {
-      const cur = await db.objects.get(home.id);
-      if (cur) await updateObject(home.id, { blocks: fn(cur.blocks) });
-    });
-  };
+  // Each change is made to the blocks as saved: two quick changes (方塊 on two
+  // cards, say) must not undo each other.
+  const changeBlocks = (fn: (list: Block[]) => Block[]) => void updateObject(home.id, (cur) => ({ blocks: fn(cur.blocks) }));
   // Drag ⠿ (finger or mouse) to reorder: the card under the pointer is where it goes.
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
@@ -420,7 +413,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
             <span className="home-widget-icon"><Emo e={f.icon} /></span>
             <span className="grow">{f.label}</span>
             <span className="muted small">{tx('固定在上方')}</span>
-            <button className="icon-btn tiny" aria-label={tx('移除 {0}', f.label)} onClick={() => setHidden([...hidden, k])}>
+            <button className="icon-btn tiny" aria-label={tx('移除 {0}', f.label)} onClick={() => setHidden((list) => [...list, k])}>
               <Icon name="close" size={13} />
             </button>
           </div>
@@ -467,12 +460,6 @@ function HomeEditor({ home }: { home: EyesObject }) {
           <MenuList
             onClose={addPop.close}
             items={[
-              ...Object.entries(HOME_FIXED)
-                .filter(([k]) => hidden.includes(k))
-                .map(([k, f]) => ({ label: f.label, icon: f.icon, onClick: () => setHidden(hidden.filter((x) => x !== k)) })),
-              ...(blocks.some((b) => b.type === 'editTodos') ? [] : [{ label: tx('繼續編輯...'), icon: '🔖', onClick: () => add({ id: newId('b'), type: 'editTodos', text: '' }) }]),
-              ...(blocks.some((b) => b.type === 'shared') ? [] : [{ label: tx('已分享項目'), icon: '📥', onClick: () => add({ id: newId('b'), type: 'shared', text: '' }) }]),
-              ...(blocks.some((b) => b.type === 'tasks') ? [] : [{ label: tx('任務'), icon: '✅', onClick: () => add({ id: newId('b'), type: 'tasks', text: '' }) }]),
               { label: tx('我的最愛'), icon: '⭐', onClick: () => add({ id: newId('b'), type: 'favorites', text: '', limit: 8 }) },
               { label: tx('最近編輯'), icon: '🕘', onClick: () => add({ id: newId('b'), type: 'recent', text: '', limit: 8 }) },
               { label: tx('編輯紀錄'), icon: '🗓️', onClick: () => add({ id: newId('b'), type: 'activity', text: '' }) },
@@ -485,6 +472,13 @@ function HomeEditor({ home }: { home: EyesObject }) {
               { label: tx('文字'), icon: 'Aa', onClick: () => add({ id: newId('b'), type: 'text', text: '' }) },
               { label: tx('標題'), icon: 'H2', onClick: () => add({ id: newId('b'), type: 'h2', text: tx('標題') }) },
               { label: tx('分隔線'), icon: '—', onClick: () => add({ id: newId('b'), type: 'divider', text: '' }) },
+              // Last, as they come and go: the others must not move under the finger.
+              ...Object.entries(HOME_FIXED)
+                .filter(([k]) => hidden.includes(k))
+                .map(([k, f]) => ({ label: f.label, icon: f.icon, onClick: () => setHidden((list) => list.filter((x) => x !== k)) })),
+              ...(blocks.some((b) => b.type === 'editTodos') ? [] : [{ label: tx('繼續編輯...'), icon: '🔖', onClick: () => add({ id: newId('b'), type: 'editTodos', text: '' }) }]),
+              ...(blocks.some((b) => b.type === 'shared') ? [] : [{ label: tx('已分享項目'), icon: '📥', onClick: () => add({ id: newId('b'), type: 'shared', text: '' }) }]),
+              ...(blocks.some((b) => b.type === 'tasks') ? [] : [{ label: tx('任務'), icon: '✅', onClick: () => add({ id: newId('b'), type: 'tasks', text: '' }) }]),
             ]}
           />
         </Popover>

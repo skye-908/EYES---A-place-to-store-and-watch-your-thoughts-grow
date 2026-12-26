@@ -462,6 +462,7 @@ test('編輯首頁: widgets are removed, reordered and added back', async ({ pag
   await page.getByRole('button', { name: '編輯首頁' }).click();
   await page.getByRole('button', { name: '移除 我的最愛' }).click();
   await page.getByRole('button', { name: '移除 繼續編輯...' }).click();
+  await expect(page.getByLabel('拖曳 繼續編輯...')).toHaveCount(0);
   await page.locator('.home-editor').getByRole('button', { name: '新增小工具' }).click();
   await page.getByRole('menuitem', { name: '我的最愛' }).click();
   // Dragged (⠿) above 編輯紀錄.
