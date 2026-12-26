@@ -7,6 +7,7 @@ import { useUI } from './state/ui';
 import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
 import { Pet, togglePet } from './components/Pet';
+import { PdfImportHost } from './components/PdfImport';
 import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
@@ -317,6 +318,7 @@ function Shell() {
       <TemplateSheet />
       <VersionHistoryHost />
       <WordCountHost />
+      <PdfImportHost />
       <ReminderScheduler />
       <ShareReceiver />
       <TaskDialogHost />

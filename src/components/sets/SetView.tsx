@@ -14,6 +14,7 @@ import { objectViewStore, type ViewStore } from './viewStore';
 import { useTabDrag } from './useTabDrag';
 import { Select } from '../Select';
 import { createWithTemplate } from '../newObject';
+import { importPdfInto } from '../PdfImport';
 import { appPrompt } from '../dialogs';
 import { setRelationKeys, applyView, getValue, groupObjects, sourceObjects } from '../../lib/query';
 import { newId } from '../../lib/id';
@@ -141,20 +142,23 @@ export function SetView({
   const newType = newTypeOf(view, obj, ctx.space.id);
   const templates = ctx.all.filter((o) => o.isTemplate && !o.isArchived && o.typeId === newType);
 
-  /** `template`: an id, null for blank; left out = the view's template, else the type's default. */
-  const newObjectInView = async (preset: Record<string, RelationValue> = {}, template?: string | null) => {
-    const typeId = newType;
+  /** New objects match the view's "equals" filters, so they do not vanish. */
+  const asFiltered = () => {
     const relations: Record<string, RelationValue> = {};
-    // New objects match the view's "equals" filters, so they do not vanish.
     for (const f of view.filters) {
       const rel = ctx.relations.get(f.key);
       if (!rel || rel.readonly || f.value === undefined) continue;
       if (f.op === 'eq') relations[f.key] = rel.format === 'tag' || rel.format === 'object' ? ([] as string[]).concat(f.value as string) : (f.value as RelationValue);
       if (f.op === 'checked') relations[f.key] = true;
     }
-    Object.assign(relations, preset);
+    return relations;
+  };
+  const viewTpl = view.newTemplateId && templates.some((t) => t.id === view.newTemplateId) ? view.newTemplateId : undefined;
+  /** `template`: an id, null for blank; left out = the view's template, else the type's default. */
+  const newObjectInView = async (preset: Record<string, RelationValue> = {}, template?: string | null) => {
+    const typeId = newType;
+    const relations = { ...asFiltered(), ...preset };
     const type = ctx.types.get(typeId);
-    const viewTpl = view.newTemplateId && templates.some((t) => t.id === view.newTemplateId) ? view.newTemplateId : undefined;
     const created = await createWithTemplate(
       ctx.space.id,
       typeId,
@@ -307,6 +311,19 @@ export function SetView({
               })),
               { label: tx('空白'), icon: '▫️', onClick: () => void newObjectInView({}, null) },
               'sep' as const,
+              {
+                label: tx('從 PDF 匯入條目…'),
+                icon: '📥',
+                onClick: () =>
+                  void importPdfInto({
+                    name: obj.name || tx('未命名'),
+                    collectionId: isCollection ? obj.id : undefined,
+                    existing: source.map((o) => o.name),
+                    typeId: newType,
+                    templateId: view.newTemplateId === '' ? null : (viewTpl ?? templates.find((t) => t.relations.__defaultTemplate === true)?.id ?? templates[0]?.id ?? null),
+                    relations: asFiltered(),
+                  }),
+              },
               {
                 label: tx('管理範本…'),
                 icon: 'template' as const,

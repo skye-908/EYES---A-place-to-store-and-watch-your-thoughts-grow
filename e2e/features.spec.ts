@@ -3968,3 +3968,63 @@ test('桌寵: left alone it falls asleep; a touch wakes it', async ({ page }) =>
   await page.keyboard.press('Shift');
   await expect(art).not.toHaveClass(/sleep/);
 });
+
+test('從 PDF 匯入條目: each heading an entry, its fields in the template, into the collection', async ({ page, browser }, info) => {
+  // A made-up PDF, printed by the browser: three entries, one over a page break.
+  const maker = await (await browser.newContext()).newPage();
+  const card = (t: string, name: string, age: number) =>
+    `<h2>${t}</h2><p>${name}<br>(小${name})</p><p>歲數:${age} &nbsp; 性別:男<br>特點:高 身高:16${age % 10}cm</p><p>外表: 藍色頭髮，水藍色的眼睛。</p><p>能力: [飛行] Fly<br>可以在天上飛。</p><p>簡介:<br>${'喜歡到處冒險的人，'.repeat(12)}完。</p>`;
+  await maker.setContent(`<style>body{font:14px sans-serif}h1,h2{text-align:center}h2{font-size:17px;margin-top:150px}</style><h1>人物表</h1>${card('一號', '阿明', 14)}${card('二號', '阿華', 19)}${card('三號', '阿美', 21)}`);
+  const pdf = await maker.pdf({ format: 'A4' });
+  await maker.context().close();
+
+  await page.goto('/#/');
+  await expect(page.locator('.home')).toBeVisible();
+  // A collection with a template of its own for what is made in it.
+  const setId = await page.evaluate(async () => {
+    const open = indexedDB.open('eyes');
+    const db: IDBDatabase = await new Promise((r) => (open.onsuccess = () => r(open.result)));
+    const tx = db.transaction(['spaces', 'objects'], 'readwrite');
+    const get = <T,>(q: IDBRequest<T>) => new Promise<T>((r) => (q.onsuccess = () => r(q.result)));
+    const space = (await get(tx.objectStore('spaces').getAll()))[0] as any;
+    const t = Date.now();
+    const base = { spaceId: space.id, description: '', icon: '', cover: '', blocks: [], relations: {}, extraRelationKeys: [], featuredKeys: [], isFavorite: false, isArchived: false, isTemplate: false, links: [], createdAt: t, updatedAt: t, lastOpenedAt: t };
+    const b = (id: string, type: string, text: string) => ({ id, type, text });
+    tx.objectStore('objects').put({ ...base, id: 'tpl', typeId: `${space.id}:type:page`, name: '角色範本', isTemplate: true, blocks: [b('a', 'h1', '基本資訊'), b('b', 'text', '對象全名：'), b('c', 'quote', ''), b('d', 'text', '性別：'), b('e', 'text', '年齡：'), b('f', 'text', '外表：'), b('g', 'h2', '異能力：'), b('h', 'text', '【異能力描述】'), b('i', 'h1', '簡介'), b('j', 'text', '')] });
+    tx.objectStore('objects').put({ ...base, id: 'col', typeId: `${space.id}:type:collection`, name: '角色集', items: [], views: [{ id: 'v', name: '清單', type: 'list', filters: [], sorts: [], columns: [], newTemplateId: 'tpl' }], activeViewId: 'v' });
+    await new Promise((r) => (tx.oncomplete = r));
+    db.close();
+    return 'col';
+  });
+  await page.goto(`/#/obj/${setId}`);
+  await page.reload();
+  await page.locator('.set-toolbar').getByRole('button', { name: '選擇範本' }).click();
+  const picking = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: '從 PDF 匯入條目…' }).click();
+  await (await picking).setFiles({ name: '人物表.pdf', mimeType: 'application/pdf', buffer: pdf });
+
+  const dlg = page.getByRole('dialog', { name: '從 PDF 匯入條目' });
+  await expect(dlg.getByRole('button', { name: '匯入 3 個條目' })).toBeVisible({ timeout: 15_000 });
+  await expect(dlg.getByLabel('「能力」放到')).toContainText('異能力');
+  await expect(dlg.getByLabel('「歲數」放到')).toContainText('年齡');
+  await expect(dlg.getByLabel('「身高」放到')).toContainText('放在頁面最後');
+  await dlg.getByLabel('「特點」放到').click();
+  await page.getByRole('option', { name: '不匯入' }).click();
+  await expect(dlg.locator('.pdf-preview')).toContainText('異能力：[飛行] Fly');
+  await dlg.getByText('選擇要匯入的條目').click();
+  await dlg.getByLabel('三號').uncheck();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pdf-${info.project.name}.png` });
+  await dlg.getByRole('button', { name: '匯入 2 個條目' }).click();
+  await expect(dlg).toContainText('已把 2 個條目加進「角色集」');
+  await dlg.getByRole('button', { name: '完成' }).click();
+  await page.locator('.view-body').getByText('二號').click();
+  await expect(page.locator('.title-input')).toHaveText('二號');
+  const rows = page.locator('.block-row');
+  await expect(rows.nth(2)).toContainText('阿華');
+  await expect(rows.nth(4)).toHaveText(/年齡：19/);
+  await expect(rows.nth(7)).toHaveText(/可以在天上飛。/);
+  await expect(rows.nth(9)).toHaveText(new RegExp('喜歡到處冒險的人，'.repeat(12) + '完。'));
+  await expect(page.locator('.editor, .main').first()).not.toContainText('特點');
+  // The words are the ones typed, not look-alikes: a search finds them.
+  await expect(rows.nth(5)).toHaveText(/外表：藍色頭髮，水藍色的眼睛。/);
+});

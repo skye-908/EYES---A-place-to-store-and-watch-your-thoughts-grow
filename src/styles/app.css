@@ -879,6 +879,10 @@ select.input {
   gap: 6px;
 }
 
+/* A menu opened from a dialog (it comes after it in the page) is over it. */
+.modal-layer ~ .pop-layer {
+  z-index: 71;
+}
 .modal-layer {
   position: fixed;
   inset: 0;
@@ -7282,4 +7286,89 @@ html:not(.font-ready) .splash-text {
   .kbd-open .pet {
     display: none;
   }
+}
+
+/* ---- 從 PDF 匯入條目 */
+.pdf-import h4 {
+  margin: 18px 0 8px;
+}
+.pdf-import > p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.pdf-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.pdf-import .select-btn {
+  width: 100%;
+}
+.pdf-map {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pdf-map li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.pdf-map .loose {
+  color: var(--text-3);
+}
+.pdf-source {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pdf-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pdf-preview {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pdf-preview p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.pdf-preview .pdf-name {
+  font-size: 20px;
+  font-weight: 700;
+}
+.pdf-preview .pb-h1,
+.pdf-preview .pb-h2,
+.pdf-preview .pb-h3 {
+  margin-top: 12px;
+  font-weight: 700;
+}
+.pdf-preview .pb-h1 {
+  font-size: 17px;
+}
+.pdf-preview .pb-quote {
+  padding-left: 10px;
+  border-left: 3px solid var(--line-strong);
+}
+.pdf-import details {
+  margin-top: 14px;
+}
+.pdf-import summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.pdf-all {
+  margin: 6px 0;
 }

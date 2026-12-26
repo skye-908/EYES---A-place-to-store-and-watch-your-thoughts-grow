@@ -122,6 +122,8 @@ export async function createObject(
   init: Partial<EyesObject> = {},
   /** The template to start from: its id, null for a blank object, or the type's default when left out. */
   templateChoice?: Id | null,
+  /** Changes to it before it is saved, once the template is in. */
+  edit?: (o: EyesObject) => void,
 ): Promise<EyesObject> {
   const type = await db.types.get(typeIdValue);
   if (!type) throw new Error(`Unknown type ${typeIdValue}`);
@@ -143,6 +145,7 @@ export async function createObject(
     obj.cover = obj.cover || template.cover;
     obj.templateId = template.id;
   }
+  edit?.(obj);
   obj.links = computeLinks(obj, await relationMap(spaceId));
   await db.objects.add(obj);
   return obj;
