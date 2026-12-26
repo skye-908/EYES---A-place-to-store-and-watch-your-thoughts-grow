@@ -3780,7 +3780,7 @@ test('the four themes: picked in the settings, and kept', async ({ page }) => {
   for (const [name, colour] of [
     ['EYES終端', 'rgb(28, 47, 21)'],
     ['故障訊號', 'rgb(14, 19, 38)'],
-    ['漠視', 'rgb(26, 31, 30)'],
+    ['漠視', 'rgb(243, 250, 247)'],
     ['白天世界', 'rgb(240, 255, 217)'],
   ]) {
     await themes.getByRole('button', { name }).click();

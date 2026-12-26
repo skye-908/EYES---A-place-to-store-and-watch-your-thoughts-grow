@@ -104,10 +104,9 @@
   --font: 'EyesCustomFont', var(--font-base);
 }
 
-/* EYES終端, 故障訊號, 漠視: what the dark themes share. */
+/* EYES終端, 故障訊號: what the dark themes share. */
 [data-theme='dark'],
-[data-theme='glitch'],
-[data-theme='mint'] {
+[data-theme='glitch'] {
   --bg: var(--color-bg-primary);
   --side: var(--color-bg-secondary);
   --panel: var(--color-control-bg);
@@ -204,32 +203,33 @@
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%2310201c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-/* 漠視: grey, with one quiet mint. */
+/* 漠視: a pale, cool page with one mint; the mint is a surface, its deep shade
+   is what is read. */
 [data-theme='mint'] {
-  --color-text-primary: #d2dad7;
-  --color-text-secondary: #9daba6;
-  --color-text-tertiary: #7d8b86;
-  --color-shape-secondary: #34403d;
-  --color-shape-highlight-dark: rgba(163, 255, 224, 0.13);
-  --color-shape-highlight-medium: rgba(163, 255, 224, 0.08);
-  --color-control-accent: #98ecd0;
-  --color-control-inactive: #55645f;
-  --color-control-bg: #29312f;
-  --color-bg-primary: #1a1f1e;
-  --color-bg-secondary: #212827;
-  --color-system-accent-25: #2f5a4d;
-  --color-system-selection: rgba(152, 236, 208, 0.18);
-  --color-red: #f5805f;
-  --color-pink: #ec7dbb;
-  --color-purple: #c08fdb;
-  --color-blue: #92a0f5;
-  --color-ice: #67b9e6;
+  --color-text-primary: #22332e;
+  --color-text-secondary: #536a63;
+  --color-text-tertiary: #718780;
+  --color-shape-secondary: #d5e6df;
+  --color-shape-tertiary: #dcf3ea;
+  --color-shape-highlight-medium: rgba(30, 90, 72, 0.08);
+  --color-control-accent: #1b725b;
+  --color-control-inactive: #c3d6cf;
+  --color-bg-primary: #f3faf7;
+  --color-system-accent-25: #d2f7ea;
+  --color-system-selection: rgba(163, 255, 224, 0.55);
+  --color-system-drop-zone: rgba(163, 255, 224, 0.5);
+  --active: rgba(30, 90, 72, 0.13);
+  --shadow: 0 10px 30px rgba(20, 50, 40, 0.12), 0 2px 6px rgba(20, 50, 40, 0.06);
 
-  --on-solid: #10201c;
-  --solid-2: #5fae97;
-  --bar-2: #4f8f7d;
-  --on-cat: #10201c;
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%2310201c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --solid: #a3ffe0;
+  --on-solid: #12352b;
+  --solid-edge: #3f9f84;
+  --solid-2: #c4d6cf;
+  --on-solid-2: #22332e;
+  --note: #7fdcc0;
+  --bar-1: #6fdcbb;
+  --bar-2: #b3c8c0;
+  --marker: rgba(163, 255, 224, 0.9);
 }
 
 * {

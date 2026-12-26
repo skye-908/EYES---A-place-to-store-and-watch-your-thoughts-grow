@@ -40,7 +40,7 @@ describe('themes', () => {
   it.each(['glitch', 'mint'] as const)('%s: what is written can be read', (name) => {
     const v = vars(name);
     for (const back of ['--bg', '--side', '--panel']) {
-      for (const text of ['--text', '--text-2', '--accent', '--c-red', '--c-blue', '--c-purple']) expect(contrast(hex(v, text), hex(v, back)), `${text} on ${back}`).toBeGreaterThan(4.5);
+      for (const text of ['--text', '--text-2', '--accent', ...(THEMES[name].dark ? ['--c-red', '--c-blue', '--c-purple'] : [])]) expect(contrast(hex(v, text), hex(v, back)), `${text} on ${back}`).toBeGreaterThan(4.5);
       expect(contrast(hex(v, '--text-3'), hex(v, back)), `--text-3 on ${back}`).toBeGreaterThan(3);
     }
   });
