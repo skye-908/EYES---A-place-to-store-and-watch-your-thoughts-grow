@@ -6,6 +6,7 @@
 
 import { getMeta, setMeta } from '../db/db';
 import type { RemoteFile, RemoteStore } from './engine';
+import { clientToUse, ownClient, type GoogleClient } from './client';
 import { tx } from '../i18n';
 
 export const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -13,10 +14,6 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
-export interface GoogleClient {
-  clientId: string;
-  clientSecret: string;
-}
 interface Tokens {
   refresh: string;
   access: string;
@@ -25,8 +22,13 @@ interface Tokens {
   email?: string;
 }
 
-export const getClient = () => getMeta<GoogleClient | null>('gdrive.client', null);
-export const setClient = (c: GoogleClient | null) => setMeta('gdrive.client', c);
+/** Whether this build can sign in without the user making a client. */
+export const hasBuiltIn = () => !!__GOOGLE_CLIENT__;
+const stored = () => getMeta<GoogleClient | null>('gdrive.client', null);
+const getClient = async () => clientToUse(await stored(), __GOOGLE_CLIENT__);
+/** The client the user made themselves, if they use one. */
+export const getOwnClient = async () => ownClient(await stored(), __GOOGLE_CLIENT__);
+export const setOwnClient = (c: GoogleClient | null) => setMeta('gdrive.client', c);
 const getTokens = () => getMeta<Tokens | null>('gdrive.tokens', null);
 const setTokens = (t: Tokens | null) => setMeta('gdrive.tokens', t);
 
@@ -50,9 +52,9 @@ async function tokenRequest(form: Record<string, string>): Promise<Record<string
   return json;
 }
 
-/** Sign in in the browser; resolves once Google has sent the browser back. */
-export async function signIn(): Promise<string> {
-  const client = await getClient();
+/** Sign in in the browser, with the user's own client or the built-in one; resolves once Google has sent the browser back. */
+export async function signIn(own: GoogleClient | null): Promise<string> {
+  const client = own ?? __GOOGLE_CLIENT__;
   if (!client?.clientId) throw new Error(tx('請先填入用戶端 ID。'));
   const { invoke } = await import('@tauri-apps/api/core');
   const { listen } = await import('@tauri-apps/api/event');
@@ -101,6 +103,8 @@ export async function signIn(): Promise<string> {
   // Google lets the user untick each permission: without the Drive one, sync cannot work.
   if (typeof json.scope === 'string' && !json.scope.split(' ').includes(SCOPE)) throw new Error(MISSING_SCOPE);
   const email = emailOf(String(json.id_token ?? ''));
+  // Later requests need the client these tokens were given to.
+  await setOwnClient(own);
   await setTokens({
     refresh: String(json.refresh_token ?? ''),
     access: String(json.access_token),

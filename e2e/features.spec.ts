@@ -3792,3 +3792,79 @@ test('the four themes: picked in the settings, and kept', async ({ page }) => {
   await expect.poll(bg).toBe('rgb(14, 19, 38)');
   await expect(themes.getByRole('button', { name: '故障訊號' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+/** The native side of the Google sign-in, with Google's answers made up. */
+async function fakeGoogle(page: Page) {
+  await page.route('https://www.googleapis.com/**', (r) =>
+    r.fulfill({ json: r.request().method() === 'POST' ? { id: 'x', name: 'x' } : { files: [] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }),
+  );
+  await page.addInitScript(() => {
+    const w = window as any;
+    const cbs: Record<number, (e: unknown) => void> = {};
+    let n = 0;
+    let redirect = 0;
+    w.google = { opened: [], forms: [] };
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
+    w.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: (f: (e: unknown) => void) => ((cbs[++n] = f), n),
+      unregisterCallback: () => undefined,
+      invoke: async (c: string, a: any) => {
+        if (c === 'oauth_listen') return 4321;
+        if (c === 'plugin:event|listen' && a.event === 'oauth-redirect') return (redirect = a.handler);
+        if (c === 'plugin:opener|open_url') {
+          w.google.opened.push(a.url);
+          const state = new URL(a.url).searchParams.get('state');
+          setTimeout(() => cbs[redirect]({ event: 'oauth-redirect', id: 1, payload: w.google.deny ? `error=access_denied&state=${state}` : `code=abc&state=${state}` }), 50);
+          return null;
+        }
+        if (c === 'google_token') {
+          w.google.forms.push(Object.fromEntries(a.form));
+          return JSON.stringify({ access_token: 'at', refresh_token: 'rt', expires_in: 3600, scope: 'openid https://www.googleapis.com/auth/drive.appdata', id_token: `x.${btoa('{"email":"someone@example.com"}')}.x` });
+        }
+        return null;
+      },
+    };
+  });
+}
+
+test('Google sign-in: one button with the built-in client; an own client still works', async ({ page }, info) => {
+  await fakeGoogle(page);
+  await page.goto('/#/settings');
+  const card = page.locator('.sync-card');
+  const id = () => page.evaluate(() => { const g = (window as any).google; return [new URL(g.opened.at(-1)).searchParams.get('client_id'), g.forms.at(-1)?.client_id, g.forms.at(-1)?.client_secret]; });
+  await expect(page.locator('.splash')).toHaveCount(0, { timeout: 15_000 });
+  await expect(card.getByLabel('用戶端 ID')).toHaveCount(0);
+  await card.scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/login-${info.project.name}-1.png` });
+  await card.getByRole('button', { name: '用 Google 登入' }).click();
+  await expect(card).toContainText('someone@example.com');
+  expect(await id()).toEqual(['e2e-built-in.apps.googleusercontent.com', 'e2e-built-in.apps.googleusercontent.com', 'e2e-made-up']);
+  await expect(card).toContainText('上次同步');
+  if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/login-${info.project.name}-3.png` });
+
+  // Signed out, with a client of one's own.
+  await card.getByRole('button', { name: '登出' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '登出' }).click();
+  await card.getByRole('button', { name: '使用自己的用戶端（進階）' }).click();
+  await expect(card.getByRole('button', { name: '用 Google 登入' })).toBeDisabled();
+  await card.getByLabel('用戶端 ID').fill('mine.apps.googleusercontent.com');
+  await card.getByLabel('用戶端密鑰').fill('my-secret');
+  if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/login-${info.project.name}-2.png` });
+  await card.getByRole('button', { name: '用 Google 登入' }).click();
+  await expect(card).toContainText('someone@example.com');
+  expect(await id()).toEqual(['mine.apps.googleusercontent.com', 'mine.apps.googleusercontent.com', 'my-secret']);
+
+  // Kept for the next time; giving up a sign-in with the built-in one does not lose it.
+  await page.reload();
+  await expect(card).toContainText('someone@example.com');
+  await card.getByRole('button', { name: '登出' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '登出' }).click();
+  await expect(card.getByLabel('用戶端 ID')).toHaveValue('mine.apps.googleusercontent.com');
+  await card.getByRole('button', { name: '改用 EYES 的登入' }).click();
+  await page.evaluate(() => ((window as any).google.deny = true));
+  await card.getByRole('button', { name: '用 Google 登入' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('已取消登入');
+  await page.reload();
+  await expect(card.getByLabel('用戶端 ID')).toHaveValue('mine.apps.googleusercontent.com');
+});

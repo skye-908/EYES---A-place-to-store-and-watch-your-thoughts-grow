@@ -16,6 +16,8 @@ export default defineConfig({
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    // A made-up Google client, as release builds have one. (Build with the same values when starting the preview by hand.)
+    env: { EYES_GOOGLE_CLIENT_ID: 'e2e-built-in.apps.googleusercontent.com', EYES_GOOGLE_CLIENT_SECRET: 'e2e-made-up' },
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 860 } } },

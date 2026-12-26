@@ -9,6 +9,18 @@ const appCsp = (JSON.parse(readFileSync(new URL('./src-tauri/tauri.conf.json', i
 // Tauri expects a fixed port in dev and serves the built files from dist/.
 const host = process.env.TAURI_DEV_HOST;
 
+/** EYES's own Google sign-in (docs/google-drive-sync.md), from the build's environment
+ *  and never from the source; without it, users fill in a client of their own. */
+function googleClient(): { clientId: string; clientSecret: string } | null {
+  const clientId = (process.env.EYES_GOOGLE_CLIENT_ID ?? '').trim();
+  const clientSecret = (process.env.EYES_GOOGLE_CLIENT_SECRET ?? '').trim();
+  if (!clientId && !clientSecret) return null;
+  // A wrong one would only show when somebody signs in: stop the build instead (without printing it).
+  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) throw new Error('EYES_GOOGLE_CLIENT_ID is missing or is not a client ID (….apps.googleusercontent.com).');
+  if (!/^[\w-]{8,}$/.test(clientSecret)) throw new Error('EYES_GOOGLE_CLIENT_SECRET is missing or is not a client secret.');
+  return { clientId, clientSecret };
+}
+
 /** Fontsource and KaTeX list .woff (and .ttf) next to .woff2; every WebView we
  *  target reads woff2, so drop the other copies instead of shipping fonts twice. */
 const woff2Only = (): Plugin => ({
@@ -22,7 +34,7 @@ const woff2Only = (): Plugin => ({
 
 export default defineConfig({
   plugins: [react(), woff2Only()],
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: { __APP_VERSION__: JSON.stringify(version), __GOOGLE_CLIENT__: JSON.stringify(googleClient()) },
   clearScreen: false,
   server: {
     port: 1420,

@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { isTauri } from '../lib/platform';
 import { resetSyncState } from '../sync/engine';
-import { getClient, setClient, signIn, signOut } from '../sync/google';
+import { getOwnClient, hasBuiltIn, setOwnClient, signIn, signOut } from '../sync/google';
+import type { GoogleClient } from '../sync/client';
 import { syncNow, useSync } from '../sync/controller';
 import { relativeTime } from './common';
 import { appAlert, appConfirm } from './dialogs';
@@ -12,13 +13,15 @@ export function SyncCard() {
   const s = useSync();
   const [clientId, setClientId] = useState('');
   const [secret, setSecret] = useState('');
-  const [hasClient, setHasClient] = useState(false);
+  /** Signing in with a client the user made (the only way in a build without EYES's own). */
+  const [own, setOwn] = useState(!hasBuiltIn());
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void getClient().then((c) => {
-      setHasClient(!!c?.clientId);
-      setClientId(c?.clientId ?? '');
-      setSecret(c?.clientSecret ?? '');
+    void getOwnClient().then((c) => {
+      if (!c) return;
+      setOwn(true);
+      setClientId(c.clientId);
+      setSecret(c.clientSecret);
     });
   }, []);
 
@@ -31,10 +34,10 @@ export function SyncCard() {
     );
   }
 
-  const login = async () => {
+  const login = async (client: GoogleClient | null) => {
     setBusy(true);
     try {
-      const account = await signIn();
+      const account = await signIn(client);
       useSync.setState({ account, state: 'idle', message: '' });
       void syncNow();
     } catch (e) {
@@ -52,28 +55,45 @@ export function SyncCard() {
       </p>
       {!s.account && (
         <>
-          <label className="field">
-            <span>{tx('用戶端 ID')}</span>
-            <input className="input" value={clientId} aria-label={tx('用戶端 ID')} placeholder="xxxxxxxx.apps.googleusercontent.com" onChange={(e) => setClientId(e.target.value.trim())} />
-          </label>
-          <label className="field">
-            <span>{tx('用戶端密鑰')}</span>
-            <input className="input" value={secret} aria-label={tx('用戶端密鑰')} placeholder="GOCSPX-…" onChange={(e) => setSecret(e.target.value.trim())} />
-          </label>
-          <p className="muted small">{tx('在 Google Cloud 建立「電腦版應用程式」類型的 OAuth 用戶端後取得（步驟見說明文件）。電腦和手機填同一組。')}</p>
+          {own && (
+            <>
+              <label className="field">
+                <span>{tx('用戶端 ID')}</span>
+                <input className="input" value={clientId} aria-label={tx('用戶端 ID')} placeholder="xxxxxxxx.apps.googleusercontent.com" onChange={(e) => setClientId(e.target.value.trim())} />
+              </label>
+              <label className="field">
+                <span>{tx('用戶端密鑰')}</span>
+                <input className="input" value={secret} aria-label={tx('用戶端密鑰')} placeholder="GOCSPX-…" onChange={(e) => setSecret(e.target.value.trim())} />
+              </label>
+              <p className="muted small">{tx('在 Google Cloud 建立「電腦版應用程式」類型的 OAuth 用戶端後取得（步驟見說明文件）。電腦和手機填同一組。')}</p>
+            </>
+          )}
           <div className="row gap wrap">
             <button
               className="btn primary"
-              disabled={busy || !clientId.endsWith('.apps.googleusercontent.com') || !secret}
+              disabled={busy || (own && (!clientId.endsWith('.apps.googleusercontent.com') || !secret))}
               onClick={async () => {
-                await setClient({ clientId, clientSecret: secret });
-                setHasClient(true);
-                await login();
+                const client = own ? { clientId, clientSecret: secret } : null;
+                // Kept even if the sign-in is given up, so it need not be pasted again.
+                if (client) await setOwnClient(client);
+                await login(client);
               }}
             >
               {busy ? tx('等待瀏覽器登入…') : tx('用 Google 登入')}
             </button>
+            {hasBuiltIn() && (
+              <button className="btn ghost" disabled={busy} onClick={() => setOwn(!own)}>
+                {own ? tx('改用 EYES 的登入') : tx('使用自己的用戶端（進階）')}
+              </button>
+            )}
           </div>
+          {hasBuiltIn() && (
+            <p className="muted small">
+              {own
+                ? tx('之前用自己的用戶端同步過的資料，要用同一組用戶端登入才看得到。')
+                : tx('筆記存在你自己的 Google 雲端硬碟，不會經過 EYES 開發者。每台裝置都用同一個 Google 帳號登入。')}
+            </p>
+          )}
           {busy && <p className="muted small">{tx('瀏覽器已開啟 Google 登入頁；登入並允許後，回到 EYES。')}</p>}
         </>
       )}
@@ -110,7 +130,6 @@ export function SyncCard() {
           <p className="muted small">{tx('開啟 App、每分鐘、回到 App 及離開 App 時都會自動同步。第一次同步會上傳所有資料與附件，可能需要幾分鐘。')}</p>
         </>
       )}
-      {!s.account && hasClient && <p className="muted small">{tx('已儲存用戶端設定。')}</p>}
     </section>
   );
 }

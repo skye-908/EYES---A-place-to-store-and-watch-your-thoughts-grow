@@ -75,6 +75,9 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # EYES's own Google sign-in (see docs/google-drive-sync.md); without them users fill in their own.
+          EYES_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          EYES_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: eyes-windows
@@ -155,6 +158,9 @@ jobs:
       - name: Build signed release APK
         if: env.HAS_KEY == 'true'
         run: npx tauri android build --apk --target aarch64 --ci
+        env:
+          EYES_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          EYES_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Collect release APK
         if: env.HAS_KEY == 'true'
         run: |
@@ -177,6 +183,9 @@ jobs:
         run: |
           echo "::notice::ANDROID_KEY_* secrets are not set, so this is a debug build. See README → Android release signing."
           npx tauri android build --apk --debug --ci
+        env:
+          EYES_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          EYES_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: env.HAS_KEY != 'true'
         with:
