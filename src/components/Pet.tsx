@@ -1,9 +1,11 @@
 // 桌寵: a small companion over the pages. It can be dragged anywhere, and asked about
 // what is in the space (lib/ask): the answer lists pages and places to jump to.
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { create } from 'zustand';
 import { answer, type Answer, type Found, type Tie } from '../lib/ask';
+import type { Counted } from '../lib/stats';
 import { desk, hasDesk } from '../lib/desk';
+import { hasPhonePet } from '../lib/phonePet';
 import { tx } from '../i18n';
 import { useBackClose } from '../state/backClose';
 import { openObject } from '../state/router';
@@ -70,8 +72,8 @@ function room() {
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export function Pet() {
-  // (There is one of it: on the desktop, or here.)
-  const on = useUI((s) => s.pet && !(s.petDesk && hasDesk()));
+  // (There is one of it: on the desktop or over the phone's apps, or here.)
+  const on = useUI((s) => s.pet && !(s.petDesk && (hasDesk() || hasPhonePet())));
   return on ? <PetOn /> : null;
 }
 
@@ -283,8 +285,8 @@ export function PetPanel({ at, mood, go = goTo, keyboard }: { at?: { x: number; 
     setText('');
     const id = Date.now() + Math.random();
     const before = usePet.getState().turns;
-    const prev = [...before].reverse().find((t) => t.a && t.a.kind !== 'none')?.a;
-    const last = prev && (prev.kind === 'between' ? prev.a : prev.kind === 'none' ? undefined : prev.of);
+    const prev = [...before].reverse().find((t) => t.a && t.a.kind !== 'none' && t.a.kind !== 'count')?.a;
+    const last = prev && (prev.kind === 'between' ? prev.a : prev.kind === 'none' || prev.kind === 'count' ? undefined : prev.of);
     usePet.setState({ turns: [...before.slice(-19), { id, q: q.trim() }] });
     const a = await answer(q, live.current, last);
     usePet.setState((s) => ({ turns: s.turns.map((t) => (t.id === id ? { ...t, a } : t)) }));
@@ -298,7 +300,12 @@ export function PetPanel({ at, mood, go = goTo, keyboard }: { at?: { x: number; 
         ...(above ? { bottom: window.innerHeight - at.y + 8, maxHeight: at.y - 20 } : { top: at.y + H + 8, maxHeight: window.innerHeight - at.y - H - 20 }),
       };
   const recent = [...space.all].filter((o) => o.name && !o.isArchived && !o.isTemplate && o.name.length <= 16).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0]?.name;
-  const examples = recent ? [tx('有沒有提過「{0}」？', recent), tx('「{0}」跟什麼有關？', recent)] : [];
+  const type = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const o of space.all) if (!o.isArchived && !o.isTemplate) n.set(o.typeId, (n.get(o.typeId) ?? 0) + 1);
+    return [...n].filter(([id]) => !id.endsWith(':type:page')).sort((a, b) => b[1] - a[1]).map(([id]) => space.types.get(id)?.name)[0];
+  }, [space]);
+  const examples = [...(recent ? [tx('有沒有提過「{0}」？', recent), tx('「{0}」跟什麼有關？', recent)] : []), ...(type ? [tx('{0}有多少個？', type)] : []), tx('統計全部')];
 
   return (
     <Go.Provider value={go}>
@@ -329,7 +336,7 @@ export function PetPanel({ at, mood, go = goTo, keyboard }: { at?: { x: number; 
       <div className="pet-talk" ref={list} aria-live="polite">
         {turns.length === 0 && (
           <div className="pet-hello">
-            <p>{tx('問我某樣東西在哪裡、有沒有寫過，或是兩樣東西有什麼關係。我只在這台裝置上的資料裡找。')}</p>
+            <p>{tx('問我某樣東西在哪裡、兩樣東西有什麼關係，或是某種條目有多少個。我只看這台裝置上的資料。')}</p>
             {examples.map((x) => (
               <button key={x} className="chip" onClick={() => void ask(x)}>
                 {x}
@@ -445,6 +452,79 @@ function Rows<T extends { id: string }>({ items, row }: { items: T[]; row: (x: T
   );
 }
 
+const num = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+/** How many, by what, and which. */
+function Counts({ a, ask }: { a: Counted; ask: (q: string) => void }) {
+  const [all, setAll] = useState(false);
+  const what = a.what || tx('全部');
+  const most = Math.max(1, ...(a.bars ?? []).map((b) => b.n));
+  const bars = a.bars && (all ? a.bars : a.bars.slice(0, 8));
+  const s = a.sums;
+  return (
+    <div className="pet-a">
+      <p>
+        {a.words !== undefined
+          ? a.n === 1
+            ? tx('「{0}」有 {1} 字。', what, num(a.words))
+            : tx('{0}：{1} 個，共 {2} 字，平均每個 {3} 字。', what, num(a.n), num(a.words), num(Math.round(a.words / Math.max(1, a.n))))
+          : s
+            ? s.filled
+              ? tx('{0}：{1} 個填了「{2}」。', what, num(s.filled), s.name)
+              : tx('{0}：沒有任何一個填了「{1}」。', what, s.name)
+            : tx('{0}：{1} 個。', what, num(a.n))}
+        {!!a.fresh && ` ${tx('最近 7 天新增了 {0} 個。', num(a.fresh))}`}
+      </p>
+      {s && s.filled > 0 && (
+        <dl className="pet-sums">
+          {([[tx('平均'), s.avg], [tx('最低'), s.min], [tx('最高'), s.max], [tx('總和'), s.sum]] as const).map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{num(v)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {bars && bars.length > 0 && (
+        <ul className="pet-bars" aria-label={tx('依{0}', a.by ?? '')}>
+          {bars.map((b, i) => {
+            const inside = (
+              <>
+                <span className="ellipsis">{b.label}</span>
+                <i style={{ width: `${(b.n / most) * 100}%` }} />
+                <b>{num(b.n)}</b>
+              </>
+            );
+            return <li key={i}>{b.ask ? <button onClick={() => ask(b.ask!)}>{inside}</button> : <span>{inside}</span>}</li>;
+          })}
+        </ul>
+      )}
+      {a.bars && !all && a.bars.length > 8 && (
+        <button className="btn ghost small" onClick={() => setAll(true)}>
+          {tx('再看 {0} 個', a.bars.length - 8)}
+        </button>
+      )}
+      {/* Which they are (all of the space would say nothing). */}
+      {(a.what || a.value) && <Rows items={a.ids.map((id) => ({ id }))} row={({ id }) => <CountRow key={id} id={id} value={a.value?.[id]} />} />}
+    </div>
+  );
+}
+
+function CountRow({ id, value }: { id: string; value?: number }) {
+  const go = useContext(Go);
+  const p = usePage(id);
+  if (!p) return null;
+  return (
+    <li className="pet-hit">
+      <button className="pet-page" onClick={() => go(id)}>
+        <ObjIcon obj={p.obj} type={p.type} size={18} />
+        <span className="ellipsis grow">{p.name}</span>
+        {value === undefined ? <span className="muted small">{p.type?.name}</span> : <b>{num(value)}</b>}
+      </button>
+    </li>
+  );
+}
+
 function Reply({ a, ask }: { a: Answer; ask: (q: string) => void }) {
   const space = useSpace();
   const name = (id: string) => {
@@ -511,6 +591,7 @@ function Reply({ a, ask }: { a: Answer; ask: (q: string) => void }) {
       </div>
     );
   }
+  if (a.kind === 'count') return <Counts a={a} ask={ask} />;
   return (
     <div className="pet-a">
       <p>{tx('有，在 {0} 個頁面找到「{1}」：', a.found.length, a.term)}</p>

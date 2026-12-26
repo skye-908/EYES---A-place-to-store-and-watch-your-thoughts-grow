@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { isTauri } from './lib/platform';
 import { backButton } from './state/router';
+import { hasPhonePet, leaveToPhone } from './lib/phonePet';
+import { useUI } from './state/ui';
 // LXGW WenKai Mono TC, bundled so it works offline (only the weights the app uses).
 import '@fontsource/lxgw-wenkai-mono-tc/400.css';
 import '@fontsource/lxgw-wenkai-mono-tc/700.css';
@@ -52,7 +54,11 @@ createRoot(document.getElementById('root')!).render(
 if (isTauri() && /android/i.test(navigator.userAgent)) {
   void import('@tauri-apps/api/app').then(({ onBackButtonPress, exit }) =>
     onBackButtonPress(() => {
-      if (backButton() === 'exit') void exit(0);
+      if (backButton() !== 'exit') return;
+      // (The 桌寵 over other apps opens pages here: sooner when the app is still there.)
+      const { pet, petDesk } = useUI.getState();
+      if (pet && petDesk && hasPhonePet()) leaveToPhone();
+      else void exit(0);
     }),
   );
 }

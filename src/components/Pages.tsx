@@ -1,4 +1,5 @@
 import { hasDesk } from '../lib/desk';
+import { hasPhonePet } from '../lib/phonePet';
 import { useEffect, useRef, useState } from 'react';
 import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, addTasksToHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
@@ -807,6 +808,14 @@ export function Settings() {
               <input type="checkbox" checked={pet} onChange={(e) => setPet(e.target.checked)} /> {tx('顯示桌寵')}
             </label>
             <p className="muted small">{tx('點一下就能問它某樣東西在哪裡、跟什麼有關，拖拽可以換位置。它只搜尋這台裝置上的資料，不需要網路。')}</p>
+            {hasPhonePet() && (
+              <>
+                <label className="check-line">
+                  <input type="checkbox" checked={pet && petDesk} disabled={!pet} onChange={(e) => setPetDesk(e.target.checked)} /> {tx('常駐在手機畫面上')}
+                </label>
+                <p className="muted small">{tx('桌寵會浮在主畫面和其他 App 上面，關掉 EYES 也還在。第一次開啟時，請在手機設定裡允許 EYES「顯示在其他應用程式上層」。拖到畫面下方的 ✕ 可以收起來。')}</p>
+              </>
+            )}
             {hasDesk() && (
               <>
                 <label className="check-line">

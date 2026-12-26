@@ -5,6 +5,7 @@ import type { Block, EyesObject, Id } from '../db/schema';
 import { allBlocks, blockHtml, blockPlain } from './blocks';
 import { getValue, searchText, valueText, type QueryContext } from './query';
 import { mentionIds } from './sanitize';
+import { countAnswer, type Counted } from './stats';
 import { tx } from '../i18n';
 
 export type Question = { kind: 'find' | 'related'; term: string } | { kind: 'between'; a: string; b: string };
@@ -108,7 +109,8 @@ export type Answer =
   | { kind: 'find'; term: string; words: string[]; found: Found[]; ties: Tie[]; of?: Id }
   | { kind: 'related'; of: Id; ties: Tie[]; named: Found[] }
   | { kind: 'between'; a: Id; b: Id; direct: string[]; common: Tie[]; together: Found[] }
-  | { kind: 'none'; term: string; near: Id[] };
+  | { kind: 'none'; term: string; near: Id[] }
+  | Counted;
 
 export interface AskSpace extends QueryContext {
   all: EyesObject[];
@@ -249,6 +251,15 @@ export async function answer(raw: string, s: AskSpace, last?: Id): Promise<Answe
   const page = (name: string) => (isIt(name) && live(lastPage) ? lastPage : pageNamed(name, s.all));
   // A title typed as it is, whatever words are in it, is that page.
   const isTitle = (t: string) => !!t && s.all.some((o) => live(o) && titleOf(o).toLowerCase() === t.toLowerCase());
+  if (!isTitle(typed)) {
+    // 「多少頁面提到 X」「X 有幾個關聯」 are the other questions: their answers say how many.
+    const other = /提到|提過|提及|寫到|寫過|關聯|關連|連結|有關|相關|\bmention|\blink|\brelated\b/i.test(raw);
+    if (other) raw = raw.replace(/(?:多少|幾)(?:個|頁(?!面)|篇|種)?/g, '哪些').replace(/^\s*有(?=哪些頁面)/, '').replace(/how many/i, 'which');
+    else {
+      const counted = countAnswer(raw, s);
+      if (counted) return counted;
+    }
+  }
   const read = readQuestion(raw);
   const { others } = read;
   let { q } = read;

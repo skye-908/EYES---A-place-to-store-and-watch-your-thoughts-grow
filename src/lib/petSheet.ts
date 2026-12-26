@@ -83,5 +83,20 @@ async function make(theme: ThemeName, coarse: boolean): Promise<string> {
   }
   g.putImageData(data, 0, 0);
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok));
-  return blob ? URL.createObjectURL(blob) : sheet;
+  if (!blob) return sheet;
+  const url = URL.createObjectURL(blob);
+  blobs.set(url, blob);
+  return url;
+}
+const blobs = new Map<string, Blob>();
+/** The same picture as base64, for the phone's own pet. */
+export async function petSheetData(theme: ThemeName, coarse: boolean): Promise<string> {
+  const url = await petSheet(theme, coarse);
+  const blob = blobs.get(url) ?? (await (await fetch(url)).blob());
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => fail(r.error);
+    r.readAsDataURL(blob);
+  });
 }

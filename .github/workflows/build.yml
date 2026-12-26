@@ -132,6 +132,8 @@ jobs:
         run: node scripts/android-reminders.mjs
       - name: Home screen widget
         run: node scripts/android-widget.mjs
+      - name: 桌寵 over other apps
+        run: node scripts/android-pet.mjs
       # `tauri android init` writes Tauri's default launcher icon; use the app's own.
       - name: Use the EYES launcher icon
         run: |
@@ -169,6 +171,8 @@ jobs:
           test -n "$apk" || { echo "::error::No release APK was produced"; exit 1; }
           cp "$apk" "out/EYES-$(node -p "require('./package.json').version")-arm64${PREVIEW_KEY:+-preview}.apk"
           ls -lh out
+          # The 桌寵's page is in it.
+          unzip -l out/*.apk | grep 'assets/eyes/pet.html' >/dev/null || { echo "::error::The APK has no assets/eyes/pet.html"; exit 1; }
           # Fail loudly if the APK is not properly signed.
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner" verify --print-certs out/*.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

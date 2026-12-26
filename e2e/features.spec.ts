@@ -4171,3 +4171,136 @@ test('back in a tab: its own pages, then up to the collection, never to a page o
   await expect(title.filter({ hasText: '我的任務' })).toHaveCount(0);
   await expect(title.filter({ hasText: names[1] })).toHaveCount(0);
 });
+
+test('桌寵: asked how many, it counts, and goes on from there', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('eyes.pet', 'on'));
+  const shot = async (n: string) => process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/count-${info.project.name}-${n}.png` }));
+  await newPageTitled(page, '月光港');
+  await page.keyboard.type('港口的燈塔');
+  await page.waitForTimeout(600);
+  await newPageTitled(page, '星塵站');
+  await page.waitForTimeout(600);
+  await page.goto('/#/');
+  await expect(page.locator('.splash')).toHaveCount(0, { timeout: 15_000 });
+  await page.locator('.pet').click();
+  const panel = page.locator('.pet-panel');
+  await shot('0');
+  const ask = async (q: string) => {
+    await panel.getByLabel('問題').fill(q);
+    await panel.getByLabel('問題').press('Enter');
+  };
+  await ask('今天新增了多少個頁面？');
+  await expect(panel).toContainText(/今天新增：\d+ 個/);
+  await expect(panel).toContainText('星塵站');
+  await shot('1');
+  await ask('統計全部');
+  await expect(panel.locator('.pet-bars').last()).toBeVisible();
+  await shot('2');
+  // A bar is a question of its own.
+  const asked = await panel.locator('.pet-bars').count();
+  await panel.locator('.pet-bars').getByRole('button', { name: '頁面' }).click();
+  await expect(panel.locator('.pet-a p', { hasText: '頁面：3 個。' })).toBeVisible();
+  expect(asked).toBeGreaterThan(0);
+  await ask('月光港有多少字？');
+  await expect(panel).toContainText('「月光港」有 5 字');
+  // Still finds things.
+  await ask('月光港在哪裡？');
+  await expect(panel.locator('.pet-hit').last()).toContainText('月光港');
+});
+
+test('桌寵 over the phone’s apps: turned on after the permission, put away there, and its pages open here', async ({ page }) => {
+  // The native side (scripts/android-pet.mjs), as far as the page sees it.
+  await page.addInitScript(() => {
+    if (window !== top) return;
+    localStorage.setItem('eyes.pet', 'on');
+    const w = window as any;
+    w.phone = { allowed: false, away: false, id: '', want: '' };
+    w.got = [];
+    w.EyesPet = {
+      sync: () =>
+        setTimeout(() => {
+          const a = w.__eyesPet?.(JSON.stringify(w.phone));
+          if (!a) return;
+          w.phone.want = '';
+          if (a.sheet) w.phone.id = a.id;
+          if (!a.on) w.phone.away = false;
+          w.got.push({ ...a, sheet: (a.sheet ?? '').slice(0, 5) });
+        }),
+      leave: () => {},
+    };
+  });
+  const last = () => page.evaluate(() => (window as any).got.at(-1));
+  const say = (o: object) => page.evaluate((x) => (Object.assign((window as any).phone, x), (window as any).EyesPet.sync()), o);
+  await newPageTitled(page, '月光港');
+  await page.waitForTimeout(600);
+  const id = page.url().split('/obj/')[1];
+  await page.goto('/#/settings');
+  const box = page.getByLabel('常駐在手機畫面上');
+  await expect(page.locator('.pet')).toBeVisible();
+  await box.check();
+  // The phone's setting is opened once; the pet waits.
+  await expect.poll(async () => (await page.evaluate(() => (window as any).got)).filter((a: any) => a.ask).length).toBe(1);
+  await page.waitForTimeout(400);
+  await expect(box).toBeChecked();
+  // Allowed: it gets its picture and stands there instead of here.
+  await say({ allowed: true });
+  await expect.poll(async () => (await last()).on).toBe(true);
+  expect(await page.evaluate(() => (window as any).got.some((a: any) => a.sheet === 'iVBOR'))).toBe(true);
+  await expect(page.locator('.pet')).toHaveCount(0);
+  // Another theme, another picture; the same, none.
+  const first = (await last()).id;
+  await page.evaluate(() => ((window as any).got = []));
+  await page.locator('.theme-choice, [data-theme-choice], select').filter({ hasText: '漠視' }).first().evaluate((el) => {
+    if (el instanceof HTMLSelectElement) {
+      el.value = 'mint';
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    } else (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('漠視')) ?? (el as HTMLElement)).click();
+  });
+  await expect.poll(async () => (await last())?.sheet).toBe('iVBOR');
+  expect((await last()).id).not.toBe(first);
+  await say({});
+  await expect.poll(async () => (await last()).sheet).toBe('');
+  // What it found opens here.
+  await say({ want: JSON.stringify({ id, spaceId: '' }) });
+  await expect(page).toHaveURL(new RegExp(`#/obj/${id}`));
+  // Put away on the phone: off here too, and it is back in the app.
+  await page.goto('/#/settings');
+  await say({ away: true });
+  await expect(box).not.toBeChecked();
+  await expect(page.locator('.pet')).toBeVisible();
+  await expect.poll(async () => (await last()).on).toBe(false);
+});
+
+test('桌寵’s panel over other apps: asked there, it hands the page to the app', async ({ page }, info) => {
+  await newPageTitled(page, '月光港');
+  await page.keyboard.type('港口的燈塔');
+  await page.waitForTimeout(600);
+  const id = page.url().split('/obj/')[1];
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.said = [];
+    w.EyesPetHost = { ready: () => w.said.push('ready'), close: () => w.said.push('close'), go: (to: string) => w.said.push(to) };
+  });
+  await page.goto('/pet.html');
+  const said = () => page.evaluate(() => (window as any).said as string[]);
+  await expect.poll(said).toEqual(['ready']);
+  const open = () => page.evaluate(() => (window as any).__petSay('open'));
+  const panel = page.locator('.pet-panel');
+  await expect(panel).toHaveCount(0);
+  await open();
+  await panel.getByLabel('問題').fill('燈塔在哪裡？');
+  await panel.getByLabel('問題').press('Enter');
+  await expect(panel.locator('.pet-hit').first()).toContainText('月光港');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/panel-${info.project.name}.png` });
+  await panel.locator('.pet-place').first().click();
+  await expect(panel).toHaveCount(0);
+  const to = JSON.parse((await said()).at(-1)!);
+  expect(to.id).toBe(id);
+  expect(to.blockId).toBeTruthy();
+  // A tap beside it shuts it.
+  await open();
+  await expect(panel).toBeVisible();
+  await page.locator('.phone-pet').click({ position: { x: 20, y: 20 } });
+  await expect(panel).toHaveCount(0);
+  expect((await said()).at(-1)).toBe('close');
+});
