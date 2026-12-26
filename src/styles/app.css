@@ -7105,9 +7105,6 @@ html:not(.font-ready) .splash-text {
 
 /* ---- 桌寵 */
 .pet {
-  --pet-body: var(--solid);
-  --pet-shade: color-mix(in srgb, var(--solid) 72%, #00343c);
-  --pet-line: #0b2a2f;
   position: fixed;
   left: 0;
   top: 0;
@@ -7123,58 +7120,38 @@ html:not(.font-ready) .splash-text {
   /* It stays as it is while the page under it changes. */
   view-transition-name: pet;
 }
-.pet-panel {
-  --pet-body: var(--solid);
-  --pet-shade: color-mix(in srgb, var(--solid) 72%, #00343c);
-  --pet-line: #0b2a2f;
-}
-.pet > span {
-  display: block;
-}
-.pet .pet-turn {
-  transform: scaleX(-1);
-}
 .pet.held {
   cursor: grabbing;
 }
 .pet-art {
   display: block;
-  overflow: visible;
+  flex: none;
+  background-repeat: no-repeat;
 }
-/* A pale rim, so its dark outline shows on dark pages too. */
 .pet .pet-art {
-  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--panel) 40%, #fff)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.25));
-  animation: pet-breathe 2.4s steps(2) infinite;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.3));
+  animation: pet-float 3.2s ease-in-out infinite;
 }
-.pet .pet-art.idle .pet-eye {
-  transform-origin: 8px 7px;
-  animation: pet-blink 5s infinite;
+.pet .pet-art.happy {
+  animation:
+    pet-hop 0.45s ease-out 2,
+    pet-float 3.2s ease-in-out 0.9s infinite;
 }
-.pet.walking .pet-art {
-  animation: pet-hop 0.42s steps(3) infinite;
+.pet .pet-art.sleep {
+  animation-duration: 6s;
 }
 .pet.held .pet-art {
   animation: none;
   transform: translateY(-4px) rotate(-6deg);
 }
-@keyframes pet-breathe {
+@keyframes pet-float {
   50% {
-    transform: translateY(-2px);
+    transform: translateY(-3px);
   }
 }
 @keyframes pet-hop {
-  50% {
-    transform: translateY(-6px);
-  }
-}
-@keyframes pet-blink {
-  0%,
-  95%,
-  100% {
-    transform: none;
-  }
-  97% {
-    transform: scaleY(0.15);
+  40% {
+    transform: translateY(-12px);
   }
 }
 .pet-panel {
@@ -7222,7 +7199,8 @@ html:not(.font-ready) .splash-text {
   max-width: 86%;
   margin-left: auto;
   padding: 6px 12px;
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent-soft) 40%, transparent);
+  border: 1px solid var(--line-strong);
   border-radius: 12px 12px 2px;
   overflow-wrap: anywhere;
 }

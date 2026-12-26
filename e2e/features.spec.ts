@@ -3888,6 +3888,15 @@ test('桌寵: asked where something is, it finds the page and the line, and goes
   await expect(page.locator('.splash')).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(500);
   await shot('1');
+  const frame = () => pet.locator('.pet-art').evaluate((el) => getComputedStyle(el).backgroundPosition);
+  if (!isMobile(page)) {
+    // It looks where the mouse is (left, then up; a blink may come between).
+    const b = (await pet.boundingBox())!;
+    await page.mouse.move(b.x - 400, b.y + 25);
+    await expect.poll(frame).toBe('57.1429% 100%');
+    await page.mouse.move(b.x + 36, b.y - 300);
+    await expect.poll(frame).toBe('28.5714% 100%');
+  }
   await pet.click();
   await shot('2');
   const ask = async (q: string) => {
@@ -3944,4 +3953,18 @@ test('桌寵: asked where something is, it finds the page and the line, and goes
   await page.goto('/#/settings');
   await page.getByLabel('顯示桌寵').uncheck();
   await expect(pet).toHaveCount(0);
+});
+
+test('桌寵: left alone it falls asleep; a touch wakes it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('eyes.pet', 'on'));
+  await page.clock.install();
+  await page.goto('/#/');
+  const art = page.locator('.pet .pet-art');
+  await expect(art).toBeVisible();
+  await page.clock.fastForward(80_000);
+  await expect(art).not.toHaveClass(/sleep/);
+  await page.clock.fastForward(11_000);
+  await expect(art).toHaveClass(/sleep/);
+  await page.keyboard.press('Shift');
+  await expect(art).not.toHaveClass(/sleep/);
 });

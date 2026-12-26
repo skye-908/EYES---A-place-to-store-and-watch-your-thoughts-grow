@@ -1,6 +1,6 @@
 // 桌寵: a small companion over the pages. It can be dragged anywhere, and asked about
 // what is in the space (lib/ask): the answer lists pages and places to jump to.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { create } from 'zustand';
 import { answer, type Answer, type Found, type Tie } from '../lib/ask';
 import { tx } from '../i18n';
@@ -11,7 +11,7 @@ import { isMobile, useUI } from '../state/ui';
 import { FOCUS_BLOCK_KEY } from './EditTodos';
 import { Icon, ObjIcon } from './common';
 import { displayName } from './sets/SetView';
-import { PetArt, type PetMood } from './PetArt';
+import { PetArt, type Look, type PetMood } from './PetArt';
 
 interface Turn {
   id: number;
@@ -37,7 +37,10 @@ function goTo(id: string, blockId?: string) {
   if (blockId) window.dispatchEvent(new Event('eyes:reveal'));
 }
 
-const SIZE = 56;
+const W = 72;
+const H = 50;
+/** Falls asleep after this long without a tap or a key. */
+const SLEEP_MS = 90_000;
 const AT = 'eyes.pet.at';
 /** Where it stands: how far across and down the room it has (0 to 1), so it fits any window. */
 interface Spot {
@@ -57,7 +60,7 @@ function room() {
   const nav = document.querySelector<HTMLElement>('.mobile-nav');
   const navH = nav?.offsetHeight ?? 0;
   const top = 56;
-  return { left: 8, top, w: Math.max(1, window.innerWidth - SIZE - 16), h: Math.max(1, window.innerHeight - navH - top - SIZE - 10) };
+  return { left: 8, top, w: Math.max(1, window.innerWidth - W - 16), h: Math.max(1, window.innerHeight - navH - top - H - 10) };
 }
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -93,7 +96,7 @@ function PetOn() {
     const next = () => {
       t = setTimeout(
         () => {
-          const still = !useUI.getState().motion || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || document.body.classList.contains('editing');
+          const still = !useUI.getState().motion || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || asleepNow || document.body.classList.contains('editing');
           if (!still) {
             const q = room();
             const x0 = q.left + spot.x * q.w;
@@ -120,7 +123,21 @@ function PetOn() {
   }, [walk]);
 
   const last = turns[turns.length - 1];
-  const mood: PetMood = !open || !last ? 'idle' : !last.a ? 'think' : last.a.kind === 'none' ? 'sad' : 'happy';
+  // Its eye goes round once for each question, however soon the answer is there.
+  const [searching, setSearching] = useState(false);
+  const asked = last?.id;
+  const answered = useRef(asked);
+  useEffect(() => {
+    if (!asked || asked === answered.current) return;
+    answered.current = asked;
+    setSearching(true);
+    const t = setTimeout(() => setSearching(false), 880);
+    return () => clearTimeout(t);
+  }, [asked]);
+  const talk: PetMood = !open || !last ? 'idle' : !last.a || searching ? 'think' : last.a.kind === 'none' ? 'sad' : 'happy';
+  const asleep = useAsleep(open);
+  const mood: PetMood = drag ? 'idle' : walking ? (walk.left ? 'left' : 'right') : asleep ? 'sleep' : talk;
+  const look = useLook(button);
 
   return (
     <>
@@ -167,13 +184,57 @@ function PetOn() {
           if (!moved) setOpen(!open);
         }}
       >
-        <span className={walk.left ? 'pet-turn' : ''}>
-          <PetArt mood={mood} size={SIZE} />
-        </span>
+        <PetArt mood={mood} look={look} width={W} />
       </button>
-      {open && <PetPanel at={at} mood={mood} />}
+      {open && <PetPanel at={at} mood={talk} />}
     </>
   );
+}
+
+let asleepNow = false;
+/** Nothing touched for a while (never while it is being talked to). */
+function useAsleep(open: boolean): boolean {
+  const [asleep, setAsleep] = useState(false);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const wake = () => {
+      clearTimeout(t);
+      asleepNow = false;
+      setAsleep(false);
+      if (open) return;
+      t = setTimeout(() => {
+        asleepNow = true;
+        setAsleep(true);
+      }, SLEEP_MS);
+    };
+    wake();
+    const events = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
+    events.forEach((e) => window.addEventListener(e, wake, { passive: true, capture: true }));
+    return () => {
+      clearTimeout(t);
+      events.forEach((e) => window.removeEventListener(e, wake, { capture: true }));
+    };
+  }, [open]);
+  return asleep;
+}
+
+/** Towards the mouse; straight ahead when it is near. Undefined where there is no mouse. */
+function useLook(ref: RefObject<HTMLElement | null>): Look | null | undefined {
+  const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const [look, setLook] = useState<Look | null>(null);
+  useEffect(() => {
+    if (!mouse) return;
+    const f = (e: PointerEvent) => {
+      const b = ref.current?.getBoundingClientRect();
+      if (!b) return;
+      const dx = e.clientX - (b.left + b.width / 2);
+      const dy = e.clientY - (b.top + b.height / 2);
+      setLook(Math.hypot(dx, dy) < 70 ? null : (((Math.round((Math.atan2(-dy, dx) * 4) / Math.PI) + 8) % 8) as Look));
+    };
+    window.addEventListener('pointermove', f, { passive: true });
+    return () => window.removeEventListener('pointermove', f);
+  }, [mouse, ref]);
+  return mouse ? look : undefined;
 }
 
 function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood }) {
@@ -216,8 +277,8 @@ function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood })
   const style = phone
     ? undefined
     : {
-        left: clamp(at.x + SIZE - 380, 12, window.innerWidth - 392),
-        ...(above ? { bottom: window.innerHeight - at.y + 8, maxHeight: at.y - 20 } : { top: at.y + SIZE + 8, maxHeight: window.innerHeight - at.y - SIZE - 20 }),
+        left: clamp(at.x + W - 380, 12, window.innerWidth - 392),
+        ...(above ? { bottom: window.innerHeight - at.y + 8, maxHeight: at.y - 20 } : { top: at.y + H + 8, maxHeight: window.innerHeight - at.y - H - 20 }),
       };
   const recent = [...space.all].filter((o) => o.name && !o.isArchived && !o.isTemplate && o.name.length <= 16).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0]?.name;
   const examples = recent ? [tx('有沒有提過「{0}」？', recent), tx('「{0}」跟什麼有關？', recent)] : [];
@@ -236,7 +297,7 @@ function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood })
       }}
     >
       <header className="pet-head">
-        <PetArt mood={mood} size={28} />
+        <PetArt mood={mood} width={44} />
         <span className="grow">{tx('想找什麼？')}</span>
         {turns.length > 0 && (
           <button className="btn ghost small" onClick={() => usePet.setState({ turns: [] })}>
