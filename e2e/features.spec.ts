@@ -3621,3 +3621,59 @@ test('pressing what opened a menu again closes it; once more opens it', async ({
     await expect(page.locator('.sidebar')).toBeInViewport();
   }
 });
+
+test('page cards in a page: as a line or as a square, from the menu of a held card (phones) or a right-click', async ({ page }, info) => {
+  await newPageTitled(page, '人物表');
+  await page.keyboard.type('主要角色');
+  await page.keyboard.press('Enter');
+  for (const name of ['我的任務', '歡迎來到 EYES', '整理本週想法']) {
+    await slash(page, '連結到物件');
+    await page.locator('.palette-input input').fill(name);
+    await page.locator('.palette-item').first().click();
+    await page.waitForTimeout(400);
+    await page.locator('.editor .editable').last().click();
+  }
+  const cards = page.locator('.editor .link-card');
+  const tiles = page.locator('.editor .tile-card');
+  const bars = page.getByRole('toolbar', { name: '已選取的區塊' });
+  const shot = async (n: string) => process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/tiles-${info.project.name}-${n}.png` }));
+  await expect(cards).toHaveCount(3);
+  if (isMobile(page)) {
+    await hold(page, cards.first(), 800);
+    for (const n of [1, 2]) await page.locator('.editor .block-row.t-link').nth(n).tap();
+    await expect(bars).toContainText('已選取 3 個');
+    await bars.getByRole('button', { name: '更多' }).click();
+    await page.waitForTimeout(300);
+    await shot('1');
+    await page.getByRole('menuitem', { name: '以方塊顯示' }).click();
+    await page.getByRole('button', { name: '結束選取' }).first().click();
+  } else {
+    for (let n = 0; n < 3; n++) {
+      await cards.first().click({ button: 'right' });
+      if (!n) await shot('1');
+      await page.getByRole('menuitem', { name: '以方塊顯示' }).click();
+    }
+  }
+  await expect(tiles).toHaveCount(3);
+  await expect(cards).toHaveCount(0);
+  await page.waitForTimeout(3500); // saved
+  if (!isMobile(page)) await tiles.nth(1).hover();
+  await page.waitForTimeout(200);
+  await shot('2');
+  const at = await Promise.all([0, 1, 2].map(async (n) => (await tiles.nth(n).boundingBox())!));
+  expect(Math.abs(at[0].width - at[0].height)).toBeLessThan(2);
+  for (const n of [1, 2]) expect(Math.abs(at[n].y - at[0].y)).toBeLessThan(2); // side by side
+  // Names are whole, on the one with a cover too.
+  for (const n of [0, 1, 2]) expect(await tiles.nth(n).evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(1);
+  // Kept, and one of them back to a line.
+  await page.reload();
+  await expect(tiles).toHaveCount(3);
+  await page.waitForTimeout(500);
+  if (isMobile(page)) {
+    await hold(page, tiles.nth(1), 800);
+    await bars.getByRole('button', { name: '更多' }).click();
+  } else await tiles.nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '以一行顯示' }).click();
+  await expect(tiles).toHaveCount(2);
+  await expect(cards).toHaveCount(1);
+});

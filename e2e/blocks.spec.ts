@@ -295,7 +295,8 @@ test('the emoji picker has every emoji, searchable in Chinese and English, with 
   await newPageTitled(page, '表情測試');
   await page.getByRole('button', { name: /新增圖示/ }).click();
   const picker = page.locator('.emoji-picker');
-  await expect(picker.locator('.emoji-section').first()).toBeVisible();
+  // The first time it loads the list and tries what the device can draw: slow on a busy machine.
+  await expect(picker.locator('.emoji-section').first()).toBeVisible({ timeout: 15_000 });
   // Far more than the old hand-picked list.
   expect(await picker.locator('.emoji-section .emoji').count()).toBeGreaterThan(1000);
   await expect(picker.getByRole('tablist', { name: '表情符號分類' }).getByRole('button')).toHaveCount(9);

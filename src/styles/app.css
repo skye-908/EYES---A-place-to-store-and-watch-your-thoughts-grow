@@ -4267,7 +4267,7 @@ html[lang='en'] .zh-line {
   background: color-mix(in srgb, var(--c-orange, #ffb522) 9%, transparent);
 }
 /* Room for the bookmark, so it covers no words. */
-.block-row:has(> .edit-todo-mark) {
+.block-row:not(.tile):has(> .edit-todo-mark) {
   padding-right: 32px;
 }
 .edit-todo-mark {
@@ -5905,6 +5905,21 @@ img.space-icon {
   margin: 4px;
   padding-left: 0;
 }
+/* Its buttons are on the square: beside it is the one before. */
+.editor > .block-row.tile > .block-handles {
+  left: auto;
+  right: 6px;
+  top: 6px;
+  z-index: 2;
+  border-radius: 6px;
+  background: var(--panel);
+}
+.editor > .block-row.tile > .edit-todo-mark {
+  right: 6px;
+  top: auto;
+  bottom: 6px;
+  z-index: 1;
+}
 @media (max-width: 720px) {
   .editor > .block-row.tile {
     width: calc(33.333% - 8px);
@@ -5948,6 +5963,10 @@ img.space-icon {
   background-size: cover;
   background-position: center;
 }
+.tile-name,
+.tile-meta {
+  flex-shrink: 0; /* never half a line */
+}
 .tile-name {
   font-weight: 600;
   font-size: 14px;
@@ -5957,6 +5976,17 @@ img.space-icon {
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  /* A small square with a cover: less above the icon, and the name on one line. */
+  .tile-card.has-cover .tile-icon {
+    margin-top: 12%;
+  }
+  .tile-card.has-cover .tile-name {
+    -webkit-line-clamp: 1;
+    overflow-wrap: normal;
+    word-break: break-all;
+  }
 }
 .tile-meta {
   font-size: 12px;

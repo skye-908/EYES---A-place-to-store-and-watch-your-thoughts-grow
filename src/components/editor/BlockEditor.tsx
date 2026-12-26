@@ -1762,6 +1762,18 @@ function BlockList({
     return linked || range.toString().trim() ? { range, linked } : null;
   };
 
+  /** A page's or a set's card as a line or as a square (every card among these blocks). */
+  const tileItems = (list: Block[]): MenuItem[] => {
+    const cards = list.filter((b) => b.type === 'link' || b.type === 'set');
+    if (!cards.length) return [];
+    const ids = new Set(cards.map((b) => b.id));
+    const show = (tile?: true) => commit(blocksRef.current.map((b) => (ids.has(b.id) ? { ...b, tile } : b)));
+    return [
+      { label: tx('以一行顯示'), icon: '▭', checked: cards.every((b) => !b.tile), onClick: () => show() },
+      { label: tx('以方塊顯示'), icon: '▦', checked: cards.every((b) => b.tile), onClick: () => show(true) },
+    ];
+  };
+
   const blockMenuItems = (b: Block): (MenuItem | 'sep')[] => {
     const i = indexOf(b.id);
     const items: (MenuItem | 'sep')[] = [];
@@ -1793,12 +1805,7 @@ function BlockList({
         icon: 'copy',
         onClick: () => insertAfter(b.id, { ...withoutMarks([b])[0], id: mkBlock().id }, null),
       },
-      ...(b.type === 'link' || b.type === 'set'
-        ? [
-            { label: tx('以一行顯示'), icon: '▭', checked: !b.tile, onClick: () => patchBlock(b.id, { tile: undefined }) },
-            { label: tx('以方塊顯示'), icon: '▦', checked: !!b.tile, onClick: () => patchBlock(b.id, { tile: true }) },
-          ]
-        : []),
+      ...tileItems([b]),
       ...(editorObj && !editorObj.isHome
         ? [
             {
@@ -1824,6 +1831,7 @@ function BlockList({
       { label: tx('選取多個區塊…'), icon: '☑', onClick: () => startSelect(id) },
       ...(i > 0 ? [{ label: tx('上移'), icon: '↑', onClick: () => moveBlock(id, list[i - 1].id, false) }] : []),
       ...(i >= 0 && i < list.length - 1 ? [{ label: tx('下移'), icon: '↓', onClick: () => moveBlock(id, list[i + 1].id, true) }] : []),
+      ...tileItems(list.filter((b) => b.id === id)),
       { label: tx('刪除區塊'), icon: 'bin', danger: true, onClick: () => removeBlock(id) },
     ];
   };
@@ -2109,6 +2117,8 @@ function BlockList({
                   onClose={morePop.close}
                   items={[
                     ...(selectedPage() ? pageItems(selectedPage()!) : []),
+                    ...tileItems(selectedBlocks()),
+                    ...(selectedBlocks().some((b) => b.type === 'link' || b.type === 'set') ? (['sep'] as const) : []),
                     { label: tx('上方插入'), icon: '↑', onClick: () => selectActions.insert('above') },
                     { label: tx('下方插入'), icon: '↓', onClick: () => selectActions.insert('below') },
                     'sep',
