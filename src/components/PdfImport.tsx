@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { importEntries, titleOf } from '../db/pdfImport';
-import { setArchived } from '../db/repo';
 import type { Block, Relation, RelationValue } from '../db/schema';
 import { allBlocks } from '../lib/blocks';
 import { fillBlocks, fillsOf, matchSlots, sourcesOf, templateSlots, TITLE, valueOf } from '../lib/fillTemplate';
@@ -132,16 +131,6 @@ function PdfImport({ target, file, lines }: { target: PdfTarget; file: string; l
       <Modal title={tx('從 PDF 匯入條目')} onClose={close}>
         <p>{tx('已把 {0} 個條目加進「{1}」。', made.length, target.name)}</p>
         <div className="row gap end dialog-actions">
-          <button
-            className="btn"
-            onClick={async () => {
-              await setArchived(made, true);
-              useUI.getState().showToast(tx('已把剛才匯入的 {0} 個條目移到垃圾桶', made.length));
-              close();
-            }}
-          >
-            {tx('全部移到垃圾桶')}
-          </button>
           <button className="btn primary" onClick={close}>
             {tx('完成')}
           </button>

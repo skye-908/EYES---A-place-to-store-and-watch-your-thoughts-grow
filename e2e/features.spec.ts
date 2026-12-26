@@ -2881,6 +2881,58 @@ test('任務: a category is renamed, coloured and deleted; its tasks stay', asyn
   await expect(page.locator('.tasks-page .task-group')).toHaveCount(1);
 });
 
+test('自動連結: a word with no page yet can have one made for it', async ({ page }, info) => {
+  await newPageTitled(page, '戰鬥紀錄');
+  await page.keyboard.type('今天見到賽琳和伊塔。');
+  await page.waitForTimeout(600);
+  const url = page.url();
+  const press = async (word: string) => {
+    await expect(page.locator('.editor')).toContainText(word);
+    await page.evaluate((w) => {
+      const el = [...document.querySelectorAll<HTMLElement>('.editor .editable')].find((e) => e.textContent?.includes(w))!;
+      el.focus();
+      const n = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
+      const i = n.textContent!.indexOf(w);
+      getSelection()!.setBaseAndExtent(n, i, n, i + w.length);
+    }, word);
+    if (isMobile(page)) {
+      await page.locator('.mobile-kbd-bar').getByRole('button', { name: '區塊選單' }).tap();
+      await page.locator('.popover .menu-item').first().tap();
+    } else await page.locator('.format-bar .smart-btn').dispatchEvent('mousedown');
+  };
+  const linked = () => page.evaluate(() => [...((CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart') ?? [])].map((r) => r.toString()));
+  // Called off: nothing is made.
+  await press('賽琳');
+  const ask = page.getByRole('alertdialog', { name: '建立「賽琳」？' });
+  await ask.getByRole('button', { name: '取消' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(await linked()).toEqual([]);
+  // Made, and linked, without leaving the page.
+  await press('賽琳');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/make-${info.project.name}.png` });
+  await ask.getByRole('button', { name: '建立頁面' }).click();
+  await expect.poll(linked).toEqual(['賽琳']);
+  expect(page.url()).toBe(url);
+  // A page that only has the word in its name: that one, or a new one.
+  await newPageTitled(page, '伊塔的日記');
+  await page.waitForTimeout(600);
+  await page.goto(url);
+  await press('伊塔');
+  const dlg = page.getByRole('alertdialog', { name: '「伊塔」的主頁面' });
+  await expect(dlg.getByRole('option')).toHaveCount(2);
+  await page.waitForTimeout(400);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/make2-${info.project.name}.png` });
+  await dlg.getByRole('option', { name: '建立新頁面「伊塔」' }).click();
+  await expect.poll(linked).toEqual(['賽琳', '伊塔']);
+  const at = await page.evaluate(() => {
+    const r = [...(CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart')!][1].getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  if (isMobile(page)) await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.title-input')).toHaveText('伊塔');
+});
+
 test('自動連結: a word can lead to a heading, on another page or this one', async ({ page }) => {
   await newPageTitled(page, '人物誌');
   await page.keyboard.type('賽琳也在這裡');
@@ -4026,6 +4078,7 @@ test('從 PDF 匯入條目: each heading an entry, its fields in the template, i
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pdf-${info.project.name}.png` });
   await dlg.getByRole('button', { name: '匯入 2 個條目' }).click();
   await expect(dlg).toContainText('已把 2 個條目加進「角色集」');
+  await expect(dlg.getByRole('button', { name: /垃圾桶/ })).toHaveCount(0);
   await dlg.getByRole('button', { name: '完成' }).click();
   await page.locator('.view-body').getByText('二號').click();
   await expect(page.locator('.title-input')).toHaveText('二號');

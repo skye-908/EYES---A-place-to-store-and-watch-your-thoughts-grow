@@ -1314,17 +1314,30 @@ function BlockList({
     // This page's headings as they are now, not as last saved.
     const objects = space.all.map((o) => (o.id === editorObj?.id ? { ...o, blocks: blocksRef.current } : o));
     const hits = smartHits(word, objects);
+    // Nothing is called that yet: a page of that name can be made on the spot.
+    const pageType = space.types.get(`${space.space.id}:type:page`);
+    const make = async (): Promise<SmartHit | undefined> => {
+      if (!pageType) return undefined;
+      const obj = await createObject(space.space.id, pageType.id, { name: word }, null);
+      await setSmartLink(space.space.id, word, obj.id);
+      return { value: obj.id, obj, label: word };
+    };
     if (!hits.length) {
-      void appAlert(tx('沒有頁面標題或內文標題（H1–H3）有「{0}」，先建立它再連結。', word));
-      return undefined;
+      const yes = await appConfirm(tx('還沒有頁面標題或內文標題（H1–H3）有「{0}」。要建立這個頁面嗎？建立後，所有頁面裡的「{0}」都會連到那裡。', word), { title: tx('建立「{0}」？', word), ok: tx('建立頁面') });
+      return yes ? make() : undefined;
     }
     const where = (h: SmartHit) => (h.obj.id === editorObj?.id ? tx('這一頁') : h.block ? h.obj.name || tx('未命名') : '');
     const pick = await appChoose(
       tx('「{0}」的主頁面', word),
-      hits.map((h) => ({ value: h.value, label: h.label, icon: h.block ? h.block.type.toUpperCase() : h.obj.icon || '📄', hint: where(h) })),
+      [
+        ...hits.slice(0, 99).map((h) => ({ value: h.value, label: h.label, icon: h.block ? h.block.type.toUpperCase() : h.obj.icon || '📄', hint: where(h) })),
+        // (They only have the word in them.)
+        ...(hits.some((h) => h.label === word) ? [] : [{ value: 'new', label: tx('建立新頁面「{0}」', word), icon: '➕' }]),
+      ],
       tx('頁面標題或內文標題（H1–H3）有它。選一個作為主要連結：所有頁面裡的「{0}」都會連到那裡。', word),
     );
     if (!pick) return undefined;
+    if (pick === 'new') return make();
     await setSmartLink(space.space.id, word, pick);
     return hits.find((h) => h.value === pick);
   };
@@ -1372,7 +1385,10 @@ function BlockList({
     const target = smartTarget(word);
     if (!target) {
       const chosen = await pickMainPage(word);
-      if (chosen) showToast(tx('「{0}」已連結到「{1}」', word, chosen.label));
+      if (!chosen) return;
+      // No longer selected: the next tap on it goes there.
+      window.getSelection()?.removeAllRanges();
+      showToast(tx('「{0}」已連結到「{1}」', word, chosen.label));
       return;
     }
     const off = editorObj?.smartOff ?? [];
