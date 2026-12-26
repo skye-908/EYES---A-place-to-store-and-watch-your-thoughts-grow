@@ -183,14 +183,35 @@ pub fn desk_pet_mouse(app: AppHandle) -> Result<(f64, f64, f64, f64), String> {
     Ok(((m.x - f64::from(at.x)) / scale, (m.y - f64::from(at.y)) / scale, m.x, m.y))
 }
 
-/// How long nothing was touched (seconds), mouse or keyboard, and whether the screen is
-/// locked, where the system tells.
+/// How long nothing was touched (seconds), mouse or keyboard, whether the screen is locked,
+/// and whether something fills the pet's screen, where the system tells.
 #[tauri::command]
-pub fn desk_pet_rest() -> (Option<f64>, bool) {
+pub fn desk_pet_rest(app: AppHandle, desk: State<'_, Desk>) -> (Option<f64>, bool, bool) {
     #[cfg(windows)]
-    return (system::idle(), system::locked());
+    {
+        let room = desk.shut.lock().unwrap().room;
+        let at = pet(&app).and_then(|w| stands(&w, room)).map(|(at, _)| at).ok();
+        let full = at.zip(system::filled()).is_some_and(|(at, screen)| has(screen, at.0, at.1));
+        (system::idle(), system::locked(), full)
+    }
     #[cfg(not(windows))]
-    (None, false)
+    {
+        let _ = (app, desk);
+        (None, false, false)
+    }
+}
+
+/// Not in the way of what fills the screen: the page draws nothing, and clicks go through.
+#[tauri::command]
+pub fn desk_pet_shy(app: AppHandle, on: bool) -> Result<(), String> {
+    pet(&app)?.set_ignore_cursor_events(on).map_err(err)
+}
+
+/// A window over the whole of a screen, taskbar and all. (One that is only maximized can be
+/// as large where the taskbar hides itself: it still has its title.)
+#[cfg_attr(not(windows), allow(dead_code))]
+fn fills(window: Area, screen: Area, maximized: bool, titled: bool) -> bool {
+    window.0 <= screen.0 && window.1 <= screen.1 && window.2 >= screen.2 && window.3 >= screen.3 && !(maximized && titled)
 }
 
 #[cfg(windows)]
@@ -202,9 +223,24 @@ mod system {
         size: u32,
         time: u32,
     }
+    /// (A RECT is four i32: left, top, right, bottom.)
+    #[repr(C)]
+    struct MonitorInfo {
+        size: u32,
+        all: [i32; 4],
+        work: [i32; 4],
+        flags: u32,
+    }
     #[link(name = "user32")]
     extern "system" {
         fn GetLastInputInfo(info: *mut LastInput) -> i32;
+        fn GetForegroundWindow() -> *mut c_void;
+        fn GetWindowRect(window: *mut c_void, rect: *mut [i32; 4]) -> i32;
+        fn MonitorFromWindow(window: *mut c_void, flags: u32) -> *mut c_void;
+        fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
+        fn GetWindowLongW(window: *mut c_void, index: i32) -> i32;
+        fn IsZoomed(window: *mut c_void) -> i32;
+        fn GetClassNameW(window: *mut c_void, name: *mut u16, room: i32) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -220,6 +256,34 @@ mod system {
         let mut last = LastInput { size: std::mem::size_of::<LastInput>() as u32, time: 0 };
         // SAFETY: `last` is a LASTINPUTINFO with its size set.
         unsafe { (GetLastInputInfo(&mut last) != 0).then(|| f64::from(GetTickCount().wrapping_sub(last.time)) / 1000.0) }
+    }
+
+    /// The screen that the window in front fills, if it does.
+    pub fn filled() -> Option<super::Area> {
+        const NEAREST: u32 = 2;
+        const STYLE: i32 = -16;
+        const CAPTION: i32 = 0x00C0_0000;
+        // SAFETY: the window and its monitor are only asked about, into buffers of their size.
+        unsafe {
+            let w = GetForegroundWindow();
+            if w.is_null() {
+                return None;
+            }
+            // The desktop itself is as large.
+            let mut name = [0u16; 32];
+            let n = GetClassNameW(w, name.as_mut_ptr(), name.len() as i32).max(0) as usize;
+            if matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+                return None;
+            }
+            let mut r = [0i32; 4];
+            let mut m = MonitorInfo { size: std::mem::size_of::<MonitorInfo>() as u32, all: [0; 4], work: [0; 4], flags: 0 };
+            if GetWindowRect(w, &mut r) == 0 || GetMonitorInfoW(MonitorFromWindow(w, NEAREST), &mut m) == 0 {
+                return None;
+            }
+            let screen = (m.all[0], m.all[1], m.all[2], m.all[3]);
+            let titled = GetWindowLongW(w, STYLE) & CAPTION == CAPTION;
+            super::fills((r[0], r[1], r[2], r[3]), screen, IsZoomed(w) != 0, titled).then_some(screen)
+        }
     }
 
     pub fn locked() -> bool {
@@ -537,6 +601,19 @@ mod tests {
         assert_eq!(screen_at(&all, 2000, 10).unwrap().1, 1.5);
         assert_eq!(screen_at(&all, -900, 500).unwrap().1, 1.0);
         assert_eq!(screen_at(&all, 9000, 500).unwrap().1, 1.5);
+    }
+    #[test]
+    fn hides_from_what_fills_the_screen() {
+        let screen = (0, 0, 1920, 1080);
+        assert!(fills(screen, screen, false, false));
+        // A player that keeps its title's style, and one that is maximized without one.
+        assert!(fills(screen, screen, false, true));
+        assert!(fills(screen, screen, true, false));
+        // Maximized: with the taskbar there, and with one that hides itself.
+        assert!(!fills((-8, -8, 1928, 1048), screen, true, true));
+        assert!(!fills((-8, -8, 1928, 1088), screen, true, true));
+        assert!(!fills((100, 100, 900, 700), screen, false, true));
+        assert!(!fills(screen, (1920, 0, 3840, 1080), false, false));
     }
     #[test]
     fn finds_its_way_back() {

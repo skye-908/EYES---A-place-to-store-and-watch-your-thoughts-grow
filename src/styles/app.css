@@ -7544,6 +7544,9 @@ html.desk,
   top: 84px;
   max-height: calc(100vh - 92px);
 }
+.desk-pet.shy {
+  visibility: hidden;
+}
 .desk .pet-say {
   position: absolute;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);

@@ -34,6 +34,7 @@ export interface DeskLooks {
   emojiStyle: string;
   font: string;
   motion: boolean;
+  petDrift: boolean;
   spaceId: string | null;
   lang: string;
 }

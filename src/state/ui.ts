@@ -27,6 +27,8 @@ interface UIState {
   pet: boolean;
   /** It stands on the desktop, in a window of its own (Windows; DeskPet.tsx). */
   petDesk: boolean;
+  /** …and drifts over the screen when nothing is touched for some minutes. */
+  petDrift: boolean;
   /** 標題背景板: a heading and its blocks share a panel. */
   headingPanels: boolean;
   headingMark: HeadingMark;
@@ -46,6 +48,7 @@ interface UIState {
   setMotion: (on: boolean) => void;
   setPet: (on: boolean) => void;
   setPetDesk: (on: boolean) => void;
+  setPetDrift: (on: boolean) => void;
   setHeadingPanels: (on: boolean) => void;
   showToast: (text: string) => void;
 }
@@ -79,6 +82,7 @@ export const useUI = create<UIState>((set) => ({
   // (Browsers driven by tests have it only when a test asks: it would stand over what they tap.)
   pet: stored('eyes.pet') ? stored('eyes.pet') === 'on' : !(typeof navigator !== 'undefined' && navigator.webdriver),
   petDesk: stored('eyes.petDesk') === 'on',
+  petDrift: stored('eyes.petDrift') !== 'off',
   headingPanels: stored('eyes.headingPanels') !== 'off',
   headingMark: (['marker', 'band', 'off'] as const).find((m) => m === stored('eyes.headingMark')) ?? 'marker',
   emojiStyle: stored('eyes.emojiStyle') === 'standard' ? 'standard' : 'pixel',
@@ -122,6 +126,10 @@ export const useUI = create<UIState>((set) => ({
   setPetDesk: (on) => {
     save('eyes.petDesk', on ? 'on' : 'off');
     set({ petDesk: on });
+  },
+  setPetDrift: (on) => {
+    save('eyes.petDrift', on ? 'on' : 'off');
+    set({ petDrift: on });
   },
   setSmartFill: (on) => {
     save('eyes.smartFill', on ? 'on' : 'off');

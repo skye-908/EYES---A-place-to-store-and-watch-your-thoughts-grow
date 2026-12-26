@@ -291,6 +291,31 @@ class EyesPetView(ctx: Context) : View(ctx) {
   }
 }
 
+/**
+ * Nothing to see: a dot (a line, on an older Android) that is told whether the phone's status
+ * bar is there. It is not while a video or a game fills the screen.
+ */
+@SuppressLint("ViewConstructor")
+class EyesPetProbe(ctx: Context, private val told: (Boolean) -> Unit) : View(ctx) {
+  /** Only a bar that has been there can go: some screens have none. */
+  private var had = false
+  private fun tell(shown: Boolean) {
+    if (shown) had = true
+    if (had) told(shown)
+  }
+
+  override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+    if (Build.VERSION.SDK_INT >= 30) tell(insets.isVisible(WindowInsets.Type.statusBars()))
+    return super.onApplyWindowInsets(insets)
+  }
+
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    super.onLayout(changed, l, t, r, b)
+    // Before Android 11: it begins under the bar, or at the top without one.
+    if (Build.VERSION.SDK_INT < 30) post { tell(IntArray(2).also(::getLocationOnScreen)[1] > 0) }
+  }
+}
+
 /** What it says, in a bubble with its corner towards the pet, and the way to ask it. */
 @SuppressLint("ViewConstructor")
 class EyesPetBubble(ctx: Context, text: Bitmap, ask: Bitmap, colors: JSONObject?, said: String, askWord: String, onText: (() -> Unit)?, onAsk: () -> Unit) : LinearLayout(ctx) {
@@ -327,6 +352,7 @@ class EyesPetService : Service() {
   private var shownAsForeground = false
   private var asked = false
   private var motion = true
+  private var drifts = true
   /** Of the bubble, and what is not about its moving (see `calm`). */
   private val talk = Handler(Looper.getMainLooper())
   private var says: JSONObject? = null
@@ -408,20 +434,42 @@ class EyesPetService : Service() {
 
   // Bound while it is being asked: its panel has an eye of its own.
   override fun onBind(intent: Intent?): IBinder {
-    hide(true)
+    panel = true
+    hide()
     return Binder()
   }
-  override fun onRebind(intent: Intent?) = hide(true)
+  override fun onRebind(intent: Intent?) {
+    panel = true
+    hide()
+  }
   override fun onUnbind(intent: Intent?): Boolean {
-    hide(false)
+    panel = false
+    hide()
     return true
   }
-  private fun hide(yes: Boolean) {
+  /** Its panel is open; something fills the screen (a video, a game). */
+  private var panel = false
+  private var full = false
+  private fun hide() {
     val v = eye ?: return
+    val yes = panel || full
+    if (yes == (v.visibility != View.VISIBLE)) return
     if (yes) hush()
     v.visibility = if (yes) View.INVISIBLE else View.VISIBLE
-    main.removeCallbacks(calm)
     calm.run()
+  }
+
+  private var probe: EyesPetProbe? = null
+  /** Once the bar has stayed away, or come back, for a moment. */
+  private var next = false
+  private val settle = Runnable {
+    full = next
+    hide()
+  }
+  private fun bar(shown: Boolean) {
+    next = !shown
+    talk.removeCallbacks(settle)
+    if (next != full) talk.postDelayed(settle, 350)
   }
 
   // ---- on the screen
@@ -448,6 +496,7 @@ class EyesPetService : Service() {
       null
     } ?: return false
     motion = want.optBoolean("motion", true) && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
+    drifts = want.optBoolean("drift", true)
     words = want.optJSONObject("words") ?: JSONObject()
     says = want.optJSONObject("says")
     want.optString("letters").let { id -> if (id.isNotEmpty() && id != letters?.id) letters = EyesArt.read(EyesPet.letters(this), id) }
@@ -473,11 +522,26 @@ class EyesPetService : Service() {
       }
       eye = v
       at = p
+      full = false
+      watch()
       awake = getSystemService(PowerManager::class.java).isInteractive
       registerReceiver(screen, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) })
     }
     calm.run()
     return true
+  }
+
+  private fun watch() {
+    val o = EyesPetProbe(this, ::bar)
+    val l = layout(1, if (Build.VERSION.SDK_INT >= 30) 1 else WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    // (Where the camera is, too: else its top would never be the screen's.)
+    if (Build.VERSION.SDK_INT in 28..29) l.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    try {
+      windows.addView(o, l)
+      probe = o
+    } catch (e: Exception) {
+      // It stays out over everything.
+    }
   }
 
   private fun remove() {
@@ -489,6 +553,8 @@ class EyesPetService : Service() {
     adrift = null
     v.run(false)
     drop(v)
+    probe?.let(::drop)
+    probe = null
     hideBin()
     try {
       unregisterReceiver(screen)
@@ -674,7 +740,7 @@ class EyesPetService : Service() {
     if (!motion) return
     main.postDelayed(rest, 60_000L + Random.nextLong(60_000))
     main.postDelayed(stroll, pause())
-    main.postDelayed(drift, DRIFT_AFTER)
+    if (drifts) main.postDelayed(drift, DRIFT_AFTER)
   }
 
   // ---- what it says

@@ -4150,7 +4150,7 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
       invoke: async (cmd: string, args: any) => {
         if (cmd === 'plugin:event|listen') return (w.heard[args.event] = args.handler);
         if (cmd === 'desk_pet_mouse') return [-500, 40, 100, 100];
-        if (cmd === 'desk_pet_rest') return [w.idle ?? 0, !!w.locked];
+        if (cmd === 'desk_pet_rest') return [w.idle ?? 0, !!w.locked, !!w.full];
         if (cmd === 'desk_pet_inside') return !!w.inside;
         if (cmd === 'desk_pet_back') return true;
         w.calls.push([cmd, args]);
@@ -4219,6 +4219,19 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
   await pet.waitForTimeout(1500);
   const n = (await calls('desk_pet_float')).length;
   await pet.waitForTimeout(600);
+  expect((await calls('desk_pet_float')).length).toBe(n);
+  // A video or game over the whole screen: it hides, and is back after.
+  await pet.evaluate(() => Object.assign(window as any, { full: true, idle: 400 }));
+  await expect(pet.locator('.pet')).toBeHidden();
+  await expect.poll(async () => (await calls('desk_pet_shy')).at(-1)).toEqual({ on: true });
+  await pet.waitForTimeout(1500);
+  expect((await calls('desk_pet_float')).length).toBe(n);
+  // 閒置時浮游 off: it stays where it is.
+  await pet.evaluate(() => (window as any).say('desk-looks', { theme: 'glitch', emojiStyle: 'pixel', font: 'wenkai', motion: true, petDrift: false, spaceId: localStorage.getItem('eyes.space'), lang: 'zh' }));
+  await pet.evaluate(() => ((window as any).full = false));
+  await expect(pet.locator('.pet')).toBeVisible();
+  await expect.poll(async () => (await calls('desk_pet_shy')).at(-1)).toEqual({ on: false });
+  await pet.waitForTimeout(2000);
   expect((await calls('desk_pet_float')).length).toBe(n);
 
   // The app changes theme: so does the pet.
@@ -4378,7 +4391,13 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
   // Put away on the phone, it is only until EYES is opened again: it stays on here.
   await page.goto('/#/settings');
   await expect(box).toBeChecked();
+  const drift = page.getByLabel('閒置時浮游');
+  await expect(drift).toBeChecked();
+  await drift.uncheck();
+  await expect.poll(async () => (await last()).drift).toBe(false);
+  if (process.env.SHOTS) await page.locator('.settings-card').filter({ hasText: '閒置時浮游' }).screenshot({ path: `${process.env.SHOTS}/drift.png` });
   await box.uncheck();
+  await expect(drift).toHaveCount(0);
   await expect(page.locator('.pet')).toBeVisible();
   await expect.poll(async () => (await last()).on).toBe(false);
 });

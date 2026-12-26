@@ -36,8 +36,9 @@ function PhoneLink() {
   const theme = useThemeName();
   const motion = useUI((s) => s.motion);
   const id = `2|${theme}`;
-  const now = useRef({ out, motion, id });
-  now.current = { out, motion, id };
+  const drift = useUI((s) => s.petDrift);
+  const now = useRef({ out, motion, drift, id });
+  now.current = { out, motion, drift, id };
   const sheet = useRef({ id: '', data: '' });
   /** What it can say, and the letters for it. */
   const talk = useRef<{ says: PhonePetWant['says']; letters?: WidgetArt; say: string }>({ says: undefined, say: '' });
@@ -65,9 +66,9 @@ function PhoneLink() {
             /* not a page */
           }
         }
-        const { out, motion, id } = now.current;
+        const { out, motion, drift, id } = now.current;
         const words = { title: tx('EYES 桌寵'), text: tx('點桌寵聽它說話或問它；拖到下方的 ✕ 會先收起來，下次打開 EYES 再出現'), ask: tx('詢問 EYE-WIT'), away: tx('收起來'), talk: tx('詢問 EYE-WIT') };
-        const answer: PhonePetWant = { on: out, id, motion, words };
+        const answer: PhonePetWant = { on: out, id, motion, drift, words };
         if (!out) return answer;
         if (!s.allowed) {
           if (asking.current === 'ask') {
@@ -112,7 +113,7 @@ function PhoneLink() {
     return () => {
       on = false;
     };
-  }, [out, theme, motion, id]);
+  }, [out, theme, motion, drift, id]);
   return out ? <PhoneSays talk={talk.current} /> : null;
 }
 
@@ -152,7 +153,7 @@ function PhoneSays({ talk }: { talk: { says: PhonePetWant['says']; letters?: Wid
 
 function Link() {
   const out = useUI((s) => s.pet && s.petDesk);
-  const { theme, emojiStyle, font, motion, spaceId } = useUI();
+  const { theme, emojiStyle, font, motion, petDrift, spaceId } = useUI();
   useEffect(() => {
     desk('show', { on: out }).catch((e) => {
       if (!out) return;
@@ -161,8 +162,8 @@ function Link() {
     });
   }, [out]);
   useEffect(() => {
-    if (out) void desk('tell', { looks: { theme, emojiStyle, font, motion, spaceId, lang } satisfies DeskLooks }).catch(() => undefined);
-  }, [out, theme, emojiStyle, font, motion, spaceId]);
+    if (out) void desk('tell', { looks: { theme, emojiStyle, font, motion, petDrift, spaceId, lang } satisfies DeskLooks }).catch(() => undefined);
+  }, [out, theme, emojiStyle, font, motion, petDrift, spaceId]);
   useEffect(() => {
     // What is typed but not yet written (the same as when a page is left).
     const flush = () => window.dispatchEvent(new Event('pagehide'));

@@ -54,10 +54,19 @@ export function DeskPet() {
   const [say, setSay] = useState<'tap' | 'back' | null>(null);
   const shows = open ? 'ask' : say;
   const [adrift, setAdrift] = useState(false);
+  /** Something fills the screen (a video, a game): it is not in the way. */
+  const [full, setFull] = useState(false);
   const roomNow = useRef(room);
   roomNow.current = room;
-  const now = useRef({ busy: !!shows, held, asleep });
-  now.current = { busy: !!shows, held, asleep };
+  const now = useRef({ busy: !!shows, held, asleep, full });
+  now.current = { busy: !!shows, held, asleep, full };
+  useEffect(() => {
+    if (full) {
+      setSay(null);
+      setOpen(false);
+    }
+    void desk('shy', { on: full }).catch(() => undefined);
+  }, [full, setOpen]);
 
   // The window opens to where there is room, then the talk is drawn in it; and shut the
   // other way round, so the pet itself stays where it is.
@@ -105,6 +114,7 @@ export function DeskPet() {
     let since = Date.now();
     let asked = 0;
     let locked = false;
+    let hidden = false;
     /** When its eye next closes, or opens. */
     let turnAt = 0;
     let on = true;
@@ -124,17 +134,19 @@ export function DeskPet() {
           if (Date.now() - asked > 1000) {
             asked = Date.now();
             // Where the system tells (Windows): the keyboard too, and the lock screen.
-            const [idle, lock] = await desk<[number | null, boolean]>('rest');
+            const [idle, lock, filled] = await desk<[number | null, boolean, boolean]>('rest');
             if (!on) return;
+            hidden = filled === true;
+            setFull(hidden);
             if (typeof idle === 'number') since = Date.now() - idle * 1000;
             if (locked && !lock) {
               since = Date.now();
-              setTimeout(() => on && !now.current.busy && !now.current.held && setSay('back'), 900);
+              setTimeout(() => on && !now.current.busy && !now.current.held && !now.current.full && setSay('back'), 900);
             }
             locked = lock === true;
           }
           const quiet = Date.now() - since;
-          setAdrift(quiet > DRIFT_MS && !locked);
+          setAdrift(quiet > DRIFT_MS && !locked && !hidden && useUI.getState().petDrift);
           if (now.current.busy || quiet < REST_MS) {
             turnAt = 0;
             setAsleep(false);
@@ -147,7 +159,7 @@ export function DeskPet() {
         } catch {
           /* it is being put away */
         }
-      if (on) t = setTimeout(() => void see(), now.current.asleep ? DOZE_MS : LOOK_MS);
+      if (on) t = setTimeout(() => void see(), now.current.asleep || now.current.full ? DOZE_MS : LOOK_MS);
     };
     void see();
     return () => {
@@ -161,7 +173,7 @@ export function DeskPet() {
     setWalk(null);
   }, []);
   useEffect(() => {
-    if (shows || held || asleep || adrift) return;
+    if (shows || held || asleep || adrift || full) return;
     let t: ReturnType<typeof setTimeout>;
     let on = true;
     const next = () => {
@@ -183,7 +195,7 @@ export function DeskPet() {
       clearTimeout(t);
       stop();
     };
-  }, [shows, held, asleep, adrift, stop]);
+  }, [shows, held, asleep, adrift, full, stop]);
 
   // Adrift, slowly, until something is touched; then back to where it was.
   useEffect(() => {
@@ -228,7 +240,7 @@ export function DeskPet() {
       }),
       hear<DeskLooks>('desk-looks', (l) => {
         if (l.lang !== lang) return location.reload();
-        useUI.setState({ theme: l.theme as never, emojiStyle: l.emojiStyle as never, font: l.font as never, motion: l.motion, spaceId: l.spaceId });
+        useUI.setState({ theme: l.theme as never, emojiStyle: l.emojiStyle as never, font: l.font as never, motion: l.motion, petDrift: l.petDrift, spaceId: l.spaceId });
       }),
     ];
     return () => off.forEach((f) => f());
@@ -247,7 +259,7 @@ export function DeskPet() {
   const inside = useRef<Promise<boolean>>(Promise.resolve(false));
 
   return (
-    <div className={`desk-pet ${room.above ? 'above' : 'below'} ${room.left ? 'at-left' : 'at-right'}`}>
+    <div className={`desk-pet ${room.above ? 'above' : 'below'} ${room.left ? 'at-left' : 'at-right'} ${full ? 'shy' : ''}`}>
       <button
         className={`pet ${held ? 'held' : ''}`}
         aria-label={tx('桌寵')}

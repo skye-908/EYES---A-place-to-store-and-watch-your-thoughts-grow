@@ -1250,6 +1250,8 @@ export const EN: Record<string, string> = {
   "手機還沒有允許 EYES 顯示在其他應用程式上層，桌寵先留在 EYES 裡。": "The phone does not allow EYES to display over other apps yet, so the companion stays inside EYES.",
   "常駐在手機畫面上": "Keep it on the phone's screen",
   "桌寵會浮在主畫面和其他 App 上面，關掉 EYES 也還在。第一次開啟時，請在手機設定裡允許 EYES「顯示在其他應用程式上層」。拖到畫面下方的 ✕ 會先收起來，下次打開 EYES 再出現。": "The companion floats over the home screen and other apps, and stays when EYES is closed. The first time, allow EYES to “Display over other apps” in the phone's settings. Drag it to the ✕ at the bottom of the screen to put it away until EYES is opened again.",
+  "閒置時浮游": "Drift when idle",
+  "5 分鐘沒有操作時，桌寵會在螢幕上慢慢移動，一有動作就回到原位。需要開啟「介面動畫」。看全螢幕影片或玩遊戲時，桌寵會自動躲起來。": "After 5 minutes without input the companion moves slowly over the screen, and goes back once you do something. Needs “Interface animations”. It hides by itself during full-screen videos and games.",
   "詢問 EYE-WIT": "Ask EYE-WIT",
   "重新命名": "Rename",
   "新的名稱": "New name",

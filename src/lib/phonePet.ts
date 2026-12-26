@@ -22,6 +22,8 @@ export interface PhonePetWant {
   /** The frames (base64), when it has others. */
   sheet?: string;
   motion: boolean;
+  /** 閒置時浮游. */
+  drift: boolean;
   words: { title: string; text: string; ask: string; away: string; talk: string };
   /** What it can say by itself, with the app closed. */
   says?: Says & { colors: Record<'panel' | 'line' | 'text' | 'accent' | 'on', string> };
