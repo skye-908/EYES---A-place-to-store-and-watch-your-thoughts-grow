@@ -637,7 +637,7 @@ export async function createRelation(spaceId: Id, name: string, format: Relation
     id: relId(spaceId, key),
     spaceId,
     key,
-    name: name.trim() || tx('新關聯'),
+    name: name.trim() || tx('新屬性'),
     format,
     options: [],
     createdAt: t,

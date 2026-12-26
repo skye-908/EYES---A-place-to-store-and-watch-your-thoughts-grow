@@ -108,8 +108,8 @@ test('set views: kanban, table, new object inherits the group', async ({ page })
   await page.getByRole('button', { name: '篩選' }).click();
   await page.getByRole('button', { name: '新增篩選' }).click();
   const row = page.locator('.filter-row').first();
-  await row.getByRole('button', { name: '篩選關聯' }).click();
-  await page.getByRole('listbox', { name: '篩選關聯' }).getByRole('option', { name: '完成' }).click();
+  await row.getByRole('button', { name: '篩選屬性' }).click();
+  await page.getByRole('listbox', { name: '篩選屬性' }).getByRole('option', { name: '完成' }).click();
   await row.getByRole('button', { name: '條件' }).click();
   await page.getByRole('listbox', { name: '條件' }).getByRole('option', { name: '已勾選' }).click();
   await page.keyboard.press('Escape');
@@ -133,7 +133,7 @@ test('relations panel edits a select value', async ({ page }) => {
   await page.goto('/');
   if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
   await page.locator('.widget-link', { hasText: '整理本週想法' }).first().click();
-  await page.getByRole('button', { name: '關聯', exact: true }).click();
+  await page.getByRole('button', { name: '屬性', exact: true }).click();
   const panel = page.locator('.side-panel');
   await expect(panel).toBeVisible();
   const priority = panel.locator('.rel-row', { hasText: '優先度' });

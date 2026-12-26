@@ -158,7 +158,7 @@ test('inline views fold after a set number; 新增 offers templates; dates filte
   await inline2.getByRole('button', { name: '篩選' }).click();
   await page.getByRole('button', { name: '新增篩選' }).click();
   const row = page.locator('.filter-row').first();
-  await row.getByRole('button', { name: '篩選關聯' }).click();
+  await row.getByRole('button', { name: '篩選屬性' }).click();
   await page.getByRole('option', { name: '建立日期' }).click();
   await row.getByRole('button', { name: '日期' }).click();
   await page.getByRole('option', { name: '昨天' }).click();
@@ -392,10 +392,10 @@ test('數字條 properties: the range is set on the property and shared; pages s
   await page.getByRole('alertdialog').getByRole('textbox').fill('體力');
   await page.getByRole('alertdialog').getByRole('button', { name: '建立' }).click();
   await expect(page.locator('.progress-rel')).toHaveCount(2);
-  await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  await page.locator('.topbar').getByRole('button', { name: '屬性', exact: true }).click();
   await expect(page.getByRole('button', { name: '編輯屬性 好感度' })).toBeVisible();
   await expect(page.getByRole('button', { name: '編輯屬性 體力' })).toBeVisible();
-  if (isMobile(page)) await page.getByRole('button', { name: '關閉關聯面板' }).click();
+  if (isMobile(page)) await page.getByRole('button', { name: '關閉屬性面板' }).click();
   // The property's range is in the library too.
   await page.goto('/#/library/relations');
   await expect(page.locator('.rel-table-sub', { hasText: '「好感度」' }).getByLabel('上限')).toHaveValue('60');
@@ -480,13 +480,13 @@ test('編輯首頁: widgets are removed, reordered and added back', async ({ pag
 
 test('properties: a type gets one from the page panel; its format and options are edited', async ({ page }) => {
   await newPageTitled(page, '屬性測試');
-  const panel = page.getByRole('complementary', { name: '關聯' });
-  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: '屬性' });
+  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '屬性', exact: true }).click();
   await panel.getByRole('button', { name: '編輯類型的屬性' }).click();
   await expect(page.locator('.title-like')).toHaveValue('頁面');
-  await page.getByRole('button', { name: '新增關聯' }).click();
-  await page.getByPlaceholder('搜尋或建立關聯…').fill('心情');
-  await page.getByRole('button', { name: '建立關聯「心情」' }).click();
+  await page.getByRole('button', { name: '新增屬性' }).click();
+  await page.getByPlaceholder('搜尋或建立屬性…').fill('心情');
+  await page.getByRole('button', { name: '建立屬性「心情」' }).click();
   await page.locator('.popover .menu-item', { hasText: '單選' }).click();
   await page.getByRole('button', { name: '編輯屬性 心情' }).click();
   const ed = page.getByLabel('編輯屬性 心情');
@@ -498,7 +498,7 @@ test('properties: a type gets one from the page panel; its format and options ar
   await expect(page.getByRole('button', { name: '編輯屬性 今日心情' })).toBeVisible();
 });
 
-test('資料庫 › 關聯: properties are filtered by format, by type and by name', async ({ page }) => {
+test('資料庫 › 屬性: properties are filtered by format, by type and by name', async ({ page }) => {
   await page.goto('/#/library/relations');
   const rows = page.locator('.rel-table > .rel-table-row');
   // Names are editable inputs (or plain text for system ones).
@@ -572,21 +572,21 @@ test('template sync: a 數字條 property put in the template appears in the pag
   await page.goto(objUrl);
   await expect(page.locator('.title-input')).toHaveText('麥可爾');
   await expect(page.locator('.progress-rel')).toContainText('好感度');
-  await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  await page.locator('.topbar').getByRole('button', { name: '屬性', exact: true }).click();
   await expect(page.getByRole('button', { name: '編輯屬性 好感度' })).toBeVisible();
 });
 
 test('the on-screen keyboard does not cover the field being edited (Android, edge to edge)', async ({ page }) => {
   test.skip(!isMobile(page), 'phones only');
   await page.goto('/#/library/relations');
-  const inputs = page.locator('.rel-table input[aria-label="關聯名稱"]');
+  const inputs = page.locator('.rel-table input[aria-label="屬性名稱"]');
   await expect(inputs.first()).toBeVisible();
   // A field near the bottom of the screen.
   const target = inputs.last();
   await target.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.querySelector('.page-scroll')!.scrollBy(0, -10000));
   await page.evaluate(() => {
-    const els = [...document.querySelectorAll<HTMLInputElement>('.rel-table input[aria-label="關聯名稱"]')];
+    const els = [...document.querySelectorAll<HTMLInputElement>('.rel-table input[aria-label="屬性名稱"]')];
     const low = els.find((e) => e.getBoundingClientRect().top > window.innerHeight * 0.7) ?? els[els.length - 1];
     low.focus({ preventScroll: true });
     (window as unknown as { __eyesInsets: (s: string) => void }).__eyesInsets('24,0,24,0,320');
@@ -1258,8 +1258,8 @@ test('tags get an icon, and a view can show them as icons only', async ({ page }
   await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
   await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
   await page.locator('.set .grid tbody .name-cell').first().click();
-  const panel = page.getByRole('complementary', { name: '關聯' });
-  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: '屬性' });
+  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '屬性', exact: true }).click();
   const open = () => panel.locator('.rel-row', { hasText: '狀態' }).locator('.value, .rel-value, button').last().click();
   await open();
   // The option this task has (pick the first if it has none; that closes the list).
@@ -2444,8 +2444,8 @@ async function taskPanel(page: Page) {
   await page.locator('.widget-link', { hasText: '我的任務' }).first().click();
   await page.locator('.set').getByRole('tab', { name: '全部任務' }).click();
   await page.locator('.set .grid tbody .name-cell').first().click();
-  const panel = page.getByRole('complementary', { name: '關聯' });
-  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '關聯', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: '屬性' });
+  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '屬性', exact: true }).click();
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -2500,7 +2500,7 @@ test('phones: a touch whose element goes away meanwhile (a menu closed by it, a 
   await newPageTitled(page, '長按誤觸');
   await page.keyboard.type('一段文字');
   await page.keyboard.press('Enter');
-  await slash(page, '關聯');
+  await slash(page, '屬性');
   await page.locator('.popover .menu-item', { hasText: '標籤' }).first().click();
   const row = page.locator('.block-row', { has: page.locator('.value') }).first();
   const cdp = await page.context().newCDPSession(page);
@@ -3676,4 +3676,46 @@ test('page cards in a page: as a line or as a square, from the menu of a held ca
   await page.getByRole('menuitem', { name: '以一行顯示' }).click();
   await expect(tiles).toHaveCount(2);
   await expect(cards).toHaveCount(1);
+});
+
+test('/屬性: a property found by name, or made on the spot, sits in the page and is the page\'s own', async ({ page }, info) => {
+  await newPageTitled(page, '角色資料');
+  // The old name finds it too.
+  await page.keyboard.type('/關聯');
+  await expect(page.locator('.slash .menu-item').first()).toContainText('屬性');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  // Made here.
+  await slash(page, '屬性');
+  const pick = page.getByPlaceholder('搜尋或建立屬性…');
+  await pick.fill('心情');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/prop-${info.project.name}-1.png` });
+  await page.getByRole('button', { name: '建立屬性「心情」' }).click();
+  await page.locator('.popover .menu-item', { hasText: '文字' }).first().click();
+  const rows = page.locator('.editor .rel-block');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('心情');
+  // One there already, by a part of its name.
+  await page.waitForTimeout(500);
+  await page.locator('.editor .editable').last().click();
+  await slash(page, '屬性');
+  await pick.fill('標');
+  await page.locator('.popover .menu-item', { hasText: '標籤' }).first().click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('標籤');
+  // One the app keeps itself.
+  await page.waitForTimeout(500);
+  await page.locator('.editor .editable').last().click();
+  await slash(page, '屬性');
+  await pick.fill('建立');
+  await page.locator('.popover .menu-item', { hasText: '建立' }).first().click();
+  await expect(rows).toHaveCount(3);
+  await page.waitForTimeout(800);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/prop-${info.project.name}-2.png` });
+  // Kept, and in the page's 屬性 panel.
+  await page.reload();
+  await expect(rows).toHaveCount(3);
+  const panel = page.getByRole('complementary', { name: '屬性' });
+  if (!(await panel.isVisible())) await page.locator('.topbar').getByRole('button', { name: '屬性', exact: true }).click();
+  await expect(panel.locator('.rel-row', { hasText: '心情' })).toHaveCount(1);
 });

@@ -219,7 +219,7 @@ export function buildSpace(name: string, icon: string, withSamples: boolean) {
     welcome.featuredKeys = ['type', 'description'];
     welcome.blocks = [
       p(tx('一切皆物件'), 'h2'),
-      p(tx('頁面、筆記、任務、人物、書籤都是<b>物件</b>。每個物件有<b>類型</b>與<b>關聯（屬性）</b>，可以在物件之間互相連結。')),
+      p(tx('頁面、筆記、任務、人物、書籤都是<b>物件</b>。每個物件有<b>類型</b>與<b>屬性</b>，可以在物件之間互相連結。')),
       p(tx('輸入 <code>/</code> 叫出區塊選單：標題、清單、待辦、引言、提示框、程式碼、分隔線，或連結到其他物件。'), 'callout', {
         icon: '💡',
       }),
@@ -227,7 +227,7 @@ export function buildSpace(name: string, icon: string, withSamples: boolean) {
       p(tx('按 <b>Ctrl + K</b>（手機點🔍）搜尋與建立物件'), 'todo'),
       p(tx('在左側小工具把物件加入<b>我的最愛</b>'), 'todo'),
       p(tx('打開「我的任務」切換看板與表格檢視'), 'todo'),
-      p(tx('在<b>資料庫</b>建立自己的類型與關聯'), 'todo'),
+      p(tx('在<b>資料庫</b>建立自己的類型與屬性'), 'todo'),
       p('', 'divider'),
       p('', 'link', { targetId: taskSet.id }),
       p(tx('所有資料都儲存在這台裝置上，離線也能使用。可在設定中匯出備份，並在另一台裝置合併匯入。'), 'quote'),

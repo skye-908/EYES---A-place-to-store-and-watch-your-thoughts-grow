@@ -29,7 +29,7 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
   const counts = new Map<string, number>();
   for (const o of space.all) if (!o.isArchived && !o.isTemplate) counts.set(o.typeId, (counts.get(o.typeId) ?? 0) + 1);
   const relUse = (key: string) => space.typeList.filter((t) => t.relationKeys.includes(key)).length;
-  // 關聯 tab: search, format and type filters (a big import has hundreds of properties).
+  // 屬性 tab: search, format and type filters (a big import has hundreds of properties).
   const [relQ, setRelQ] = useState('');
   const [relFormat, setRelFormat] = useState<RelationFormat | ''>('');
   const [relType, setRelType] = useState('');
@@ -57,7 +57,7 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
               {tx('類型')}
             </button>
             <button className={tab === 'relations' ? 'on' : ''} onClick={() => navigate({ name: 'library', tab: 'relations' }, true)}>
-              {tx('關聯')}
+              {tx('屬性')}
             </button>
           </div>
 
@@ -125,12 +125,12 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                   <input
                     className="input grow"
                     autoFocus
-                    placeholder={tx('關聯名稱')}
+                    placeholder={tx('屬性名稱')}
                     value={newRel.name}
                     onChange={(e) => setNewRel({ ...newRel, name: e.target.value })}
                   />
                   <Select
-                    ariaLabel={tx('關聯格式')}
+                    ariaLabel={tx('屬性格式')}
                     value={newRel.format}
                     options={(Object.keys(FORMAT_LABEL) as RelationFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f], icon: <span className="rel-icon">{FORMAT_ICON[f]}</span> }))}
                     onChange={(f) => setNewRel({ ...newRel, format: f })}
@@ -151,7 +151,7 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                 </div>
               ) : (
                 <button className="btn ghost" onClick={() => setNewRel({ name: '', format: 'text' })}>
-                  <Icon name="plus" /> {tx('新增關聯')}
+                  <Icon name="plus" /> {tx('新增屬性')}
                 </button>
               )}
             </div>
@@ -174,7 +174,7 @@ function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
         <input
           className="input ghost-input grow"
           defaultValue={rel.name}
-          aria-label={tx('關聯名稱')}
+          aria-label={tx('屬性名稱')}
           onBlur={(e) => e.target.value.trim() && e.target.value !== rel.name && void updateRelation(rel.id, { name: e.target.value.trim() })}
         />
       )}
@@ -193,8 +193,8 @@ function RelationRow({ rel, uses }: { rel: Relation; uses: number }) {
       {!rel.system ? (
         <button
           className="icon-btn tiny"
-          aria-label={tx('刪除關聯')}
-          onClick={() => void appConfirm(tx('刪除關聯「{0}」？已填入的值會保留在物件中但不再顯示。', rel.name), { ok: tx('刪除'), danger: true }).then((yes) => {
+          aria-label={tx('刪除屬性')}
+          onClick={() => void appConfirm(tx('刪除屬性「{0}」？已填入的值會保留在物件中但不再顯示。', rel.name), { ok: tx('刪除'), danger: true }).then((yes) => {
             if (yes) void deleteRelation(rel.id);
           })}
         >
@@ -298,7 +298,7 @@ export function TypePage({ id }: { id: string }) {
 
           {!fixedLayout && (
             <>
-              <h2 className="section-title">{tx('屬性（關聯）')}</h2>
+              <h2 className="section-title">{tx('屬性')}</h2>
               <p className="muted small">{tx('這些屬性會出現在每個「')}{type.name}{tx('」物件上。點名稱可編輯格式與選項。')}</p>
               <div className="rel-table">
                 {rels.map((r, i) => (
@@ -327,7 +327,7 @@ export function TypePage({ id }: { id: string }) {
                   </div>
                 ))}
                 <button className="btn ghost" onClick={relPop.open}>
-                  <Icon name="plus" /> {tx('新增關聯')}
+                  <Icon name="plus" /> {tx('新增屬性')}
                 </button>
               </div>
 

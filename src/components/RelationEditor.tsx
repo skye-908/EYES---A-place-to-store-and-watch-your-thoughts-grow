@@ -1,5 +1,5 @@
-// Editing a property (關聯) itself: its name, format, options, range; deleting it.
-// Opened from a page's 關聯 panel, 資料庫 › 關聯 and a type's page.
+// Editing a property (屬性) itself: its name, format, options, range; deleting it.
+// Opened from a page's 屬性 panel, 資料庫 › 屬性 and a type's page.
 import { useState } from 'react';
 import type { RelationFormat } from '../db/schema';
 import { OPTION_COLORS } from '../db/schema';

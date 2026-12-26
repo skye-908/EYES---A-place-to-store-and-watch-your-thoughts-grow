@@ -51,7 +51,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'mermaid', label: tx('Mermaid 圖表'), hint: tx('流程圖'), icon: '⧉', keywords: 'mermaid diagram chart flowchart tubiao', group: tx('進階'), make: () => mkBlock('embed', '', { processor: 'mermaid' }) },
   { id: 'link', action: 'link', label: tx('連結到物件'), hint: tx('物件卡片'), icon: '↗', keywords: 'link object page lianjie', group: tx('物件') },
   { id: 'newPage', action: 'newPage', label: tx('新頁面'), hint: tx('建立並連結'), icon: '📄', keywords: 'page new ye', group: tx('物件') },
-  { id: 'relation', action: 'relation', label: tx('關聯'), hint: tx('在頁面中顯示欄位'), icon: '⊟', keywords: 'relation property field guanlian ziduan', group: tx('物件') },
+  { id: 'relation', action: 'relation', label: tx('屬性'), hint: tx('在頁面中顯示屬性'), icon: '⊟', keywords: 'relation property field 關聯 欄位 guanlian ziduan shuxing', group: tx('物件') },
   { id: 'mention', action: 'mention', label: tx('提及'), hint: '@', icon: '@', keywords: 'mention tiji', group: tx('物件') },
   { id: 'inlineSet', action: 'inlineSet', label: tx('內嵌集合'), hint: tx('顯示集合查詢'), icon: '▦', keywords: 'set inline database view collection neiqian', group: tx('物件') },
   { id: 'newCollection', action: 'newCollection', label: tx('新內嵌收藏集'), hint: tx('在頁面內建立'), icon: '▤', keywords: 'collection inline database new neiqian shoucang', group: tx('物件') },

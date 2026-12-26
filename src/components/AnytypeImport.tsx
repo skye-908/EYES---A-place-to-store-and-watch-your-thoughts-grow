@@ -92,7 +92,7 @@ export function AnytypeImportCard() {
         {tx('在 Anytype 的空間設定選「匯出」，格式選')} <b>Any-Block</b>{tx('、檔案格式選')} <b>JSON</b>{tx('，並勾選包含檔案。然後在這裡選擇匯出的 .zip 檔（或解壓後的所有 .json 檔）。')}
       </p>
       <p className="muted small">
-        {tx('匯入會建立一個同名的新空間，只存在這台裝置。頁面、區塊、類型、關聯、集合查詢與收藏集都會轉過來，每個內嵌集合也會保留自己的檢視和篩選。之後再匯入同一個空間的新匯出檔，會更新同一批物件而不是複製一份。')}
+        {tx('匯入會建立一個同名的新空間，只存在這台裝置。頁面、區塊、類型、屬性、集合查詢與收藏集都會轉過來，每個內嵌集合也會保留自己的檢視和篩選。之後再匯入同一個空間的新匯出檔，會更新同一批物件而不是複製一份。')}
       </p>
       <button className="btn" disabled={stage !== 'idle'} onClick={() => void pick()}>
         <Icon name="restore" /> {stage === 'reading' ? tx('讀取中…') : tx('選擇 Anytype 匯出檔…')}
@@ -112,7 +112,7 @@ export function AnytypeImportCard() {
             <li>{r.objects} {tx('個物件（其中')} {r.sets} {tx('個集合查詢、')}{r.collections} {tx('個收藏集）')}</li>
             <li>{r.inlineViews} {tx('個內嵌集合帶有自己的檢視與篩選')}</li>
             <li>
-              {r.types} {tx('個自訂類型、')}{r.relations} {tx('個自訂關聯')}
+              {r.types} {tx('個自訂類型、')}{r.relations} {tx('個自訂屬性')}
             </li>
             <li>
               {r.files} {tx('個檔案（')}{formatSize(r.filesBytes)}{tx('）')}

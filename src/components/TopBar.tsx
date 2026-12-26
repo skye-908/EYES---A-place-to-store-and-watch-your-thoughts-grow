@@ -144,7 +144,7 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
             >
               <Icon name="star" />
             </button>
-            <button className={`icon-btn ${relationsPanel ? 'on' : ''}`} aria-label={tx('關聯')} title={tx('關聯')} aria-pressed={relationsPanel} onClick={toggleRelations}>
+            <button className={`icon-btn ${relationsPanel ? 'on' : ''}`} aria-label={tx('屬性')} title={tx('屬性')} aria-pressed={relationsPanel} onClick={toggleRelations}>
               <Icon name="relations" />
             </button>
             <ObjectMenuButton obj={obj} />

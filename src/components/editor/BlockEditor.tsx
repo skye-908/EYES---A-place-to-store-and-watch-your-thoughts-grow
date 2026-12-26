@@ -15,6 +15,7 @@ import { openInNewTab } from '../../state/tabs';
 import { isSpanning, useSpanSelect } from './spanSelect';
 import { copySelection, pasteInline, touchedEditables, wholeLinks } from './textClipboard';
 import { FORMAT_ICON, ProgressValue, ValueEditor } from '../RelationValue';
+import { RelationPicker } from '../RelationsPanel';
 import {
   caretAtEnd,
   caretAtStart,
@@ -299,6 +300,14 @@ function BlockList({
     return () => window.removeEventListener('eyes:title-enter', onTitleEnter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nested, editorObj?.id]);
+  /** A property shown in the page is one of the page's own (in its 屬性 panel, in sets' columns). */
+  const addToPage = async (key: string) => {
+    const o = editorObj && space.objects.get(editorObj.id);
+    const rel = space.relations.get(key);
+    // Read from the database (this render's copy can be stale: two added in a row).
+    if (o && !rel?.readonly && !(space.typeOf(o)?.relationKeys ?? []).includes(key)) await addRelationToObject(o.id, key);
+  };
+
   const elOf = (id: string) => rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${id}"]`) ?? null;
 
   const patchBlock = useCallback(
@@ -487,11 +496,7 @@ function BlockList({
             if (!name?.trim()) return;
             key = (await createRelation(space.space.id, name.trim(), 'progress')).key;
           }
-          // It becomes one of the page's properties (in its 關聯 panel, in sets' columns).
-          const o = editorObj && space.objects.get(editorObj.id);
-          const typeKeys = o ? (space.typeOf(o)?.relationKeys ?? []) : [];
-          // Read from the database (this render's copy can be stale: two bars added in a row).
-          if (o && !typeKeys.includes(key)) await addRelationToObject(o.id, key);
+          await addToPage(key);
           insert(key);
         })();
         break;
@@ -2004,12 +2009,14 @@ function BlockList({
       )}
       {relPick && (
         <Popover anchor={relPick.anchor} onClose={() => setRelPick(null)} width={260}>
-          <div className="menu-header">{tx('在頁面中顯示的關聯')}</div>
-          <MenuList
-            onClose={() => setRelPick(null)}
-            items={space.relationList
-              .filter((r) => !r.key.startsWith('__') && !['name', 'type', 'links', 'backlinks'].includes(r.key))
-              .map((r) => ({ label: r.name, icon: FORMAT_ICON[r.format], onClick: () => relPick.pick(r.key) }))}
+          <div className="menu-header">{tx('在頁面中顯示的屬性')}</div>
+          <RelationPicker
+            system
+            exclude={['name', 'type', 'links', 'backlinks']}
+            onPick={(key) => {
+              setRelPick(null);
+              void addToPage(key).then(() => relPick.pick(key));
+            }}
           />
         </Popover>
       )}
@@ -2501,7 +2508,7 @@ function RelationBlock({ relKey }: { relKey?: string }) {
   const obj = useContext(EditorObject);
   const space = useSpace();
   const rel = relKey ? space.relations.get(relKey) : undefined;
-  if (!obj || !rel || rel.deletedAt) return <div className="rel-block missing">{tx('已刪除的關聯')}</div>;
+  if (!obj || !rel || rel.deletedAt) return <div className="rel-block missing">{tx('已刪除的屬性')}</div>;
   if (rel.format === 'progress')
     return (
       <div contentEditable={false}>

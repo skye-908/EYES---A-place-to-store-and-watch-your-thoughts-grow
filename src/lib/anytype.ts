@@ -845,7 +845,7 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
           object: 'object',
         } as Record<string, RelationFormat>
       )[fmtName] ?? 'text';
-    if (fmtName === 'file') notes.add('檔案類型的關聯改為文字（顯示檔名）');
+    if (fmtName === 'file') notes.add('檔案類型的屬性改為文字（顯示檔名）');
     const rel: Relation = {
       id: relId(spaceId, k),
       spaceId,
@@ -975,7 +975,7 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
       const anyKey = str(f.RelationKey ?? f.relationKey);
       const k = mapKey(anyKey);
       if (!k) {
-        if (anyKey) notes.add('篩選條件使用了無法匯入的關聯（已略過）');
+        if (anyKey) notes.add('篩選條件使用了無法匯入的屬性（已略過）');
         continue;
       }
       usedKeys.add(k);
@@ -1073,7 +1073,7 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
       if (g) {
         view.groupBy = g;
         usedKeys.add(g);
-      } else notes.add('看板的分組關聯無法匯入');
+      } else notes.add('看板的分組屬性無法匯入');
     }
     if (type === 'gallery') view.showCover = !!str(v.coverRelationKey);
     const limit = Number(v.pageLimit);
@@ -1217,7 +1217,7 @@ export function convertAnytype(entries: ZipEntry[], opts: ConvertOptions = {}): 
       if (type.layout === 'set') {
         const src = arr(d.setOf).length ? arr(d.setOf) : arr(dv.source);
         o.setOf = src.map((x) => resolveType(str(x))).filter((x): x is string => !!x);
-        if (src.length && o.setOf.length < src.length) notes.add('依關聯建立的集合查詢無法完全對應，改為顯示所有物件');
+        if (src.length && o.setOf.length < src.length) notes.add('依屬性建立的集合查詢無法完全對應，改為顯示所有物件');
       } else {
         const cols = s.data.collections ?? {};
         const items = arr(cols.objects ?? cols['objects'] ?? s.data.collection?.objects);

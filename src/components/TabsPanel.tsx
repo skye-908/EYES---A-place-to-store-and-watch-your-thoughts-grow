@@ -44,7 +44,7 @@ export function pageLabel(space: ReturnType<typeof useSpace>, hash: string): { i
     sub = tx('類型');
   } else if (route.name === 'library') {
     icon = '📚';
-    title = route.tab === 'relations' ? tx('資料庫：關聯') : tx('資料庫：類型');
+    title = route.tab === 'relations' ? tx('資料庫：屬性') : tx('資料庫：類型');
   } else {
     [icon, title] = PAGE_LABEL[route.name] ?? ['📄', ''];
   }

@@ -402,7 +402,7 @@ function ViewSettings({
   const all = ctx.relationList.filter((r) => !r.key.startsWith('__') && r.key !== 'backlinks' && r.key !== 'links');
   const own = all.filter((r) => relevant.has(r.key));
   const usable = showAll ? all : own;
-  const more = all.length > own.length ? { label: showAll ? tx('只顯示此集合的關聯') : tx('顯示所有關聯（{0}）', all.length), onClick: () => setShowAll(!showAll) } : undefined;
+  const more = all.length > own.length ? { label: showAll ? tx('只顯示此集合的屬性') : tx('顯示所有屬性（{0}）', all.length), onClick: () => setShowAll(!showAll) } : undefined;
   const groupable = usable.filter((r) => ['select', 'tag', 'checkbox'].includes(r.format));
   const relOption = (r: Relation) => ({ value: r.key, label: r.name, icon: <span className="rel-icon">{FORMAT_ICON[r.format]}</span> });
 
@@ -702,7 +702,7 @@ function FilterRow({
   return (
     <div className="filter-row">
       <Select
-        ariaLabel={tx('篩選關聯')}
+        ariaLabel={tx('篩選屬性')}
         value={f.key}
         footer={more}
         options={choices.map((r) => ({ value: r.key, label: r.name, icon: <span className="rel-icon">{FORMAT_ICON[r.format]}</span> }))}

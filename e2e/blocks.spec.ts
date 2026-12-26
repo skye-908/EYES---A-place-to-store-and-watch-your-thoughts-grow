@@ -420,12 +420,12 @@ test("dialogs and menus are the app's own, and filters offer the set's own relat
   await page.locator('.home-card, .home-row').filter({ hasText: '我的任務' }).first().click();
   await page.getByRole('button', { name: '篩選', exact: true }).click();
   await page.getByRole('button', { name: '新增篩選' }).click();
-  await page.getByRole('button', { name: '篩選關聯' }).click();
-  const list = page.getByRole('listbox', { name: '篩選關聯' });
+  await page.getByRole('button', { name: '篩選屬性' }).click();
+  const list = page.getByRole('listbox', { name: '篩選屬性' });
   await expect(list.getByRole('option', { name: /狀態/ })).toBeVisible();
   await expect(list.getByRole('option', { name: /電子郵件/ })).toHaveCount(0);
   // "Show all" brings in the rest.
-  await list.getByRole('button', { name: /顯示所有關聯/ }).click();
-  await expect(page.getByRole('listbox', { name: '篩選關聯' }).getByRole('option', { name: /電子郵件/ })).toBeVisible();
+  await list.getByRole('button', { name: /顯示所有屬性/ }).click();
+  await expect(page.getByRole('listbox', { name: '篩選屬性' }).getByRole('option', { name: /電子郵件/ })).toBeVisible();
   expect(systemDialog).toBe(false);
 });
