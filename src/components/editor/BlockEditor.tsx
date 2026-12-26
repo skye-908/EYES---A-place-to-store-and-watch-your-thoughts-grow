@@ -971,7 +971,7 @@ function BlockList({
     return () => clearTimeout(t);
   };
   // Opened from 繼續編輯, or by a word that leads to a heading: show that block.
-  useEffect(() => {
+  const revealWanted = () => {
     if (nested) return;
     const id = sessionStorage.getItem(FOCUS_BLOCK_KEY);
     if (!id || !blocksRef.current.some((b) => b.id === id || allBlocks([b]).some((x) => x.id === id))) return;
@@ -979,6 +979,18 @@ function BlockList({
     sessionStorage.removeItem(FOCUS_BLOCK_KEY);
     sessionStorage.removeItem(FOCUS_MARK_KEY);
     return revealBlock(id, mark);
+  };
+  const revealWantedRef = useRef(revealWanted);
+  revealWantedRef.current = revealWanted;
+  useEffect(() => {
+    // Asked for while this page is already open (桌寵).
+    const again = () => void revealWantedRef.current();
+    window.addEventListener('eyes:reveal', again);
+    const stop = revealWanted();
+    return () => {
+      window.removeEventListener('eyes:reveal', again);
+      stop?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

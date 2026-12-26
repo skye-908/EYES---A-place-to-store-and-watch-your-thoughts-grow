@@ -23,6 +23,8 @@ interface UIState {
   smartFill: boolean;
   /** Interface animations (also off when the system asks for reduced motion). */
   motion: boolean;
+  /** 桌寵 (Pet.tsx). */
+  pet: boolean;
   /** 標題背景板: a heading and its blocks share a panel. */
   headingPanels: boolean;
   headingMark: HeadingMark;
@@ -40,6 +42,7 @@ interface UIState {
   setFont: (f: FontChoice) => void;
   setSmartFill: (on: boolean) => void;
   setMotion: (on: boolean) => void;
+  setPet: (on: boolean) => void;
   setHeadingPanels: (on: boolean) => void;
   showToast: (text: string) => void;
 }
@@ -70,6 +73,8 @@ export const useUI = create<UIState>((set) => ({
   font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
   smartFill: stored('eyes.smartFill') !== 'off',
   motion: stored('eyes.motion') !== 'off',
+  // (Browsers driven by tests have it only when a test asks: it would stand over what they tap.)
+  pet: stored('eyes.pet') ? stored('eyes.pet') === 'on' : !(typeof navigator !== 'undefined' && navigator.webdriver),
   headingPanels: stored('eyes.headingPanels') !== 'off',
   headingMark: (['marker', 'band', 'off'] as const).find((m) => m === stored('eyes.headingMark')) ?? 'marker',
   emojiStyle: stored('eyes.emojiStyle') === 'standard' ? 'standard' : 'pixel',
@@ -105,6 +110,10 @@ export const useUI = create<UIState>((set) => ({
     save('eyes.motion', on ? 'on' : 'off');
     document.documentElement.dataset.motion = on ? 'auto' : 'off';
     set({ motion: on });
+  },
+  setPet: (on) => {
+    save('eyes.pet', on ? 'on' : 'off');
+    set({ pet: on });
   },
   setSmartFill: (on) => {
     save('eyes.smartFill', on ? 'on' : 'off');

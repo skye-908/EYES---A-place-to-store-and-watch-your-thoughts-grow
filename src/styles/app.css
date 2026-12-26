@@ -7102,3 +7102,206 @@ html:not(.font-ready) .splash-text {
 .theme-sample > span:not(:only-child) i:first-child {
   display: none;
 }
+
+/* ---- 桌寵 */
+.pet {
+  --pet-body: var(--solid);
+  --pet-shade: color-mix(in srgb, var(--solid) 72%, #00343c);
+  --pet-line: #0b2a2f;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 25;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform linear;
+  /* It stays as it is while the page under it changes. */
+  view-transition-name: pet;
+}
+.pet-panel {
+  --pet-body: var(--solid);
+  --pet-shade: color-mix(in srgb, var(--solid) 72%, #00343c);
+  --pet-line: #0b2a2f;
+}
+.pet > span {
+  display: block;
+}
+.pet .pet-turn {
+  transform: scaleX(-1);
+}
+.pet.held {
+  cursor: grabbing;
+}
+.pet-art {
+  display: block;
+  overflow: visible;
+}
+/* A pale rim, so its dark outline shows on dark pages too. */
+.pet .pet-art {
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--panel) 40%, #fff)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.25));
+  animation: pet-breathe 2.4s steps(2) infinite;
+}
+.pet .pet-art.idle .pet-eye {
+  transform-origin: 8px 7px;
+  animation: pet-blink 5s infinite;
+}
+.pet.walking .pet-art {
+  animation: pet-hop 0.42s steps(3) infinite;
+}
+.pet.held .pet-art {
+  animation: none;
+  transform: translateY(-4px) rotate(-6deg);
+}
+@keyframes pet-breathe {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes pet-hop {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes pet-blink {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.15);
+  }
+}
+.pet-panel {
+  position: fixed;
+  z-index: 35;
+  width: 380px;
+  max-height: 560px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.pet-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.pet-talk {
+  position: relative;
+  flex: 1;
+  min-height: 90px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+}
+.pet-talk p {
+  margin: 0 0 8px;
+}
+.pet-talk .chip {
+  max-width: 100%;
+  margin: 0 6px 6px 0;
+  text-align: left;
+  white-space: normal;
+}
+.pet-turn-row + .pet-turn-row {
+  margin-top: 16px;
+}
+.pet-talk .pet-q {
+  width: fit-content;
+  max-width: 86%;
+  margin-left: auto;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  border-radius: 12px 12px 2px;
+  overflow-wrap: anywhere;
+}
+.pet-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.pet-hit {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.pet-page,
+.pet-place {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 6px;
+  text-align: left;
+  border-radius: 8px;
+}
+.pet-place {
+  display: block;
+  padding-left: 32px;
+  min-height: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.pet-more,
+.pet-how {
+  padding: 0 6px 4px 32px;
+}
+.pet-page:hover,
+.pet-place:hover {
+  background: var(--hover);
+}
+.pet-panel mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--solid-2) 45%, transparent);
+  border-radius: 3px;
+}
+.pet-ask {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--line);
+}
+.pet-ask input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+.pet-ask input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+@media (max-width: 720px) {
+  .pet-panel {
+    left: 8px;
+    right: 8px;
+    bottom: calc(max(var(--nav-h), var(--kbd-h, 0px)) + 8px);
+    width: auto;
+    max-height: min(70dvh, calc(100dvh - var(--safe-top) - max(var(--nav-h), var(--kbd-h, 0px)) - 20px));
+  }
+  .pet.open,
+  .editing .pet,
+  .kbd-open .pet {
+    display: none;
+  }
+}

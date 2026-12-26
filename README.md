@@ -25,6 +25,7 @@ requirement. Backups can be exported and **merged** between devices.
 | **Import from Anytype** | Settings → 從 Anytype 匯入: reads an Any-Block **JSON** export (.zip or its .json files) into its own space on this device — pages, blocks (marks, mentions, colours, tables, columns, files, LaTeX, Mermaid, embeds, bookmarks), types, relations and options, relation blocks (fields shown in the page body), sets and collections with their views, each inline set's own views and filters, the sidebar widgets and each type's default template. Ids follow Anytype's, so importing a newer export updates the same objects. A preview lists what could not be matched exactly (calendar views, "or" filters, relative dates…) |
 | **Tasks** | Daily tasks (open again every day, on the weekdays chosen, with a streak) and to-dos (done once, by category, with subtasks: the checkboxes on their pages), each a tab of the Tasks page, and on the home page; reminders for each |
 | **Widget** | Android: today's daily tasks and the to-dos on the phone's home screen, ticked there also with the app closed and a 編輯紀錄 calendar (`scripts/EyesWidget.kt`), in the app's own font and pixel icons (`src/lib/widgetArt.ts`) |
+| **Companion** | A small pet over the pages (draggable; off in Settings) that answers where something is, whether it was written about, what a page is linked to and how two pages are related, each result a jump to the page or block. It only reads this device's data (`src/lib/ask.ts`) |
 | **Reminders** | Android: scheduled by the app itself, kept over restarts and updates (`scripts/EyesReminders.kt`); on a computer they come while EYES is open |
 | **Share to EYES** | Android: share text, links, pictures and files from any app; each becomes a page, listed in the home page's 已分享項目 tool until it is taken off (`scripts/android-share.mjs`) |
 | **Offline & data** | Local IndexedDB storage, persistent-storage request, JSON backup export / import with field- and view-level merge and deletion tombstones, Markdown export |
@@ -202,6 +203,7 @@ direction to bring both devices up to date. Transfer the file however you like
 | Keys | Action |
 | --- | --- |
 | `Ctrl K` | Search / create |
+| `Ctrl J` | Ask the companion |
 | `Ctrl N` | New page |
 | `Ctrl \` | Toggle sidebar |
 | `/` | Block menu |

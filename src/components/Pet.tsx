@@ -1,0 +1,443 @@
+// 桌寵: a small companion over the pages. It can be dragged anywhere, and asked about
+// what is in the space (lib/ask): the answer lists pages and places to jump to.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { create } from 'zustand';
+import { answer, type Answer, type Found, type Tie } from '../lib/ask';
+import { tx } from '../i18n';
+import { useBackClose } from '../state/backClose';
+import { openObject } from '../state/router';
+import { useSpace } from '../state/space';
+import { isMobile, useUI } from '../state/ui';
+import { FOCUS_BLOCK_KEY } from './EditTodos';
+import { Icon, ObjIcon } from './common';
+import { displayName } from './sets/SetView';
+import { PetArt, type PetMood } from './PetArt';
+
+interface Turn {
+  id: number;
+  q: string;
+  /** Unset while it looks. */
+  a?: Answer;
+}
+interface PetState {
+  open: boolean;
+  /** Kept while the app is open, for the space it is about. */
+  turns: Turn[];
+  spaceId: string;
+  setOpen: (open: boolean) => void;
+}
+const usePet = create<PetState>((set) => ({ open: false, turns: [], spaceId: '', setOpen: (open) => set({ open }) }));
+export const togglePet = () => usePet.setState((s) => ({ open: !s.open }));
+
+/** Tell an open page to show a block (one just being opened looks for it by itself). */
+function goTo(id: string, blockId?: string) {
+  if (blockId) sessionStorage.setItem(FOCUS_BLOCK_KEY, blockId);
+  usePet.getState().setOpen(false);
+  openObject(id);
+  if (blockId) window.dispatchEvent(new Event('eyes:reveal'));
+}
+
+const SIZE = 56;
+const AT = 'eyes.pet.at';
+/** Where it stands: how far across and down the room it has (0 to 1), so it fits any window. */
+interface Spot {
+  x: number;
+  y: number;
+}
+function savedSpot(): Spot {
+  try {
+    const s = JSON.parse(localStorage.getItem(AT) ?? '') as Spot;
+    if (s.x >= 0 && s.x <= 1 && s.y >= 0 && s.y <= 1) return s;
+  } catch {
+    /* none yet */
+  }
+  return { x: 1, y: 1 };
+}
+function room() {
+  const nav = document.querySelector<HTMLElement>('.mobile-nav');
+  const navH = nav?.offsetHeight ?? 0;
+  const top = 56;
+  return { left: 8, top, w: Math.max(1, window.innerWidth - SIZE - 16), h: Math.max(1, window.innerHeight - navH - top - SIZE - 10) };
+}
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+export function Pet() {
+  const on = useUI((s) => s.pet);
+  return on ? <PetOn /> : null;
+}
+
+function PetOn() {
+  const { open, setOpen, turns } = usePet();
+  const [spot, setSpot] = useState(savedSpot);
+  const [, resized] = useState(0);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const [walk, setWalk] = useState({ dx: 0, ms: 0, left: false });
+  const press = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const f = () => resized((n) => n + 1);
+    f(); // the phone's bottom bar is measured once it is there
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+
+  const r = room();
+  const home = { x: r.left + spot.x * r.w, y: r.top + spot.y * r.h };
+  const at = drag ?? { x: home.x + walk.dx, y: home.y };
+
+  // A short stroll near its place now and then.
+  useEffect(() => {
+    if (open || drag) return;
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => {
+      t = setTimeout(
+        () => {
+          const still = !useUI.getState().motion || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || document.body.classList.contains('editing');
+          if (!still) {
+            const q = room();
+            const x0 = q.left + spot.x * q.w;
+            setWalk((w) => {
+              const dx = clamp(x0 + (Math.random() - 0.5) * 180, q.left, q.left + q.w) - x0;
+              const by = dx - w.dx;
+              return Math.abs(by) < 16 ? w : { dx, ms: Math.abs(by) * 28, left: by < 0 };
+            });
+          }
+          next();
+        },
+        12_000 + Math.random() * 16_000,
+      );
+    };
+    next();
+    return () => clearTimeout(t);
+  }, [open, drag, spot]);
+  const [walking, setWalking] = useState(false);
+  useEffect(() => {
+    if (!walk.ms) return;
+    setWalking(true);
+    const t = setTimeout(() => setWalking(false), walk.ms);
+    return () => clearTimeout(t);
+  }, [walk]);
+
+  const last = turns[turns.length - 1];
+  const mood: PetMood = !open || !last ? 'idle' : !last.a ? 'think' : last.a.kind === 'none' ? 'sad' : 'happy';
+
+  return (
+    <>
+      <button
+        ref={button}
+        className={`pet ${drag ? 'held' : ''} ${walking && !drag ? 'walking' : ''} ${open ? 'open' : ''}`}
+        style={{ transform: `translate(${at.x}px, ${at.y}px)`, transitionDuration: drag || !walking ? '0ms' : `${walk.ms}ms` }}
+        aria-label={tx('桌寵')}
+        aria-expanded={open}
+        title={tx('問我 EYES 裡有什麼（Ctrl J），按住可以拖走')}
+        onPointerDown={(e) => {
+          if (e.button) return;
+          const b = e.currentTarget.getBoundingClientRect();
+          press.current = { x: e.clientX, y: e.clientY, ox: e.clientX - b.left, oy: e.clientY - b.top, moved: false };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const p = press.current;
+          if (!p || open) return;
+          if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
+          p.moved = true;
+          setDrag({ x: clamp(e.clientX - p.ox, r.left, r.left + r.w), y: clamp(e.clientY - p.oy, r.top, r.top + r.h) });
+        }}
+        onPointerUp={() => {
+          if (!drag) return;
+          const to = { x: (drag.x - r.left) / r.w, y: (drag.y - r.top) / r.h };
+          setSpot(to);
+          setWalk({ dx: 0, ms: 0, left: walk.left });
+          setDrag(null);
+          try {
+            localStorage.setItem(AT, JSON.stringify(to));
+          } catch {
+            /* private mode */
+          }
+        }}
+        onPointerCancel={() => {
+          press.current = null;
+          setDrag(null);
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => {
+          const moved = press.current?.moved;
+          press.current = null;
+          if (!moved) setOpen(!open);
+        }}
+      >
+        <span className={walk.left ? 'pet-turn' : ''}>
+          <PetArt mood={mood} size={SIZE} />
+        </span>
+      </button>
+      {open && <PetPanel at={at} mood={mood} />}
+    </>
+  );
+}
+
+function PetPanel({ at, mood }: { at: { x: number; y: number }; mood: PetMood }) {
+  const space = useSpace();
+  const { setOpen, turns } = usePet();
+  const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), [setOpen]);
+  useBackClose(true, close);
+  const spaceId = space.space.id;
+  const live = useRef(space);
+  live.current = space;
+
+  useEffect(() => {
+    if (usePet.getState().spaceId !== spaceId) usePet.setState({ spaceId, turns: [] });
+    if (!isMobile()) input.current?.focus();
+  }, [spaceId]);
+  // A new question at the top, its answer under it.
+  useLayoutEffect(() => {
+    const el = list.current;
+    const turn = el?.querySelector<HTMLElement>('.pet-turn-row:last-of-type');
+    if (el && turn) el.scrollTop = turn.offsetTop - 8;
+  }, [turns]);
+
+  const ask = async (q: string) => {
+    if (!q.trim()) return;
+    setText('');
+    const id = Date.now() + Math.random();
+    const before = usePet.getState().turns;
+    const prev = [...before].reverse().find((t) => t.a && t.a.kind !== 'none')?.a;
+    const last = prev && (prev.kind === 'between' ? prev.a : prev.kind === 'none' ? undefined : prev.of);
+    usePet.setState({ turns: [...before.slice(-19), { id, q: q.trim() }] });
+    const a = await answer(q, live.current, last);
+    usePet.setState((s) => ({ turns: s.turns.map((t) => (t.id === id ? { ...t, a } : t)) }));
+  };
+
+  const phone = isMobile();
+  const above = at.y > window.innerHeight / 2;
+  const style = phone
+    ? undefined
+    : {
+        left: clamp(at.x + SIZE - 380, 12, window.innerWidth - 392),
+        ...(above ? { bottom: window.innerHeight - at.y + 8, maxHeight: at.y - 20 } : { top: at.y + SIZE + 8, maxHeight: window.innerHeight - at.y - SIZE - 20 }),
+      };
+  const recent = [...space.all].filter((o) => o.name && !o.isArchived && !o.isTemplate && o.name.length <= 16).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0]?.name;
+  const examples = recent ? [tx('有沒有提過「{0}」？', recent), tx('「{0}」跟什麼有關？', recent)] : [];
+
+  return (
+    <section
+      className="pet-panel"
+      role="dialog"
+      aria-label={tx('問桌寵')}
+      style={style}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <header className="pet-head">
+        <PetArt mood={mood} size={28} />
+        <span className="grow">{tx('想找什麼？')}</span>
+        {turns.length > 0 && (
+          <button className="btn ghost small" onClick={() => usePet.setState({ turns: [] })}>
+            {tx('清空')}
+          </button>
+        )}
+        <button className="icon-btn" aria-label={tx('關閉')} onClick={close}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="pet-talk" ref={list} aria-live="polite">
+        {turns.length === 0 && (
+          <div className="pet-hello">
+            <p>{tx('問我某樣東西在哪裡、有沒有寫過，或是兩樣東西有什麼關係。我只在這台裝置上的資料裡找。')}</p>
+            {examples.map((x) => (
+              <button key={x} className="chip" onClick={() => void ask(x)}>
+                {x}
+              </button>
+            ))}
+          </div>
+        )}
+        {turns.map((t) => (
+          <div key={t.id} className="pet-turn-row">
+            <p className="pet-q">{t.q}</p>
+            {t.a ? <Reply a={t.a} ask={(q) => void ask(q)} /> : <p className="muted">{tx('我找找…')}</p>}
+          </div>
+        ))}
+      </div>
+      <form
+        className="pet-ask"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask(text);
+        }}
+      >
+        <input
+          ref={input}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter that only picks a character in the keyboard's list does not send.
+            if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
+          }}
+          placeholder={tx('例如：某某在哪裡？')}
+          aria-label={tx('問題')}
+          enterKeyHint="search"
+        />
+        <button className="btn primary" type="submit" disabled={!text.trim()}>
+          {tx('問')}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/** The words asked about, marked. */
+function Marked({ text, words }: { text: string; words: string[] }) {
+  const ws = words.filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!ws.length) return <>{text}</>;
+  return (
+    <>
+      {text.split(new RegExp(`(${ws.join('|')})`, 'gi')).map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}
+    </>
+  );
+}
+
+function usePage(id: string) {
+  const space = useSpace();
+  const obj = space.objects.get(id);
+  const type = obj && space.typeOf(obj);
+  return obj && { obj, type, name: displayName(obj, type?.layout) };
+}
+
+function FoundRow({ f, words }: { f: Found; words: string[] }) {
+  const p = usePage(f.id);
+  if (!p) return null;
+  return (
+    <li className="pet-hit">
+      <button className="pet-page" onClick={() => goTo(f.id)}>
+        <ObjIcon obj={p.obj} type={p.type} size={18} />
+        <span className="ellipsis grow">
+          <Marked text={p.name} words={words} />
+        </span>
+        <span className="muted small">{p.type?.name}</span>
+      </button>
+      {f.places.map((x, i) => (
+        <button key={i} className="pet-place" onClick={() => goTo(f.id, x.blockId)}>
+          {x.prop && <b>{x.prop}：</b>}
+          <Marked text={x.text} words={words} />
+        </button>
+      ))}
+      {f.more > 0 && <span className="pet-more muted small">{tx('這頁還有 {0} 處', f.more)}</span>}
+    </li>
+  );
+}
+
+function TieRow({ t }: { t: Tie }) {
+  const p = usePage(t.id);
+  if (!p) return null;
+  return (
+    <li className="pet-hit">
+      <button className="pet-page" onClick={() => goTo(t.id)}>
+        <ObjIcon obj={p.obj} type={p.type} size={18} />
+        <span className="ellipsis grow">{p.name}</span>
+        <span className="muted small">{p.type?.name}</span>
+      </button>
+      {t.how.length > 0 && <span className="pet-how muted small">{t.how.join(tx('、'))}</span>}
+    </li>
+  );
+}
+
+/** A list that shows its first few, then the rest. */
+function Rows<T extends { id: string }>({ items, row }: { items: T[]; row: (x: T) => React.ReactNode }) {
+  const [n, setN] = useState(5);
+  return (
+    <>
+      <ul className="pet-list">{items.slice(0, n).map(row)}</ul>
+      {items.length > n && (
+        <button className="btn ghost small" onClick={() => setN(n + 15)}>
+          {tx('再看 {0} 個', Math.min(15, items.length - n))}
+        </button>
+      )}
+    </>
+  );
+}
+
+function Reply({ a, ask }: { a: Answer; ask: (q: string) => void }) {
+  const space = useSpace();
+  const name = (id: string) => {
+    const o = space.objects.get(id);
+    return o ? displayName(o, space.typeOf(o)?.layout) : tx('未命名');
+  };
+  const found = (list: Found[], words: string[]) => <Rows items={list} row={(f) => <FoundRow key={f.id} f={f} words={words} />} />;
+  const ties = (list: Tie[]) => <Rows items={list} row={(t) => <TieRow key={t.id} t={t} />} />;
+  if (a.kind === 'none')
+    return (
+      <div className="pet-a">
+        <p>{tx('沒有找到「{0}」。', a.term)}</p>
+        {a.near.length > 0 && (
+          <>
+            <p>{tx('你是不是想問：')}</p>
+            <div className="row gap wrap">
+              {a.near.map((id) => (
+                <button key={id} className="chip" onClick={() => ask(tx('「{0}」在哪裡？', name(id)))}>
+                  {name(id)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  if (a.kind === 'related')
+    return (
+      <div className="pet-a">
+        <p>{a.ties.length ? tx('「{0}」跟這 {1} 個頁面有關聯：', name(a.of), a.ties.length) : tx('「{0}」還沒有跟任何頁面連結。', name(a.of))}</p>
+        {ties(a.ties)}
+        {a.named.length > 0 && (
+          <>
+            <p>{tx('另外 {0} 個頁面提到這個名字，但還沒連結：', a.named.length)}</p>
+            {found(a.named, [name(a.of)])}
+          </>
+        )}
+      </div>
+    );
+  if (a.kind === 'between') {
+    const [x, y] = [name(a.a), name(a.b)];
+    const nothing = !a.direct.length && !a.common.length && !a.together.length;
+    return (
+      <div className="pet-a">
+        {nothing && <p>{tx('找不到「{0}」跟「{1}」的關聯。', x, y)}</p>}
+        {a.direct.length > 0 && (
+          <>
+            <p>{tx('有，「{0}」跟「{1}」直接相連：', x, y)}</p>
+            {ties([{ id: a.b, how: a.direct }])}
+          </>
+        )}
+        {a.common.length > 0 && (
+          <>
+            <p>{tx('兩者都跟這些頁面有關聯：')}</p>
+            {ties(a.common.map((t) => ({ id: t.id, how: [] })))}
+          </>
+        )}
+        {a.together.length > 0 && (
+          <>
+            <p>{tx('這些頁面同時提到兩者：')}</p>
+            {found(a.together, [x, y])}
+          </>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="pet-a">
+      <p>{tx('有，在 {0} 個頁面找到「{1}」：', a.found.length, a.term)}</p>
+      {found(a.found, a.words)}
+      {a.of && a.ties.length > 0 && (
+        <button className="chip" onClick={() => ask(tx('「{0}」跟什麼有關？', name(a.of!)))}>
+          {tx('看「{0}」的 {1} 個關聯', name(a.of), a.ties.length)}
+        </button>
+      )}
+    </div>
+  );
+}

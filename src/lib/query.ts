@@ -291,7 +291,7 @@ export function objectText(obj: EyesObject): string {
 
 // Kept for as long as the object is: a change makes a new one.
 const texts = new WeakMap<EyesObject, { body: string; lower: string }>();
-function searchText(obj: EyesObject): { body: string; lower: string } {
+export function searchText(obj: EyesObject): { body: string; lower: string } {
   let t = texts.get(obj);
   if (!t) {
     const body = objectText(obj);

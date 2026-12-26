@@ -6,6 +6,7 @@ import { navigate, openObject, useRoute } from './state/router';
 import { useUI } from './state/ui';
 import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
+import { Pet, togglePet } from './components/Pet';
 import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
@@ -228,6 +229,9 @@ function Shell() {
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         openSearch();
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'j' && useUI.getState().pet) {
+        e.preventDefault();
+        togglePet();
       } else if (mod && e.key === '\\') {
         e.preventDefault();
         setSidebar(!useUI.getState().sidebarOpen);
@@ -305,6 +309,7 @@ function Shell() {
         {page}
       </div>
       <MobileNav />
+      <Pet />
       <TabsPanel />
       <ObjectContextMenu />
       {searchOpen && <SearchPalette />}

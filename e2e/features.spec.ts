@@ -3868,3 +3868,80 @@ test('Google sign-in: one button with the built-in client; an own client still w
   await page.reload();
   await expect(card.getByLabel('用戶端 ID')).toHaveValue('mine.apps.googleusercontent.com');
 });
+
+test('桌寵: asked where something is, it finds the page and the line, and goes there; it can be dragged', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('eyes.pet', 'on'));
+  const shot = async (n: string) => process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/pet-${info.project.name}-${n}.png` }));
+  await newPageTitled(page, '月光港');
+  await page.keyboard.type('港口的燈塔');
+  await newPageTitled(page, '遊記');
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.type(`第 ${i} 行`);
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.type('傍晚走到月光港看燈塔');
+  await page.waitForTimeout(600);
+  await page.goto('/#/');
+  const pet = page.locator('.pet');
+  const panel = page.locator('.pet-panel');
+  await expect(pet).toBeVisible();
+  await expect(page.locator('.splash')).toHaveCount(0, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await shot('1');
+  await pet.click();
+  await shot('2');
+  const ask = async (q: string) => {
+    await panel.getByLabel('問題').fill(q);
+    await panel.getByLabel('問題').press('Enter');
+  };
+  await ask('有沒有提過月光港？');
+  await expect(panel).toContainText('在 2 個頁面找到「月光港」');
+  await expect(panel.locator('.pet-hit').first()).toContainText('月光港');
+  await shot('3');
+  await panel.locator('.pet-place', { hasText: '傍晚走到' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/obj\//);
+  await expect(page.locator('.block-row', { hasText: '傍晚走到' })).toBeInViewport();
+
+  // Kept when opened again; the same place once more, on the page already open.
+  await page.locator('.page-scroll').evaluate((el) => (el.scrollTop = 0));
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await pet.click();
+  await panel.locator('.pet-place', { hasText: '傍晚走到' }).click();
+  await expect(page.locator('.block-row', { hasText: '傍晚走到' })).toBeInViewport();
+
+  await pet.click();
+  await ask('有沒有寫過火星');
+  await expect(panel).toContainText('沒有找到「火星」');
+  await ask('遊記跟月光港有什麼關係？');
+  await expect(panel).toContainText('找不到「遊記」跟「月光港」的關聯');
+  // Back closes it and stays on the page.
+  const url = page.url();
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  expect(page.url()).toBe(url);
+
+  // Dragged: it stays where it was put, and a drag is not a tap.
+  const from = (await pet.boundingBox())!;
+  await page.mouse.move(from.x + 28, from.y + 28);
+  await page.mouse.down();
+  await page.mouse.move(120, 300, { steps: 6 });
+  await page.mouse.up();
+  await expect(panel).toHaveCount(0);
+  const near = async () => {
+    const b = (await pet.boundingBox())!;
+    return Math.abs(b.x + 28 - 120) < 8 && Math.abs(b.y + 28 - 300) < 10;
+  };
+  await expect.poll(near).toBe(true);
+  await page.reload();
+  await expect(page.locator('.splash')).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(near).toBe(true);
+  await pet.click();
+  await shot('4');
+  await page.keyboard.press('Escape');
+
+  await page.goto('/#/settings');
+  await page.getByLabel('顯示桌寵').uncheck();
+  await expect(pet).toHaveCount(0);
+});
