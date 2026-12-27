@@ -15,6 +15,7 @@ import { useUI } from '../state/ui';
 import { EmoText, Icon, MenuList, ObjIcon, Popover, relativeTime, usePopover } from './common';
 import { appPrompt } from './dialogs';
 import { openProps } from './ObjectOpen';
+import { Arrive } from './motion';
 import { petSay } from './Pet';
 import { TopBar } from './TopBar';
 import { useFile } from './useFile';
@@ -140,11 +141,13 @@ export function SharedPage() {
             <EmoText text={tx('📥 已分享項目')} />
           </h1>
           {items.length ? <p className="muted">{tx('從其他 App 分享來的內容。每一項都是一個頁面，整理好後可以從這裡移除，頁面會保留。')}</p> : <Empty />}
-          <div role="list">
-            {items.map((o) => (
-              <Row key={o.id} obj={o} />
-            ))}
-          </div>
+          <Arrive className="shared-list">
+            <div role="list">
+              {items.map((o) => (
+                <Row key={o.id} obj={o} />
+              ))}
+            </div>
+          </Arrive>
         </div>
       </div>
     </div>

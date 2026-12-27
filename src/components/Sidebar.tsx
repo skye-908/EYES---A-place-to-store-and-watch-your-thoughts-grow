@@ -6,6 +6,7 @@ import { navigate, openObject, useRoute } from '../state/router';
 import { isMobile, useUI } from '../state/ui';
 import { Emo, Icon, MenuList, ObjIcon, Popover, SpaceAvatar, textIcon, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
+import { Fold, SideInk } from './motion';
 import { displayName } from './sets/SetView';
 import { sourceObjects, applyView } from '../lib/query';
 import { appPrompt } from './dialogs';
@@ -87,6 +88,7 @@ export function Sidebar() {
           <Icon name="settings" /> {tx('設定')}
         </button>
       </nav>
+      <SideInk />
 
       {spacePop.anchor && (
         <Popover anchor={spacePop.anchor} onClose={spacePop.close} width={260}>
@@ -223,6 +225,7 @@ function widgetItems(w: Widget, ctx: ReturnType<typeof useSpace>): EyesObject[] 
 
 function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; last: boolean; onNavigate: (fn: () => void) => void }) {
   const ctx = useSpace();
+  const route = useRoute();
   const menu = usePopover();
   const { title, icon, target } = widgetTitle(w, ctx);
   const items = widgetItems(w, ctx);
@@ -259,12 +262,12 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
               <Icon name="chevron" size={12} />
             </button>
           )}
-          <button className="widget-link" {...openProps(o.id, () => isMobile() && useUI.getState().setSidebar(false))}>
+          <button className="widget-link" aria-current={route.name === 'object' && route.id === o.id ? 'page' : undefined} {...openProps(o.id, () => isMobile() && useUI.getState().setSidebar(false))}>
             <ObjIcon obj={o} type={type} size={16} />
             <span className="ellipsis">{displayName(o, type?.layout)}</span>
           </button>
         </div>
-        {open && depth < 3 && children.map((c) => renderItem(c, depth + 1, new Set([...seen, o.id])))}
+        {depth < 3 && children.length > 0 && <Fold open={open}>{() => children.map((c) => renderItem(c, depth + 1, new Set([...seen, o.id])))}</Fold>}
       </div>
     );
   };
@@ -273,7 +276,9 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
     <section className="widget">
       <div className="widget-head">
         <button className="widget-collapse" aria-label={w.collapsed ? tx('展開') : tx('收合')} onClick={() => void updateWidget(w.id, { collapsed: !w.collapsed })}>
-          <Icon name={w.collapsed ? 'chevron' : 'down'} size={12} />
+          <span className={`tree-toggle ${w.collapsed ? '' : 'open'}`}>
+            <Icon name="chevron" size={12} />
+          </span>
         </button>
         <button className="widget-title" onClick={openHeader}>
           <span>{typeof icon === 'string' ? <Emo e={icon} /> : icon}</span> <span className="ellipsis">{title}</span>
@@ -283,13 +288,13 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
           <Icon name="more" size={14} />
         </button>
       </div>
-      {!w.collapsed && w.kind === 'editTodos' && (
-        <div className="widget-body">
+      {w.kind === 'editTodos' && (
+        <Fold open={!w.collapsed} className="widget-body">
           <EditTodoList compact onNavigate={onNavigate} />
-        </div>
+        </Fold>
       )}
-      {!w.collapsed && w.layout !== 'link' && w.kind !== 'editTodos' && (
-        <div className={`widget-body layout-${w.layout}`}>
+      {w.layout !== 'link' && w.kind !== 'editTodos' && (
+        <Fold open={!w.collapsed} className={`widget-body layout-${w.layout}`}>
           {shown.length === 0 && <div className="widget-empty">{w.kind === 'favorites' ? tx('用 ☆ 把物件加入最愛') : tx('沒有物件')}</div>}
           {shown.map((o) => renderItem(o, 0, new Set([w.targetId ?? ''])))}
           {items.length > w.limit && (
@@ -297,7 +302,7 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
               {tx('顯示更多（')}{items.length - w.limit}{tx('）')}
             </button>
           )}
-        </div>
+        </Fold>
       )}
       {menu.anchor && (
         <Popover anchor={menu.anchor} onClose={menu.close} width={210}>

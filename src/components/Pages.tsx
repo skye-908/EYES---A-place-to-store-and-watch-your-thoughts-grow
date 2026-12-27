@@ -27,7 +27,7 @@ import { fileRef } from './useFile';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
-import { TabInk, useArrive } from './motion';
+import { TabInk, relook, useArrive } from './motion';
 import { createWithTemplate } from './newObject';
 import { dataUrlBytes } from '../lib/files';
 import { langSetting, setLang, tx, type LangSetting } from '../i18n';
@@ -430,6 +430,7 @@ function HomeEditor({ home }: { home: EyesObject }) {
                     </button>
                   );
                 })}
+                <TabInk />
               </div>
             )}
             <button className="icon-btn tiny" aria-label={tx('移除 {0}', l.text)} onClick={() => changeBlocks((cur) => cur.filter((x) => x.id !== b.id))}>
@@ -488,6 +489,7 @@ export function Bin() {
     setSel(n);
   };
   const ids = sel.size ? [...sel] : archived.map((o) => o.id);
+  const arriving = useArrive();
   return (
     <div className="main">
       <TopBar title={tx('垃圾桶')} />
@@ -518,7 +520,7 @@ export function Bin() {
               </button>
             </div>
           )}
-          <div className="home-list">
+          <div className={`home-list bin-list${archived.length ? arriving : ''}`}>
             {archived.map((o) => {
               const type = space.typeOf(o);
               return (
@@ -604,6 +606,7 @@ export function Settings() {
   const space = useSpace();
   const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, setPet, petDesk, setPetDesk, petDrift, setPetDrift, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
   const iconPop = usePopover();
+  const arriving = useArrive();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -650,7 +653,7 @@ export function Settings() {
     <div className="main">
       <TopBar title={tx('設定')} />
       <div className="page-scroll">
-        <div className="page-inner narrow settings">
+        <div className={`page-inner narrow settings${arriving}`}>
           <h1 className="page-title">{tx('設定')}</h1>
 
           <section className="settings-card">
@@ -698,7 +701,7 @@ export function Settings() {
                   ['system', tx('跟隨系統')],
                 ] as [Theme, string][]
               ).map(([k, label]) => (
-                <button key={k} className={`theme-choice${theme === k ? ' on' : ''}`} aria-pressed={theme === k} onClick={() => setTheme(k)}>
+                <button key={k} className={`theme-choice${theme === k ? ' on' : ''}`} aria-pressed={theme === k} onClick={(e) => relook(e.currentTarget, () => setTheme(k))}>
                   <span className="theme-sample" aria-hidden="true">
                     {(k === 'system' ? (['light', 'dark'] as const) : [k]).map((name) => (
                       <span key={name} data-theme={name}>
@@ -727,6 +730,7 @@ export function Settings() {
                   {label}
                 </button>
               ))}
+              <TabInk />
             </div>
             <h3 className="settings-sub">{tx('字體')}</h3>
             <div className="seg" role="group" aria-label={tx('字體')}>
@@ -740,6 +744,7 @@ export function Settings() {
                   {label}
                 </button>
               ))}
+              <TabInk />
             </div>
             <CustomFontRow />
             <h3 className="settings-sub">{tx('表情符號')}</h3>
@@ -755,6 +760,7 @@ export function Settings() {
                     {label}
                   </button>
                 ))}
+                <TabInk />
               </div>
               <span className="emoji-style-preview" aria-hidden="true">
                 <EmoText text="😀🐱🍎⭐👶🎮" />
@@ -780,6 +786,7 @@ export function Settings() {
                     {label}
                   </button>
                 ))}
+                <TabInk />
               </div>
             </div>
             <p className="muted small">{tx('標題 1 的文字後方加上一道顏色（跟著文字顏色），只在文字底下，換行也跟著。')}</p>
@@ -796,7 +803,11 @@ export function Settings() {
                     ['terminal', tx('終端機')],
                   ] as const
                 ).map(([k, label]) => (
-                  <button key={k} className={motionStyle === k ? 'on' : ''} aria-pressed={motionStyle === k} onClick={() => setMotionStyle(k)}>
+                  <button key={k} className={motionStyle === k ? 'on' : ''} aria-pressed={motionStyle === k} onClick={() => {
+                    // Chosen: the page shows itself once more, in that style.
+                    setMotionStyle(k);
+                    relook(null, () => undefined, 'page');
+                  }}>
                     {label}
                   </button>
                 ))}

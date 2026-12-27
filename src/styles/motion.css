@@ -7,7 +7,7 @@
   --t-page: 0.34s;
 }
 /* The terminal draws in steps, like characters: every move that uses --ease-out too. */
-[data-motion-style='terminal'] {
+[data-motion-style="terminal"] {
   --ease-out: steps(6, end);
   --t-page: 0.36s;
 }
@@ -54,22 +54,51 @@
 .arrive .home-body .block-row,
 .home.arrive > :not(.home-body),
 .view-body.arrive :is(.card, .list-row, .kanban-col, tbody tr),
+.settings.arrive > .settings-card,
+.type-grid.arrive > .type-card,
+.tasks-body.arrive :is(.task-shelf, .task-card),
+.activity-days.arrive > .activity-list,
+:is(.bin-list, .shared-list).arrive :is(.home-row, .shared-item),
 .arrive .activity-day {
   animation: arrive 0.36s var(--ease-out) backwards;
   animation-delay: calc(var(--n, 12) * 32ms);
 }
-.arrive :nth-child(1) { --n: 0; }
-.arrive :nth-child(2) { --n: 1; }
-.arrive :nth-child(3) { --n: 2; }
-.arrive :nth-child(4) { --n: 3; }
-.arrive :nth-child(5) { --n: 4; }
-.arrive :nth-child(6) { --n: 5; }
-.arrive :nth-child(7) { --n: 6; }
-.arrive :nth-child(8) { --n: 7; }
-.arrive :nth-child(9) { --n: 8; }
-.arrive :nth-child(10) { --n: 9; }
-.arrive :nth-child(11) { --n: 10; }
-.arrive :nth-child(12) { --n: 11; }
+.arrive :nth-child(1) {
+  --n: 0;
+}
+.arrive :nth-child(2) {
+  --n: 1;
+}
+.arrive :nth-child(3) {
+  --n: 2;
+}
+.arrive :nth-child(4) {
+  --n: 3;
+}
+.arrive :nth-child(5) {
+  --n: 4;
+}
+.arrive :nth-child(6) {
+  --n: 5;
+}
+.arrive :nth-child(7) {
+  --n: 6;
+}
+.arrive :nth-child(8) {
+  --n: 7;
+}
+.arrive :nth-child(9) {
+  --n: 8;
+}
+.arrive :nth-child(10) {
+  --n: 9;
+}
+.arrive :nth-child(11) {
+  --n: 10;
+}
+.arrive :nth-child(12) {
+  --n: 11;
+}
 @keyframes arrive {
   from {
     opacity: 0;
@@ -85,9 +114,18 @@
     transform: scale(0.3);
   }
 }
-[data-motion-style='terminal'] .arrive .home-body .block-row,
-[data-motion-style='terminal'] .home.arrive > :not(.home-body),
-[data-motion-style='terminal'] .view-body.arrive :is(.card, .list-row, .kanban-col, tbody tr) {
+[data-motion-style="terminal"] .arrive .home-body .block-row,
+[data-motion-style="terminal"] .home.arrive > :not(.home-body),
+[data-motion-style="terminal"]
+  .view-body.arrive
+  :is(.card, .list-row, .kanban-col, tbody tr),
+[data-motion-style="terminal"] .settings.arrive > .settings-card,
+[data-motion-style="terminal"] .type-grid.arrive > .type-card,
+[data-motion-style="terminal"] .tasks-body.arrive :is(.task-shelf, .task-card),
+[data-motion-style="terminal"] .activity-days.arrive > .activity-list,
+[data-motion-style="terminal"]
+  :is(.bin-list, .shared-list).arrive
+  :is(.home-row, .shared-item) {
   animation-name: type-in;
   animation-timing-function: steps(10, end);
 }
@@ -124,10 +162,10 @@
 ::view-transition-new(page) {
   animation: page-in var(--t-page) var(--ease-out) both;
 }
-[data-nav='back']::view-transition-old(page) {
+[data-nav="back"]::view-transition-old(page) {
   animation-name: page-out-back;
 }
-[data-nav='back']::view-transition-new(page) {
+[data-nav="back"]::view-transition-new(page) {
   animation-name: page-in-back;
 }
 @keyframes page-in {
@@ -187,7 +225,8 @@
   animation: opened-out calc(var(--t-page) * 0.35) ease-in both;
 }
 ::view-transition-new(opened) {
-  animation: opened-in calc(var(--t-page) * 0.4) ease-out calc(var(--t-page) * 0.25) both;
+  animation: opened-in calc(var(--t-page) * 0.4) ease-out
+    calc(var(--t-page) * 0.25) both;
 }
 @keyframes opened-out {
   to {
@@ -199,11 +238,11 @@
     opacity: 0;
   }
 }
-[data-nav='open']::view-transition-old(page),
-[data-nav='close']::view-transition-new(page) {
+[data-nav="open"]::view-transition-old(page),
+[data-nav="close"]::view-transition-new(page) {
   animation: page-dim var(--t-page) ease-out both;
 }
-[data-nav='open']::view-transition-old(page) {
+[data-nav="open"]::view-transition-old(page) {
   animation-direction: reverse;
 }
 @keyframes page-dim {
@@ -211,18 +250,19 @@
     opacity: 0.35;
   }
 }
-[data-nav='back']::view-transition-old(opened) {
+[data-nav="back"]::view-transition-old(opened) {
   animation: page-out-back 0.16s ease-in both;
 }
 /* The terminal: the new page is drawn from the top down, a bright line at its edge. */
-[data-motion-style='terminal']::view-transition-group(page) {
-  background: linear-gradient(var(--solid), var(--solid)) no-repeat 0 0 / 100% 3px;
+[data-motion-style="terminal"]::view-transition-group(page) {
+  background: linear-gradient(var(--solid), var(--solid)) no-repeat 0 0 / 100%
+    3px;
   animation: scan-line var(--t-page) steps(14, end) both;
 }
-[data-motion-style='terminal']::view-transition-old(page) {
+[data-motion-style="terminal"]::view-transition-old(page) {
   animation: scan-old var(--t-page) steps(14, end) both;
 }
-[data-motion-style='terminal']::view-transition-new(page) {
+[data-motion-style="terminal"]::view-transition-new(page) {
   animation: scan-new var(--t-page) steps(14, end) both;
 }
 @keyframes scan-line {
@@ -248,17 +288,21 @@
 }
 
 /* ---- menus and dialogs */
+/* Out of what was pressed (--from: how far along its edge that is). */
 .popover {
-  transform-origin: top;
-  animation: pop 0.18s var(--ease-out);
+  transform-origin: var(--from, 50%) 0;
+  animation: pop 0.2s var(--ease-out);
+}
+.popover.up {
+  transform-origin: var(--from, 50%) 100%;
 }
 @keyframes pop {
   from {
     opacity: 0;
-    transform: translateY(-8px) scale(0.96);
+    transform: scale(0.8);
   }
 }
-.modal {
+:is(.modal, .palette) {
   animation: modal-in 0.26s var(--ease-out);
 }
 @keyframes modal-in {
@@ -267,11 +311,22 @@
     transform: translateY(24px) scale(0.95);
   }
 }
-[data-motion-style='terminal'] .popover {
+[data-motion-style="terminal"] .popover {
   animation-name: unroll;
 }
-[data-motion-style='terminal'] .modal {
+[data-motion-style="terminal"] :is(.modal, .palette) {
   animation-name: screen-on;
+}
+[data-motion-style="terminal"] .popover.up {
+  animation-name: unroll-up;
+}
+@keyframes unroll-up {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
 }
 @keyframes unroll {
   from {
@@ -288,6 +343,338 @@
   to {
     clip-path: inset(0);
   }
+}
+
+/* ---- drawers and panels come from their side of the screen, all the way */
+.sidebar {
+  animation: from-left 0.3s var(--ease-out);
+}
+.browse-panel {
+  animation: from-left 0.28s var(--ease-out);
+}
+:is(.side-panel, .tabs-panel) {
+  animation: from-right 0.28s var(--ease-out);
+}
+.tpl-sheet {
+  animation: from-below 0.3s var(--ease-out);
+}
+.scrim {
+  animation: fade 0.2s ease-out;
+}
+@media (max-width: 720px) {
+  .side-panel {
+    animation-name: from-below;
+  }
+}
+@keyframes from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes from-below {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* A message rises from under the screen. */
+.toast {
+  animation: toast-in 0.32s var(--ease-out);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 40px);
+  }
+}
+[data-motion-style="terminal"] .toast {
+  animation: type-in 0.3s steps(12, end);
+}
+
+/* ---- what closes leaves the way it came (motion.tsx, watchLeaving puts it back for this) */
+.leaving,
+.leaving * {
+  pointer-events: none !important;
+}
+.pop-layer.leaving > .popover {
+  animation: pop 0.13s ease-in reverse forwards;
+}
+.modal-layer.leaving,
+.sheet-backdrop.leaving,
+.scrim.leaving {
+  animation: fade 0.2s ease-in reverse forwards;
+}
+.modal-layer.leaving > :is(.modal, .palette) {
+  animation: modal-in 0.18s ease-in reverse forwards;
+}
+.sheet-backdrop.leaving > .tpl-sheet {
+  animation: from-below 0.22s ease-in reverse forwards;
+}
+
+.scrim.leaving {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: rgba(10, 10, 15, 0.35);
+}
+.sidebar.leaving {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+}
+:is(.sidebar, .browse-panel).leaving {
+  animation: from-left 0.24s ease-in reverse forwards;
+}
+.side-panel.leaving {
+  position: fixed;
+  right: 0;
+  z-index: 45;
+}
+:is(.side-panel, .tabs-panel).leaving {
+  animation: from-right 0.24s ease-in reverse forwards;
+}
+@media (max-width: 720px) {
+  .side-panel.leaving {
+    animation-name: from-below;
+  }
+}
+.toast.leaving {
+  animation: toast-in 0.2s ease-in reverse forwards;
+}
+[data-motion-style="terminal"] .leaving,
+[data-motion-style="terminal"] .leaving > * {
+  animation-timing-function: steps(6, end) !important;
+}
+[data-motion-style="terminal"] .pop-layer.leaving > .popover {
+  animation-name: unroll;
+}
+[data-motion-style="terminal"] .pop-layer.leaving > .popover.up {
+  animation-name: unroll-up;
+}
+[data-motion-style="terminal"] .modal-layer.leaving > :is(.modal, .palette) {
+  animation-name: screen-on;
+}
+[data-motion-style="terminal"] .toast.leaving {
+  animation-name: type-in;
+}
+
+/* A page picked in one of these: it is over the page as that changes, going out or not. */
+.palette-layer {
+  view-transition-name: over;
+}
+.browse-panel {
+  view-transition-name: browse;
+}
+@media (max-width: 900px) {
+  .sidebar {
+    view-transition-name: drawer;
+  }
+  .scrim {
+    view-transition-name: shade;
+  }
+}
+/* Going out already as the page begins to change: as it is on the page, frame by frame. */
+::view-transition-group(over),
+::view-transition-group(browse),
+::view-transition-group(drawer),
+::view-transition-group(shade),
+::view-transition-new(over),
+::view-transition-new(browse),
+::view-transition-new(drawer),
+::view-transition-new(shade) {
+  animation: none;
+}
+::view-transition-old(over),
+::view-transition-old(browse),
+::view-transition-old(drawer),
+::view-transition-old(shade) {
+  display: none;
+}
+::view-transition-group(shade) {
+  z-index: 3;
+}
+::view-transition-group(browse),
+::view-transition-group(drawer) {
+  z-index: 4;
+}
+::view-transition-group(over) {
+  z-index: 5;
+}
+:root:has(> body > .scrim.leaving)::view-transition-new(shade),
+:root:has(> body > .palette-layer.leaving)::view-transition-new(over) {
+  animation: fade 0.2s ease-in reverse both;
+}
+::view-transition-old(shade):only-child,
+::view-transition-old(over):only-child {
+  display: block;
+  animation: fade 0.2s ease-in reverse both;
+}
+::view-transition-old(drawer):only-child,
+::view-transition-old(browse):only-child {
+  display: block;
+  animation: from-left 0.24s ease-in reverse both;
+}
+[data-motion-style="terminal"]::view-transition-old(drawer):only-child,
+[data-motion-style="terminal"]::view-transition-old(browse):only-child,
+[data-motion-style="terminal"]::view-transition-old(over):only-child {
+  animation-timing-function: steps(6, end);
+}
+
+/* ---- the mark behind the sidebar's chosen page */
+.side-ink.ready {
+  transition:
+    transform 0.32s var(--ease-out),
+    width 0.32s var(--ease-out),
+    opacity 0.15s;
+}
+
+/* ---- another theme spreads from its sample (or is drawn from the top down) */
+[data-nav="theme"]
+  :is(
+    .main,
+    .mobile-nav,
+    .pet,
+    .sidebar,
+    .scrim,
+    .browse-panel,
+    .palette-layer
+  ) {
+  view-transition-name: none;
+}
+[data-nav="theme"]::view-transition-old(root) {
+  animation: hold 0.55s both;
+}
+[data-nav="theme"]::view-transition-new(root) {
+  animation: spread 0.55s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes hold {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes spread {
+  from {
+    clip-path: circle(0 at var(--from-x) var(--from-y));
+  }
+  to {
+    clip-path: circle(150vmax at var(--from-x) var(--from-y));
+  }
+}
+[data-motion-style="terminal"][data-nav="theme"]::view-transition-group(root) {
+  background: linear-gradient(var(--solid), var(--solid)) no-repeat 0 0 / 100%
+    3px;
+  animation: scan-line 0.55s steps(22, end) both;
+}
+[data-motion-style="terminal"][data-nav="theme"]::view-transition-old(root) {
+  animation: scan-old 0.55s steps(22, end) both;
+}
+[data-motion-style="terminal"][data-nav="theme"]::view-transition-new(root) {
+  animation: scan-new 0.55s steps(22, end) both;
+}
+
+/* ---- ticks, bars and stars */
+.checkbox svg,
+.task-box svg,
+.task-sub-box svg {
+  animation: tick 0.26s var(--ease-out);
+}
+@keyframes tick {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.block-line .editable,
+.task-name,
+.task-sub > span:last-child {
+  text-decoration-color: transparent;
+  transition:
+    color 0.25s,
+    text-decoration-color 0.25s;
+}
+.block-line.checked .editable,
+.task-card.done .task-name,
+.task-sub.on > span:last-child {
+  text-decoration-color: currentColor;
+}
+/* A bar fills up to its number. */
+.progress-fill {
+  animation: fill 0.7s var(--ease-out);
+}
+@keyframes fill {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+[data-motion-style="terminal"] .progress-fill {
+  animation-timing-function: steps(12, end);
+}
+
+/* ---- presses and hovers on menus and the sidebar */
+.menu-item:active,
+.side-action:active,
+.widget-link:active,
+.palette-item:active,
+.task-shelf:active,
+.type-card:active,
+.theme-choice:active {
+  transform: scale(0.97);
+}
+.side-action,
+.widget-link,
+.palette-item,
+.task-shelf,
+.type-card,
+.theme-choice {
+  transition:
+    transform 0.15s var(--ease-out),
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.18s;
+}
+@media (hover: hover) {
+  .type-card:hover,
+  .theme-choice:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow);
+  }
+  .menu-item > :is(.menu-emoji, svg),
+  .side-action > svg,
+  .widget-link > .obj-icon {
+    transition: transform 0.18s var(--ease-out);
+  }
+  .menu-item:hover > :is(.menu-emoji, svg),
+  .side-action:hover > svg,
+  .widget-link:hover > .obj-icon {
+    transform: scale(1.15);
+  }
+}
+/* The terminal: a line on the left where the pointer is; pressed, the colours turn. */
+@media (hover: hover) {
+  [data-motion-style="terminal"]
+    :is(.menu-item, .side-action, .widget-link, .palette-item):hover {
+    box-shadow: inset 3px 0 0 var(--solid);
+    transition-duration: 0s;
+  }
+}
+[data-motion-style="terminal"]
+  :is(.menu-item, .side-action, .widget-link, .palette-item):active {
+  transform: none;
+  color: var(--on-solid);
+  background: var(--solid);
 }
 
 /* ---- presses and hovers on cards and rows */
@@ -324,13 +711,22 @@
 .kanban-card:active {
   transform: scale(0.97);
 }
-[data-motion-style='terminal'] :is(.btn, .icon-btn, .chip, .card, .quick-btn, .tile-card, .kanban-card):active:not(:disabled) {
+[data-motion-style="terminal"]
+  :is(
+    .btn,
+    .icon-btn,
+    .chip,
+    .card,
+    .quick-btn,
+    .tile-card,
+    .kanban-card
+  ):active:not(:disabled) {
   transform: translate(1px, 2px);
 }
 
 /* The terminal's greeting is typed, with a cursor that stays a moment. */
-[data-motion-style='terminal'] .home.arrive .home-greet::after {
-  content: '';
+[data-motion-style="terminal"] .home.arrive .home-greet::after {
+  content: "";
   display: inline-block;
   width: 0.5em;
   height: 1em;
@@ -346,10 +742,10 @@
 }
 
 /* ---- off */
-[data-motion='off'] .tab-ink.ready {
+[data-motion="off"] :is(.tab-ink, .side-ink).ready {
   transition: none;
 }
-[data-motion='off'] :is(.main, .mobile-nav) {
+[data-motion="off"] :is(.main, .mobile-nav) {
   view-transition-name: none;
 }
 @media (prefers-reduced-motion: reduce) {

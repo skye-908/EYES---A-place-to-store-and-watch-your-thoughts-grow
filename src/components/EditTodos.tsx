@@ -12,6 +12,7 @@ import { navigate, openObject } from '../state/router';
 import { useSpace } from '../state/space';
 import { useUI } from '../state/ui';
 import { EmoText, Icon, ObjIcon } from './common';
+import { Fold } from './motion';
 import { openReminderSettings } from './Reminders';
 import { TopBar } from './TopBar';
 import { tx } from '../i18n';
@@ -194,7 +195,11 @@ export function EditTodoList({ compact, onNavigate }: { compact?: boolean; onNav
               </button>
               <span className="count">{g.items.length}</span>
             </div>
-            {open && g.items.map((it) => <TodoRow key={`${it.obj.id}:${it.id}`} item={it} all={all} compact={compact} showPage={!compact} go={go} />)}
+            <Fold open={open}>
+              {g.items.map((it) => (
+                <TodoRow key={`${it.obj.id}:${it.id}`} item={it} all={all} compact={compact} showPage={!compact} go={go} />
+              ))}
+            </Fold>
           </div>
         );
       })}

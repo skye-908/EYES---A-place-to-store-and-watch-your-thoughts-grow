@@ -9,6 +9,7 @@ import { navigate } from '../state/router';
 import { useSpace } from '../state/space';
 import { EmoText, Icon, ObjIcon } from './common';
 import { openProps } from './ObjectOpen';
+import { Arrive, Fold } from './motion';
 import { displayName } from './sets/SetView';
 import { useToday } from '../state/today';
 import { TopBar } from './TopBar';
@@ -214,6 +215,9 @@ export function ActivityBlock() {
   const { counts, edited } = useActivity();
   const month = useMonth(today);
   const [open, setOpen] = useState<string | null>(null);
+  // The day last open: still shown while it folds.
+  const [shown, setShown] = useState(open);
+  if (open && open !== shown) setShown(open);
   const toggle = (day: string) => setOpen(open === day ? null : day);
   return (
     <div className="activity-block" contentEditable={false}>
@@ -232,7 +236,7 @@ export function ActivityBlock() {
         </span>
         {open && open !== today ? tx('收起') : tx('今天編輯過的條目')}
       </button>
-      {open && <DayList key={open} day={open} today={today} edited={edited} counts={counts} most={PER_DAY} />}
+      <Fold open={open !== null}>{shown && <DayList key={shown} day={shown} today={today} edited={edited} counts={counts} most={PER_DAY} />}</Fold>
       <OnThisDay today={today} />
     </div>
   );
@@ -266,9 +270,11 @@ export function ActivityPage() {
               {tx('顯示整個月')}
             </button>
           )}
-          {(day ? [day] : days).map((d) => (
-            <DayList key={d} day={d} today={today} edited={edited} counts={counts} />
-          ))}
+          <Arrive key={`${month.y}-${month.m}${day ?? ''}`} className="activity-days">
+            {(day ? [day] : days).map((d) => (
+              <DayList key={d} day={d} today={today} edited={edited} counts={counts} />
+            ))}
+          </Arrive>
           {!day && !days.length && <p className="muted">{tx('這個月還沒有編輯紀錄。')}</p>}
           {status?.canPin && !status.activity && (
             <button className="btn small ghost task-widget-offer" onClick={() => pinWidget('activity')}>

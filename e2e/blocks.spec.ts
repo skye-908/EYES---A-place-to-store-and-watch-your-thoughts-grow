@@ -187,7 +187,7 @@ test('smart fill suggests lines that similar pages have under the same heading',
 
   // It can be switched off.
   await page.goto('/#/settings');
-  await page.getByLabel('智慧填寫建議').uncheck();
+  await page.getByRole('checkbox', { name: '智慧填寫建議' }).uncheck();
   await newPageTitled(page, '車站');
   await page.keyboard.type('## 互動地點1');
   await page.keyboard.press('Enter');

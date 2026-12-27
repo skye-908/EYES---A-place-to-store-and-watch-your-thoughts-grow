@@ -21,7 +21,7 @@ import { useToday } from '../state/today';
 import { useUI } from '../state/ui';
 import { Emo, EmoText, EmojiPicker, Icon, Modal, ObjIcon, formatDate } from './common';
 import { appConfirm } from './dialogs';
-import { TabInk } from './motion';
+import { Arrive, Fold, Reflow, TabInk } from './motion';
 import { openProps } from './ObjectOpen';
 import { COLOR_NAMES } from './RelationValue';
 import { ensureNotifyPermission } from './Reminders';
@@ -135,7 +135,7 @@ function TaskCard({ obj, cat }: { obj: EyesObject; cat?: SelectOption }) {
   const done = isDone(obj);
   const compact = useCompact((s) => s.on);
   return (
-    <div className={`task-card c-${cat?.color ?? 'none'} ${done ? 'done' : ''} ${compact ? 'compact' : ''}`} role="listitem">
+    <div className={`task-card c-${cat?.color ?? 'none'} ${done ? 'done' : ''} ${compact ? 'compact' : ''}`} role="listitem" data-row={obj.id}>
       <button className="task-open" {...openProps(obj.id, undefined, undefined, undefined, () => openTaskDialog({ id: obj.id }))}>
         {!compact && <span className="task-icon">{obj.icon ? <ObjIcon obj={obj} size={28} /> : <span className="task-emoji"><Emo e={cat?.icon ?? (isDaily(obj) ? '🔁' : '📝')} /></span>}</span>}
         <span className="task-text">
@@ -181,8 +181,8 @@ function Subtasks({ obj, name }: { obj: EyesObject; name: string }) {
         </span>
         {tx('子任務')} {subs.filter((s) => s.done).length}/{subs.length}
       </button>
-      {open &&
-        subs.map((s) => (
+      <Fold open={open}>
+        {subs.map((s) => (
           <div key={s.id} data-drag={s.id} className={`task-sub-row ${order.rowClass(s.id)}`}>
             <button className={`task-sub ${s.done ? 'on' : ''}`} style={{ paddingLeft: 14 + s.indent * 18 }} role="checkbox" aria-checked={s.done} onClick={() => void setSubtask(obj.id, s.id, !s.done)}>
               <span className="task-sub-box">{s.done && <Tick size={12} />}</span>
@@ -191,6 +191,7 @@ function Subtasks({ obj, name }: { obj: EyesObject; name: string }) {
             {subs.length > 1 && <Grip name={s.text} {...order.grip(s.id)} />}
           </div>
         ))}
+      </Fold>
     </div>
   );
 }
@@ -216,6 +217,7 @@ function TaskGroups({ groups, limit, heads = true }: { groups: Group[]; limit?: 
   const [editCat, setEditCat] = useState<string | null>(null);
   return (
     <>
+      <Reflow order={groups.map((g) => `${g.key}:${g.tasks.map((o) => o.id).join()}`).join('|')}>
       {groups.map((g) => {
         const open = !heads || !collapsed.has(g.key);
         const left = g.tasks.filter((o) => !isDone(o));
@@ -245,13 +247,13 @@ function TaskGroups({ groups, limit, heads = true }: { groups: Group[]; limit?: 
                 )}
               </div>
             )}
-            {open && (
+            <Fold open={open}>
               <div role="list" className="task-list">
                 {shown.map((o) => (
                   <TaskCard key={o.id} obj={o} cat={g.cat} />
                 ))}
               </div>
-            )}
+            </Fold>
             {open && more > 0 && (
               <button
                 className="btn small ghost edit-todos-more"
@@ -266,6 +268,7 @@ function TaskGroups({ groups, limit, heads = true }: { groups: Group[]; limit?: 
           </div>
         );
       })}
+      </Reflow>
       {editCat && <CategoryDialog id={editCat} onClose={() => setEditCat(null)} />}
     </>
   );
@@ -363,7 +366,9 @@ export function TasksPage() {
             </button>
           </div>
           <TaskTabs tab={tab} onTab={setTab} daily={daily} todos={todos} />
-          {tab === 'daily' ? <DailyTab tasks={daily} /> : <TodoTab tasks={todos} cat={chosen} setCat={setCat} />}
+          <Arrive key={tab} className="tasks-body">
+            {tab === 'daily' ? <DailyTab tasks={daily} /> : <TodoTab tasks={todos} cat={chosen} setCat={setCat} />}
+          </Arrive>
           <WidgetOffer />
         </div>
       </div>
@@ -706,6 +711,7 @@ function TaskDialog({ ask, obj }: { ask: Ask; obj?: EyesObject }) {
           <button type="button" className={daily ? '' : 'on'} aria-pressed={!daily} onClick={() => setDaily(false)}>
             {tx('待辦事項')}
           </button>
+          <TabInk />
         </div>
         {daily ? (
           <div className="task-days" role="group" aria-label={tx('重複')}>

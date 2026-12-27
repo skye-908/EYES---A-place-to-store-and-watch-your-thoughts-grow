@@ -11,6 +11,7 @@ import { RelationEditor } from './RelationEditor';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appConfirm } from './dialogs';
+import { Arrive, TabInk } from './motion';
 import { createWithTemplate } from './newObject';
 import { tx } from '../i18n';
 
@@ -59,10 +60,11 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
             <button className={tab === 'relations' ? 'on' : ''} onClick={() => navigate({ name: 'library', tab: 'relations' }, true)}>
               {tx('屬性')}
             </button>
+            <TabInk />
           </div>
 
           {tab === 'types' && (
-            <div className="type-grid">
+            <Arrive className="type-grid">
               {space.typeList.map((t) => (
                 <button key={t.id} className="type-card" onClick={() => navigate({ name: 'type', id: t.id })}>
                   <span className="type-icon"><Emo e={t.icon} /></span>
@@ -82,7 +84,7 @@ export function Library({ tab }: { tab: 'types' | 'relations' }) {
                 <Icon name="plus" size={22} />
                 <span>{tx('新增類型')}</span>
               </button>
-            </div>
+            </Arrive>
           )}
 
           {tab === 'relations' && (

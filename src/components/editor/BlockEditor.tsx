@@ -11,6 +11,7 @@ import { useBackClose } from '../../state/backClose';
 import { Cover, EmojiPicker, Emo, Icon, MenuIcon, MenuList, ObjIcon, Popover, anchorOf, usePopover, type Anchor, type MenuItem } from '../common';
 import { sourceObjects } from '../../lib/query';
 import { openProps } from '../ObjectOpen';
+import { TabInk, glide } from '../motion';
 import { openInNewTab } from '../../state/tabs';
 import { isSpanning, useSpanSelect } from './spanSelect';
 import { copySelection, pasteInline, touchedEditables, wholeLinks } from './textClipboard';
@@ -2319,7 +2320,14 @@ function BlockBody({
     case 'toggle':
       return (
         <div className="block-line">
-          <button className={`marker toggle-btn ${b.collapsed ? '' : 'open'}`} onClick={() => patchBlock(b.id, { collapsed: !b.collapsed })} aria-label={tx('展開/收合')}>
+          <button className={`marker toggle-btn ${b.collapsed ? '' : 'open'}`} onClick={(e) => {
+              const editor = e.currentTarget.closest('.editor');
+              // Its lines come and go; what is under them makes room.
+              glide(
+                () => editor?.querySelectorAll<HTMLElement>('.block-row') ?? [],
+                () => patchBlock(b.id, { collapsed: !b.collapsed }),
+              );
+            }} aria-label={tx('展開/收合')}>
             <Icon name="chevron" size={14} />
           </button>
           {editable()}
@@ -2719,6 +2727,7 @@ function BlockStyle({ block: b, patch }: { block: Block; patch: (p: Partial<Bloc
             {label}
           </button>
         ))}
+        <TabInk />
       </div>
     </div>
   );

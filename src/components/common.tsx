@@ -322,7 +322,7 @@ export function Popover({
     if (opener.current?.isConnected && opener.current.contains(under(x, y))) swallowClick();
     onClose();
   };
-  const [pos, setPos] = useState<{ left: number; top: number; bottom?: number; maxH: number }>({ left: -9999, top: -9999, maxH: 400 });
+  const [pos, setPos] = useState<{ left: number; top: number; bottom?: number; maxH: number; up?: boolean }>({ left: -9999, top: -9999, maxH: 400 });
 
   // Placed once, before it is first drawn, and then it stays where it is: the keyboard its
   // search field is about to open is counted already, and one that closes moves nothing.
@@ -374,9 +374,9 @@ export function Popover({
       // Flip above the anchor.
       // A menu that follows typing gets shorter as it is filtered: held by its lower edge,
       // it stays by the text and never covers it.
-      if (!backClose) return setPos({ left, top: 0, bottom: vh - above, maxH: spaceAbove });
+      if (!backClose) return setPos({ left, top: 0, bottom: vh - above, maxH: spaceAbove, up: true });
       top = Math.max(least, above - h);
-      setPos({ left, top, maxH: Math.max(above, bottom - 8) - top });
+      setPos({ left, top, maxH: Math.max(above, bottom - 8) - top, up: true });
     } else {
       setPos({ left, top, maxH: Math.max(Math.min(120, spaceBelow), spaceBelow) });
     }
@@ -392,8 +392,9 @@ export function Popover({
     <div className="pop-layer" onMouseDown={(e) => pressOutside(e, e.clientX, e.clientY)} onTouchStart={(e) => pressOutside(e, e.touches[0].clientX, e.touches[0].clientY)}>
       <div
         ref={ref}
-        className={`popover ${className}`}
-        style={{ left: pos.left, ...(pos.bottom === undefined ? { top: pos.top } : { bottom: pos.bottom }), width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxH }}
+        className={`popover ${pos.up ? 'up ' : ''}${className}`}
+        // It grows from what opened it.
+        style={{ '--from': `${Math.round(anchor.x + (anchor.w ?? 0) / 2 - pos.left)}px`, left: pos.left, ...(pos.bottom === undefined ? { top: pos.top } : { bottom: pos.bottom }), width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxH } as unknown as CSSProperties}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {children}
@@ -504,7 +505,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || escaped.has(e)) return;
-      const layers = document.querySelectorAll('.modal-layer');
+      const layers = document.querySelectorAll('.modal-layer:not(.leaving)');
       if (layers[layers.length - 1] !== layer.current) return;
       escaped.add(e);
       onClose();

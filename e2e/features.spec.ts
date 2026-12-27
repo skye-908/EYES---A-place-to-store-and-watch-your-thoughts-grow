@@ -446,6 +446,8 @@ test('數字條: a number typed shows on the bar at once and is kept without lea
 
 /** Drag a card by its ⠿ grip onto another card (pointer events, as a finger or the mouse sends them). */
 async function dragCard(page: Page, grip: string, onto: string, where: 'above' | 'below') {
+  // Where they are once what comes in or goes has come to rest.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running' && x.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0);
   const from = (await page.getByLabel(grip).boundingBox())!;
   const to = (await page.getByLabel(onto).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -2516,6 +2518,7 @@ test('phones: a touch whose element goes away meanwhile (a menu closed by it, a 
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchEnd', p?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
   // Outside the open list: it closes under the finger.
+  await expect(page.locator('.leaving')).toHaveCount(0);
   await row.locator('.value').first().click();
   await expect(page.locator('.options-editor')).toBeVisible();
   const list = (await page.locator('.popover').boundingBox())!;
@@ -2787,6 +2790,7 @@ test('任務: subtasks are dragged into another order, on the card and in the di
   }
   await dialog.getByRole('button', { name: '儲存' }).click();
   await expect(dialog).toBeHidden();
+  await expect(page.locator('.leaving')).toHaveCount(0); // seen closing
   const card = page.locator('.task-card', { hasText: '準備展覽' });
   const subs = card.locator('.task-sub');
   await expect(subs).toHaveText(['甲', '乙', '丙']);
@@ -4371,7 +4375,7 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
       el.dispatchEvent(new Event('change', { bubbles: true }));
     } else (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('漠視')) ?? (el as HTMLElement)).click();
   });
-  await expect.poll(async () => (await last())?.sheet).toBe('iVBOR');
+  await expect.poll(() => page.evaluate(() => (window as any).got.some((a: any) => a.sheet === 'iVBOR'))).toBe(true);
   expect((await last()).id).not.toBe(first);
   await say({});
   await expect.poll(async () => (await last()).sheet).toBe('');

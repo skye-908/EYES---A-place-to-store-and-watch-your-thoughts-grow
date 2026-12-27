@@ -7,6 +7,7 @@ import { useKept } from '../lib/useKept';
 import { useSpace } from '../state/space';
 import { openObject, navigate } from '../state/router';
 import { EmojiPicker, Emo, Icon, Modal, ObjIcon, Popover, Tag, formatDate, usePopover } from './common';
+import { TabInk } from './motion';
 import { tx } from '../i18n';
 
 export const COLOR_NAMES: Record<OptionColor, string> = {
@@ -623,6 +624,7 @@ export function ProgressRangeEditor({ rel }: { rel: Relation }) {
             {label}
           </button>
         ))}
+        <TabInk />
       </div>
       <div className="progress-decimals">
         <label className="row gap small">
@@ -636,6 +638,7 @@ export function ProgressRangeEditor({ rel }: { rel: Relation }) {
                 {k === 0 ? tx('整數') : tx('{0} 位', k)}
               </button>
             ))}
+            <TabInk />
           </div>
         )}
       </div>
