@@ -222,7 +222,7 @@ export function EditTodosSection() {
         <button className="edit-todos-title" onClick={openContinue} title={tx('打開繼續編輯')}>
           <EmoText text={tx('🔖 繼續編輯...')} />
         </button>
-        <span className="edit-todos-count">{all.length}</span>
+        <span className={`edit-todos-count ${all.length ? '' : 'none'}`}>{all.length}</span>
         <span className="grow" />
         <PromptButton />
         <button className="icon-btn small" aria-label={tx('提醒設定')} title={tx('提醒設定')} onClick={() => openReminderSettings()}>

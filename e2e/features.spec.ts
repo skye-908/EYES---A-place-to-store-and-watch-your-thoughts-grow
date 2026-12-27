@@ -3722,6 +3722,9 @@ test('page cards in a page: as a line or as a square, from the menu of a held ca
   if (!isMobile(page)) await tiles.nth(1).hover();
   await page.waitForTimeout(200);
   await shot('2');
+  // (One under the mouse stands a little higher.)
+  if (!isMobile(page)) await page.mouse.move(2, 2);
+  await page.waitForTimeout(300);
   const at = await Promise.all([0, 1, 2].map(async (n) => (await tiles.nth(n).boundingBox())!));
   expect(Math.abs(at[0].width - at[0].height)).toBeLessThan(2);
   for (const n of [1, 2]) expect(Math.abs(at[n].y - at[0].y)).toBeLessThan(2); // side by side

@@ -33,6 +33,7 @@ let suppressClickUntil = 0;
 /** `open`: what a click does in place of opening the page (a task: its dialog). */
 export function openProps(id: string, before?: () => void, container?: string, extra?: Extra, open?: () => void) {
   return {
+    'data-open': id,
     onClick: (e: MouseEvent) => {
       if (Date.now() < suppressClickUntil) {
         e.preventDefault();
@@ -43,7 +44,7 @@ export function openProps(id: string, before?: () => void, container?: string, e
       before?.();
       if (e.ctrlKey || e.metaKey) openInNewTab(id);
       else if (open) open();
-      else openObject(id);
+      else openObject(id, e.currentTarget as Element);
     },
     onAuxClick: (e: MouseEvent) => {
       if (e.button !== 1) return;

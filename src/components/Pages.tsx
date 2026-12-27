@@ -27,6 +27,7 @@ import { fileRef } from './useFile';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
+import { TabInk, useArrive } from './motion';
 import { createWithTemplate } from './newObject';
 import { dataUrlBytes } from '../lib/files';
 import { langSetting, setLang, tx, type LangSetting } from '../i18n';
@@ -149,6 +150,7 @@ export function Home() {
     else if (!home.relations.__tasksBlock) void addTasksToHome(home.id);
   }, [home, space.space.id]);
   const hidden = new Set(homeHidden(home));
+  const arrive = useArrive();
 
   return (
     <div className="main">
@@ -169,7 +171,7 @@ export function Home() {
             )}
           </Cover>
         )}
-        <div className={`home ${editing ? 'home-editing' : ''} ${cover ? 'has-cover' : ''}`}>
+        <div className={`home ${editing ? 'home-editing' : ''} ${cover ? 'has-cover' : ''}${arrive}`}>
           {home?.icon && (
             <button className="home-avatar" aria-label={tx('首頁頭像')} onClick={(e) => editing && avatarPop.open(e)} disabled={!editing}>
               <ObjIcon obj={home} size={72} />
@@ -600,7 +602,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, pet, setPet, petDesk, setPetDesk, petDrift, setPetDrift, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, setPet, petDesk, setPetDesk, petDrift, setPetDrift, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
@@ -786,6 +788,22 @@ export function Settings() {
             <label className="check-line">
               <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> {tx('介面動畫')}
             </label>
+            {motion && (
+              <div className="seg small motion-style" role="group" aria-label={tx('動畫風格')}>
+                {(
+                  [
+                    ['smooth', tx('俐落流暢')],
+                    ['terminal', tx('終端機')],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} className={motionStyle === k ? 'on' : ''} aria-pressed={motionStyle === k} onClick={() => setMotionStyle(k)}>
+                    {label}
+                  </button>
+                ))}
+                <TabInk />
+              </div>
+            )}
+            {motion && <p className="muted small">{tx('俐落流暢：卡片展開成頁面，清單依序進場。終端機：畫面逐行掃描、逐格顯示。')}</p>}
             <p className="muted small">{tx('頁面切換、對話框、按鈕與新區塊的動畫。系統設定為「減少動態效果」時會自動關閉。')}</p>
 
             <h3 className="settings-sub">{tx('桌寵')}</h3>

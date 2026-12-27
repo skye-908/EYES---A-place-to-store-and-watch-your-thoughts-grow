@@ -21,6 +21,7 @@ import { useToday } from '../state/today';
 import { useUI } from '../state/ui';
 import { Emo, EmoText, EmojiPicker, Icon, Modal, ObjIcon, formatDate } from './common';
 import { appConfirm } from './dialogs';
+import { TabInk } from './motion';
 import { openProps } from './ObjectOpen';
 import { COLOR_NAMES } from './RelationValue';
 import { ensureNotifyPermission } from './Reminders';
@@ -290,7 +291,7 @@ export function TasksSection() {
         <button className="edit-todos-title" onClick={() => (setTab(tab), openTasks())} title={tx('打開任務')}>
           <EmoText text={tx('✅ 任務')} />
         </button>
-        <span className="edit-todos-count">{left}</span>
+        <span className={`edit-todos-count ${left ? '' : 'none'}`}>{left}</span>
         <span className="grow" />
         <CompactButton />
         <button className="icon-btn small" aria-label={tx('新增任務')} title={tx('新增任務')} onClick={() => openTaskDialog({ daily: tab === 'daily' })}>
@@ -332,6 +333,7 @@ function TaskTabs({ tab, onTab, daily, todos }: { tab: Tab; onTab: (tab: Tab) =>
           {t.left > 0 && <span className="task-tab-count">{t.left}</span>}
         </button>
       ))}
+      <TabInk />
     </div>
   );
 }

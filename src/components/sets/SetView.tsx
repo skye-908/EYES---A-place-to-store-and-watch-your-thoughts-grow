@@ -23,6 +23,7 @@ import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
 import { Emo, Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName } from '../common';
+import { Arrive, Reflow, TabInk } from '../motion';
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, IconOnlyKeys, ValueEditor, ValueView } from '../RelationValue';
@@ -139,6 +140,8 @@ export function SetView({
   const cap = view.limit ?? (embedded ? EMBED_LIMIT : 0);
   const folded = cap > 0 && !expanded && rows.length > cap;
   const shown = folded ? rows.slice(0, cap) : rows;
+  // Changes when the rows go to other places (in a 看板, other columns too).
+  const order = view.type === 'kanban' ? rows.map((o) => `${o.id}:${String(o.relations[view.groupBy ?? 'status'])}`).join() : shown.map((o) => o.id).join();
   const newType = newTypeOf(view, obj, ctx.space.id);
   const templates = ctx.all.filter((o) => o.isTemplate && !o.isArchived && o.typeId === newType);
 
@@ -200,6 +203,7 @@ export function SetView({
           <button className="icon-btn small" aria-label={tx('新增檢視')} onClick={addViewPop.open}>
             <Icon name="plus" size={14} />
           </button>
+          <TabInk />
         </div>
         <div className="set-actions">
           {!embedded && (
@@ -279,7 +283,8 @@ export function SetView({
         </div>
       ) : (
         <BrowseFrom.Provider value={() => useBrowse.getState().set({ ids: rows.map((o) => o.id), title: obj.name, setId: obj.id, views, viewId: view.id })}>
-        <div className="view-body" key={view.id}>
+        <Arrive className="view-body" key={view.id}>
+          <Reflow order={order}>
           {view.type === 'grid' && <GridView rows={shown} columns={columns} view={view} obj={obj} store={store} />}
           {view.type === 'list' && <ListView rows={shown} columns={columns} obj={obj} />}
           {view.type === 'gallery' && <GalleryView rows={shown} columns={columns} view={view} obj={obj} />}
@@ -294,7 +299,8 @@ export function SetView({
               {expanded ? tx('收合') : tx('每欄顯示全部')}
             </button>
           )}
-        </div>
+          </Reflow>
+        </Arrive>
         </BrowseFrom.Provider>
       )}
 
@@ -438,6 +444,7 @@ function ViewSettings({
             {label}
           </button>
         ))}
+        <TabInk />
       </div>
 
       {tab === 'view' && (
@@ -889,7 +896,7 @@ function GridView({ rows, columns, view, obj, store }: { rows: EyesObject[]; col
         </thead>
         <tbody>
           {rows.map((o) => (
-            <tr key={o.id}>
+            <tr key={o.id} data-row={o.id}>
               <td className="col-name">
                 <NameCell o={o} container={obj.id} />
               </td>
@@ -915,7 +922,7 @@ function ListView({ rows, columns, obj }: { rows: EyesObject[]; columns: Relatio
   return (
     <div className="list-view">
       {rows.map((o) => (
-        <div key={o.id} className="list-row">
+        <div key={o.id} data-row={o.id} className="list-row">
           <NameCell o={o} container={obj.id} />
           <div className="list-fields">
             {columns.map((c) => (
@@ -946,7 +953,7 @@ function GalleryView({ rows, columns, view, obj }: { rows: EyesObject[]; columns
           .join(' ')
           .slice(0, 140);
         return (
-          <button key={o.id} className="card" {...openProps(o.id, browse, obj.id)}>
+          <button key={o.id} data-row={o.id} className="card" {...openProps(o.id, browse, obj.id)}>
             {view.showCover !== false && (
               <Cover className="card-cover" cover={o.cover}>
                 {!o.cover && <span className="card-cover-text">{preview}</span>}
@@ -1037,6 +1044,7 @@ function KanbanView({
               return (
                 <div
                   key={o.id}
+                  data-row={o.id}
                   className="kanban-card"
                   draggable
                   onDragStart={() => setDrag({ id: o.id, from: g.id })}
@@ -1050,7 +1058,7 @@ function KanbanView({
                   onKeyDown={(e) => {
                     if (e.key !== 'Enter') return;
                     browse?.();
-                    openObject(o.id);
+                    openObject(o.id, e.currentTarget);
                   }}
                 >
                   <div className="card-title">

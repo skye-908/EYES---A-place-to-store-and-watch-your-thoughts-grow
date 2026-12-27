@@ -108,7 +108,17 @@ export function returnTo(hash: string): void {
   navigate(parseHash(hash), false, 'back');
 }
 
-export const openObject = (id: string) => navigate({ name: 'object', id });
+/** The card or row an object was opened from: it grows into the page. */
+let openedFrom: HTMLElement | null = null;
+/** `from`: what was pressed to open it. */
+export const openObject = (id: string, from?: Element | null) => {
+  openedFrom = cardOf(from);
+  navigate({ name: 'object', id });
+  openedFrom = null;
+};
+/** All of the card or row that an opening control is in. */
+const cardOf = (el?: Element | null): HTMLElement | null =>
+  (el?.closest('.card, .kanban-card, .list-row, .grid tr') ?? el?.closest('.tile-card, .link-card, .home-row') ?? null) as HTMLElement | null;
 
 // The route the app shows. It changes inside a view transition (when the
 // browser has them and animations are on), so pages slide in instead of
@@ -126,6 +136,9 @@ export interface Move {
   replace: boolean;
 }
 export const lastMove = (): Move => move;
+/** True while the page gone back to is first drawn. */
+let backing = false;
+export const comingBack = (): boolean => backing;
 /** The next change brings its own animation (a swipe): no view transition. */
 let instant = false;
 const listeners = new Set<() => void>();
@@ -146,6 +159,9 @@ function restoreScroll(hash: string) {
   const top = scrollMemory.get(hash);
   const run = ++restoring;
   if (!top) return;
+  // There at once when it can be: a transition is drawn from where the page is now.
+  const now = scroller();
+  if (now) now.scrollTop = top;
   const until = performance.now() + 2000;
   let stop = false;
   const cancel = () => (stop = true);
@@ -181,12 +197,15 @@ function onLocation() {
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.blur();
   rememberScroll(shown);
   const after = () => (dir === 'back' ? restoreScroll(next) : ++restoring);
+  const left = parseHash(shown);
   const commit = () => {
     shown = next;
+    backing = dir === 'back';
     flushSync(() => listeners.forEach((l) => l()));
+    backing = false;
     after();
   };
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } };
   const still = document.documentElement.dataset.motion === 'off' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const skip = instant;
   instant = false;
@@ -196,8 +215,51 @@ function onLocation() {
     after();
     return;
   }
-  document.documentElement.dataset.nav = dir;
-  doc.startViewTransition(commit);
+  // 俐落流暢: the card pressed and the page it opens are one thing to the transition
+  // ("opened"), which grows from one to the other; going back, the other way.
+  const root = document.documentElement;
+  const grows = root.dataset.motionStyle !== 'terminal';
+  unname();
+  named = { el: null };
+  const from = grows && dir === 'forward' && openedFrom && inView(openedFrom) ? openedFrom : null;
+  const goesBack = grows && dir === 'back' && left.name === 'object' ? left.id : null;
+  root.dataset.nav = from ? 'open' : dir;
+  if (from) name(from);
+  else if (goesBack) name(mainOf());
+  const run = doc.startViewTransition(() => {
+    unname();
+    commit();
+    if (from) name(mainOf());
+    else if (goesBack) {
+      const cards = document.querySelectorAll(`.page-area .page-scroll [data-open="${CSS.escape(goesBack)}"]`);
+      const card = [...cards].map(cardOf).find((el) => el && inView(el));
+      if (card) {
+        root.dataset.nav = 'close';
+        name(card);
+      }
+    }
+  });
+  const mine = named;
+  run.ready.catch(() => undefined); // passed over by the next one
+  void run.finished.finally(() => named === mine && unname()).catch(() => undefined);
+}
+
+/** What carries the transition's name now (one thing at a time). */
+let named: { el: HTMLElement | null } = { el: null };
+const name = (el: HTMLElement | null) => {
+  named.el = el;
+  if (el) el.style.viewTransitionName = 'opened';
+};
+const unname = () => {
+  if (named.el) named.el.style.viewTransitionName = '';
+  named.el = null;
+};
+const mainOf = () => document.querySelector<HTMLElement>('.page-area .main');
+/** On screen, at least a good part of it. */
+function inView(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  const page = scroller()?.getBoundingClientRect();
+  return !!page && r.width > 0 && r.bottom > page.top + 12 && r.top < Math.min(page.bottom, window.innerHeight) - 12;
 }
 window.addEventListener('hashchange', onLocation);
 window.addEventListener('popstate', onLocation);

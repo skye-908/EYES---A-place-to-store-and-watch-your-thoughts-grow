@@ -111,7 +111,7 @@ export function SharedSection() {
         <button className="edit-todos-title" onClick={openShared} title={tx('打開已分享項目')}>
           <EmoText text={tx('📥 已分享項目')} />
         </button>
-        <span className="edit-todos-count">{items.length}</span>
+        <span className={`edit-todos-count ${items.length ? '' : 'none'}`}>{items.length}</span>
       </div>
       {!items.length && <Empty />}
       <div role="list">

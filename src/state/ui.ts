@@ -9,6 +9,8 @@ export type EmojiStyle = 'pixel' | 'standard';
 /** 標題底色: a band behind 標題 1's text (a marker stroke, or the whole line), or none. */
 export type HeadingMark = 'marker' | 'band' | 'off';
 
+export type MotionStyle = 'smooth' | 'terminal';
+
 interface UIState {
   spaceId: string | null;
   sidebarOpen: boolean;
@@ -23,6 +25,9 @@ interface UIState {
   smartFill: boolean;
   /** Interface animations (also off when the system asks for reduced motion). */
   motion: boolean;
+  /** How they look: 俐落流暢 or 終端機 (styles/motion.css). */
+  motionStyle: MotionStyle;
+  setMotionStyle: (s: MotionStyle) => void;
   /** 桌寵 (Pet.tsx). */
   pet: boolean;
   /** It stands on the desktop, in a window of its own (Windows; DeskPet.tsx). */
@@ -79,6 +84,12 @@ export const useUI = create<UIState>((set) => ({
   font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
   smartFill: stored('eyes.smartFill') !== 'off',
   motion: stored('eyes.motion') !== 'off',
+  motionStyle: stored('eyes.motionStyle') === 'terminal' ? 'terminal' : 'smooth',
+  setMotionStyle: (s) => {
+    save('eyes.motionStyle', s);
+    document.documentElement.dataset.motionStyle = s;
+    set({ motionStyle: s });
+  },
   // (Browsers driven by tests have it only when a test asks: it would stand over what they tap.)
   pet: stored('eyes.pet') ? stored('eyes.pet') === 'on' : !(typeof navigator !== 'undefined' && navigator.webdriver),
   petDesk: stored('eyes.petDesk') === 'on',

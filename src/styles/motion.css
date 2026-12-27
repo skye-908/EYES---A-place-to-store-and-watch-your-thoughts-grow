@@ -1,0 +1,360 @@
+/* The interface's moves, in the two styles of 設定 › 動畫 (html[data-motion-style]):
+   smooth (俐落流暢) and terminal (終端機). Everything here is short, and stops with
+   介面動畫 off or when the system asks for reduced motion (end of the file). */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-page: 0.34s;
+}
+/* The terminal draws in steps, like characters: every move that uses --ease-out too. */
+[data-motion-style='terminal'] {
+  --ease-out: steps(6, end);
+  --t-page: 0.36s;
+}
+
+/* ---- the chosen tab's mark */
+.view-tabs,
+.task-tabs,
+.seg {
+  position: relative;
+}
+.tab-ink {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.tab-ink.ready {
+  transition:
+    transform 0.28s var(--ease-out),
+    width 0.28s var(--ease-out);
+}
+.seg > .tab-ink {
+  top: 3px;
+  bottom: 3px;
+  z-index: 0;
+  height: auto;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.seg:has(> .tab-ink) > button {
+  position: relative;
+  z-index: 1;
+}
+.seg:has(> .tab-ink) > button.on {
+  background: none;
+  box-shadow: none;
+}
+
+/* ---- lists arrive one after another (useArrive takes the class off after a second) */
+.arrive .home-body .block-row,
+.home.arrive > :not(.home-body),
+.view-body.arrive :is(.card, .list-row, .kanban-col, tbody tr),
+.arrive .activity-day {
+  animation: arrive 0.36s var(--ease-out) backwards;
+  animation-delay: calc(var(--n, 12) * 32ms);
+}
+.arrive :nth-child(1) { --n: 0; }
+.arrive :nth-child(2) { --n: 1; }
+.arrive :nth-child(3) { --n: 2; }
+.arrive :nth-child(4) { --n: 3; }
+.arrive :nth-child(5) { --n: 4; }
+.arrive :nth-child(6) { --n: 5; }
+.arrive :nth-child(7) { --n: 6; }
+.arrive :nth-child(8) { --n: 7; }
+.arrive :nth-child(9) { --n: 8; }
+.arrive :nth-child(10) { --n: 9; }
+.arrive :nth-child(11) { --n: 10; }
+.arrive :nth-child(12) { --n: 11; }
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.arrive .activity-day {
+  animation-name: arrive-cell;
+}
+@keyframes arrive-cell {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+[data-motion-style='terminal'] .arrive .home-body .block-row,
+[data-motion-style='terminal'] .home.arrive > :not(.home-body),
+[data-motion-style='terminal'] .view-body.arrive :is(.card, .list-row, .kanban-col, tbody tr) {
+  animation-name: type-in;
+  animation-timing-function: steps(10, end);
+}
+@keyframes type-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* ---- pages (View Transitions; state/router.ts names the parts) */
+/* Around it (sidebar, tabs, the phone's bar) nothing moves. */
+.main {
+  view-transition-name: page;
+}
+.mobile-nav {
+  view-transition-name: nav;
+}
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(nav),
+::view-transition-new(nav) {
+  animation: none;
+}
+::view-transition {
+  /* What is under it can be pressed already. */
+  pointer-events: none;
+}
+::view-transition-old(page) {
+  animation: page-out 0.16s ease-in both;
+}
+::view-transition-new(page) {
+  animation: page-in var(--t-page) var(--ease-out) both;
+}
+[data-nav='back']::view-transition-old(page) {
+  animation-name: page-out-back;
+}
+[data-nav='back']::view-transition-new(page) {
+  animation-name: page-in-back;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+@keyframes page-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+@keyframes page-out-back {
+  to {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+/* What is pressed grows into its page (open), and the page goes back into it (close). */
+::view-transition-group(opened) {
+  z-index: 1;
+  animation-duration: var(--t-page);
+  /* Slower to start: the growing is seen. */
+  animation-timing-function: cubic-bezier(0.35, 0, 0.1, 1);
+  overflow: clip;
+  border-radius: 12px;
+  background: var(--bg);
+}
+::view-transition-group(nav) {
+  z-index: 2;
+  animation: none;
+}
+::view-transition-group(pet) {
+  z-index: 2;
+}
+::view-transition-image-pair(opened) {
+  isolation: auto;
+}
+::view-transition-old(opened),
+::view-transition-new(opened) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  mix-blend-mode: normal;
+}
+/* One out before the other is in: their words never lie over each other. */
+::view-transition-old(opened) {
+  animation: opened-out calc(var(--t-page) * 0.35) ease-in both;
+}
+::view-transition-new(opened) {
+  animation: opened-in calc(var(--t-page) * 0.4) ease-out calc(var(--t-page) * 0.25) both;
+}
+@keyframes opened-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes opened-in {
+  from {
+    opacity: 0;
+  }
+}
+[data-nav='open']::view-transition-old(page),
+[data-nav='close']::view-transition-new(page) {
+  animation: page-dim var(--t-page) ease-out both;
+}
+[data-nav='open']::view-transition-old(page) {
+  animation-direction: reverse;
+}
+@keyframes page-dim {
+  from {
+    opacity: 0.35;
+  }
+}
+[data-nav='back']::view-transition-old(opened) {
+  animation: page-out-back 0.16s ease-in both;
+}
+/* The terminal: the new page is drawn from the top down, a bright line at its edge. */
+[data-motion-style='terminal']::view-transition-group(page) {
+  background: linear-gradient(var(--solid), var(--solid)) no-repeat 0 0 / 100% 3px;
+  animation: scan-line var(--t-page) steps(14, end) both;
+}
+[data-motion-style='terminal']::view-transition-old(page) {
+  animation: scan-old var(--t-page) steps(14, end) both;
+}
+[data-motion-style='terminal']::view-transition-new(page) {
+  animation: scan-new var(--t-page) steps(14, end) both;
+}
+@keyframes scan-line {
+  to {
+    background-position: 0 100%;
+  }
+}
+@keyframes scan-old {
+  from {
+    clip-path: inset(3px 0 0 0);
+  }
+  to {
+    clip-path: inset(100% 0 0 0);
+  }
+}
+@keyframes scan-new {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* ---- menus and dialogs */
+.popover {
+  transform-origin: top;
+  animation: pop 0.18s var(--ease-out);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+}
+.modal {
+  animation: modal-in 0.26s var(--ease-out);
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.95);
+  }
+}
+[data-motion-style='terminal'] .popover {
+  animation-name: unroll;
+}
+[data-motion-style='terminal'] .modal {
+  animation-name: screen-on;
+}
+@keyframes unroll {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes screen-on {
+  from {
+    clip-path: inset(49% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* ---- presses and hovers on cards and rows */
+.quick-btn,
+.tile-card,
+.kanban-card,
+.home-row,
+.list-row {
+  transition:
+    transform 0.18s var(--ease-out),
+    box-shadow 0.18s,
+    border-color 0.15s,
+    background-color 0.15s;
+}
+@media (hover: hover) {
+  .card:hover,
+  .quick-btn:hover,
+  .tile-card:hover,
+  .kanban-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow);
+    border-color: var(--line-strong);
+  }
+  .home-row > .obj-icon {
+    transition: transform 0.18s var(--ease-out);
+  }
+  .home-row:hover > .obj-icon {
+    transform: scale(1.18);
+  }
+}
+.card:active,
+.quick-btn:active,
+.tile-card:active,
+.kanban-card:active {
+  transform: scale(0.97);
+}
+[data-motion-style='terminal'] :is(.btn, .icon-btn, .chip, .card, .quick-btn, .tile-card, .kanban-card):active:not(:disabled) {
+  transform: translate(1px, 2px);
+}
+
+/* The terminal's greeting is typed, with a cursor that stays a moment. */
+[data-motion-style='terminal'] .home.arrive .home-greet::after {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 0.2em;
+  vertical-align: -0.12em;
+  background: var(--solid);
+  animation: cursor 0.4s steps(2, jump-none) infinite;
+}
+@keyframes cursor {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---- off */
+[data-motion='off'] .tab-ink.ready {
+  transition: none;
+}
+[data-motion='off'] :is(.main, .mobile-nav) {
+  view-transition-name: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .main,
+  .mobile-nav {
+    view-transition-name: none;
+  }
+}

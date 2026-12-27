@@ -9,6 +9,7 @@ import { useUI } from './state/ui';
 import '@fontsource/lxgw-wenkai-mono-tc/400.css';
 import '@fontsource/lxgw-wenkai-mono-tc/700.css';
 import './styles/app.css';
+import './styles/motion.css';
 import { initNativeInsets } from './lib/insets';
 import { HAS_FONT_KEY, loadCustomFont } from './lib/customFont';
 
@@ -32,6 +33,7 @@ initNativeInsets();
 try {
   document.documentElement.dataset.font = localStorage.getItem('eyes.font') === 'system' ? 'system' : 'wenkai';
   document.documentElement.dataset.motion = localStorage.getItem('eyes.motion') === 'off' ? 'off' : 'auto';
+  document.documentElement.dataset.motionStyle = localStorage.getItem('eyes.motionStyle') === 'terminal' ? 'terminal' : 'smooth';
   document.documentElement.dataset.headingPanels = localStorage.getItem('eyes.headingPanels') === 'off' ? 'off' : 'on';
   const mark = localStorage.getItem('eyes.headingMark');
   document.documentElement.dataset.headingMark = mark === 'band' || mark === 'off' ? mark : 'marker';

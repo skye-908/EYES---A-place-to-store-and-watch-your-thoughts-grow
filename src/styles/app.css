@@ -12,7 +12,7 @@
   --font-base: 'LXGW WenKai Mono TC', monospace;
   --font: var(--font-base);
   --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Noto Sans Mono', monospace;
-  --radius: 10px;
+  --radius: 8px;
   --side-w: 272px;
   --nav-h: 0px;
 }
@@ -295,7 +295,7 @@ a {
   color: var(--text-2);
 }
 .small {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .center {
   text-align: center;
@@ -447,7 +447,7 @@ a {
   right: 2px;
   min-width: 14px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--solid-2);
   color: var(--on-solid-2);
   font-size: 10px;
@@ -480,7 +480,7 @@ select.input {
 .kbd {
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1px solid var(--line-strong);
   color: var(--text-3);
   font-family: var(--font);
@@ -489,15 +489,15 @@ select.input {
 .seg {
   display: inline-flex;
   padding: 3px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--hover);
   gap: 2px;
 }
 .seg button {
   padding: 4px 12px;
-  border-radius: 7px;
+  border-radius: 8px;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .seg button.on {
   background: var(--panel);
@@ -509,7 +509,7 @@ select.input {
 }
 .seg.big button {
   padding: 6px 18px;
-  font-size: 14.5px;
+  font-size: 15px;
 }
 .seg.small button {
   padding: 4px 10px;
@@ -519,7 +519,7 @@ select.input {
   align-items: center;
   gap: 8px;
   padding: 6px 4px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--text-2);
   cursor: pointer;
 }
@@ -552,8 +552,8 @@ select.input {
 .tag {
   display: inline-block;
   padding: 0 8px;
-  border-radius: 5px;
-  font-size: 12.5px;
+  border-radius: 6px;
+  font-size: 13px;
   line-height: 21px;
   white-space: nowrap;
   color: var(--tc);
@@ -576,7 +576,7 @@ select.input {
   flex: none;
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1.6px solid var(--line-strong);
   background: var(--panel);
   color: var(--on-solid);
@@ -593,7 +593,7 @@ select.input {
 .checkbox.big {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: 8px;
   margin-top: 10px;
 }
 
@@ -631,8 +631,8 @@ select.input {
   height: 20px;
   padding: 0 4px;
   border: 1.6px solid currentColor;
-  border-radius: 5px;
-  font-size: 11.5px;
+  border-radius: 6px;
+  font-size: 12px;
   font-weight: 650;
   line-height: 17px;
   text-align: center;
@@ -684,7 +684,7 @@ select.input {
 .tab-row {
   display: flex;
   align-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
   padding-right: 4px;
 }
 .tab-row:hover {
@@ -770,12 +770,6 @@ select.input {
   padding: 6px;
   animation: pop 0.12s ease-out;
 }
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
 .menu {
   display: flex;
   flex-direction: column;
@@ -786,7 +780,7 @@ select.input {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 14px;
   min-height: 32px;
   width: 100%;
@@ -816,7 +810,7 @@ select.input {
 }
 .menu-header {
   padding: 8px 8px 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-3);
   letter-spacing: 0.04em;
@@ -824,7 +818,7 @@ select.input {
 .menu-empty {
   padding: 14px 8px;
   color: var(--text-3);
-  font-size: 13.5px;
+  font-size: 14px;
   text-align: center;
 }
 .slash-icon {
@@ -832,7 +826,7 @@ select.input {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 7px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   font-size: 12px;
   font-weight: 600;
@@ -907,7 +901,7 @@ select.input {
   /* Longer than the window: its middle scrolls, its title and buttons stay. */
   max-height: 100%;
   background: var(--panel);
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: var(--shadow);
   overflow: hidden;
 }
@@ -958,7 +952,7 @@ select.input {
   overscroll-behavior: contain;
 }
 .emoji-label {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-3);
   margin: 6px 2px 2px;
 }
@@ -969,7 +963,7 @@ select.input {
 .emoji {
   height: 34px;
   font-size: 20px;
-  border-radius: 7px;
+  border-radius: 8px;
   text-align: center;
   font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', var(--font);
   transition: transform 0.12s ease, background 0.12s;
@@ -988,8 +982,8 @@ select.input {
 .emoji-tab {
   flex: 1 0 30px;
   height: 30px;
-  border-radius: 7px;
-  font-size: 17px;
+  border-radius: 8px;
+  font-size: 18px;
   opacity: 0.55;
   filter: grayscale(0.6);
   transition: opacity 0.15s, filter 0.15s, background 0.15s;
@@ -1026,7 +1020,7 @@ select.input {
   z-index: 3;
   display: flex;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
@@ -1047,7 +1041,7 @@ select.input {
   background: var(--text);
   color: var(--bg);
   padding: 9px 16px;
-  border-radius: 10px;
+  border-radius: 8px;
   font-size: 14px;
   z-index: 90;
   box-shadow: var(--shadow);
@@ -1101,7 +1095,7 @@ select.input {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--panel);
   border: 1px solid var(--line);
   font-size: 15px;
@@ -1171,7 +1165,7 @@ select.input {
   display: grid;
   place-items: center;
   color: var(--text-3);
-  border-radius: 5px;
+  border-radius: 6px;
 }
 .widget-title {
   flex: 1;
@@ -1189,7 +1183,7 @@ select.input {
   color: var(--text);
 }
 .widget-count {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-3);
 }
 .widget-menu {
@@ -1214,7 +1208,7 @@ select.input {
   gap: 8px;
   height: 30px;
   padding: 0 6px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 14px;
 }
 .widget-link:hover {
@@ -1237,12 +1231,12 @@ select.input {
   transform: rotate(90deg);
 }
 .widget-empty {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-3);
   padding: 4px 8px 6px;
 }
 .widget-more {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-3);
   padding: 4px 8px;
 }
@@ -1255,7 +1249,7 @@ select.input {
   justify-content: center;
   gap: 6px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px dashed var(--line-strong);
   color: var(--text-3);
   font-size: 13px;
@@ -1427,6 +1421,9 @@ button.crumb:hover {
 .layout-collection .page-inner {
   max-width: 1180px;
 }
+.page:is(.layout-set, .layout-collection):not(.has-cover) .page-head {
+  padding-top: 28px;
+}
 .page-inner.narrow {
   max-width: 680px;
 }
@@ -1514,8 +1511,9 @@ button.crumb:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
-  margin: 8px 0 18px;
-  font-size: 13.5px;
+  /* The first one's text in line with the title (its box has 6px around it). */
+  margin: 8px 0 18px -6px;
+  font-size: 14px;
 }
 .featured-item .value {
   padding: 1px 6px;
@@ -1638,7 +1636,7 @@ button.crumb:hover {
   padding: 4px 12px 40px;
 }
 .side-section-label {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-3);
   margin: 16px 4px 6px;
@@ -1657,7 +1655,7 @@ button.crumb:hover {
   gap: 6px;
   min-height: 28px;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
   min-width: 0;
 }
 .rel-name .icon-btn {
@@ -1778,7 +1776,7 @@ button.crumb:hover {
   font-family: var(--mono);
   font-size: 0.88em;
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--hover);
   color: var(--c-red);
 }
@@ -1844,7 +1842,7 @@ button.crumb:hover {
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 5px;
+  border-radius: 6px;
   transition: transform 0.12s;
 }
 .toggle-btn.open {
@@ -1871,10 +1869,10 @@ button.crumb:hover {
 }
 .b-code {
   font-family: var(--mono);
-  font-size: 13.5px;
+  font-size: 14px;
   background: var(--side);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 8px;
   padding: 12px 14px;
   white-space: pre;
   overflow-x: auto;
@@ -1899,7 +1897,7 @@ button.crumb:hover {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
   margin: 4px 0;
   text-align: left;
@@ -1964,7 +1962,7 @@ button.crumb:hover {
   display: flex;
   gap: 1px;
   padding: 3px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--text);
   color: var(--bg);
   box-shadow: var(--shadow);
@@ -1975,7 +1973,7 @@ button.crumb:hover {
   padding: 0 6px;
   border-radius: 6px;
   text-align: center;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .fmt-btn:hover {
   background: rgba(127, 127, 127, 0.3);
@@ -2008,9 +2006,11 @@ button.crumb:hover {
   gap: 8px;
   flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
-  padding-bottom: 6px;
 }
 .view-tabs {
+  /* Its mark (.tab-ink) lies on the toolbar's line. */
+  margin-bottom: -1px;
+  align-self: flex-end;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2022,19 +2022,18 @@ button.crumb:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 7px;
+  height: 40px;
+  padding: 0 10px;
   font-size: 14px;
   color: var(--text-2);
   white-space: nowrap;
 }
-.view-tab:hover {
-  background: var(--hover);
-}
+.view-tab:hover,
 .view-tab.active {
   color: var(--text);
+}
+.view-tab.active {
   font-weight: 600;
-  background: var(--hover);
 }
 .set-actions {
   display: flex;
@@ -2051,7 +2050,7 @@ button.crumb:hover {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  padding: 8px 2px;
+  padding: 10px 0;
 }
 .set-empty {
   padding: 40px 0;
@@ -2059,7 +2058,7 @@ button.crumb:hover {
   color: var(--text-2);
 }
 .set.embedded .set-toolbar {
-  border-bottom: 0;
+  margin-bottom: 10px;
 }
 .view-settings {
   display: flex;
@@ -2099,10 +2098,13 @@ button.crumb:hover {
   padding: 0 6px;
 }
 
-.grid-scroll {
+/* 表格 and 清單: rows in one panel. */
+.grid-scroll,
+.list-view {
   overflow-x: auto;
-  margin: 0 -8px;
-  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
 }
 .grid {
   border-collapse: collapse;
@@ -2115,8 +2117,10 @@ button.crumb:hover {
   font-weight: 500;
   color: var(--text-2);
   font-size: 13px;
-  padding: 8px 8px;
+  height: 38px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--line);
+  background: var(--row-head);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -2124,17 +2128,31 @@ button.crumb:hover {
 .grid th:hover {
   color: var(--text);
 }
+.grid tbody tr:last-child td {
+  border-bottom: 0;
+}
+.grid {
+  --row-head: color-mix(in srgb, var(--side) 40%, var(--panel));
+  --row-on: color-mix(in srgb, var(--side) 28%, var(--panel));
+}
 .grid td {
-  padding: 4px 8px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
   max-width: 260px;
 }
 .grid tr:hover td {
-  background: color-mix(in srgb, var(--hover) 60%, transparent);
+  background: var(--row-on);
 }
+/* The names stay in sight when the table is moved sideways. */
 .grid .col-name {
   min-width: 220px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.grid td.col-name {
+  background: var(--panel);
 }
 .grid .col-menu {
   width: 32px;
@@ -2181,8 +2199,13 @@ tr:hover .row-menu,
   align-items: center;
   column-gap: 10px;
   row-gap: 2px;
-  padding: 6px 4px;
-  border-bottom: 1px solid var(--line);
+  padding: 8px 12px;
+}
+.list-row + .list-row {
+  border-top: 1px solid var(--line);
+}
+.list-row:hover {
+  background: color-mix(in srgb, var(--side) 28%, var(--panel));
 }
 .list-row .name-cell {
   grid-area: name;
@@ -2208,8 +2231,7 @@ tr:hover .row-menu,
 .gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
-  padding-top: 12px;
+  gap: 16px;
 }
 .card {
   display: flex;
@@ -2241,8 +2263,15 @@ tr:hover .row-menu,
 .card-body {
   padding: 10px 12px 12px;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 6px 8px;
+}
+/* The name on its own line; under it the values one after another. */
+.card-body > .card-title,
+.kanban-card > .card-title {
+  flex: 0 0 100%;
 }
 .card-title {
   display: flex;
@@ -2254,23 +2283,31 @@ tr:hover .row-menu,
 .card-field {
   font-size: 13px;
   color: var(--text-2);
+  max-width: 100%;
+}
+.card-field:empty {
+  display: none;
 }
 .kanban {
   display: flex;
   gap: 12px;
   overflow-x: auto;
-  padding: 12px 2px 12px;
+  padding: 2px 2px 12px;
   align-items: flex-start;
   scroll-snap-type: x proximity;
 }
 .kanban-col {
-  width: 260px;
+  width: 264px;
   flex: none;
-  background: var(--side);
+  background: color-mix(in srgb, var(--side) 60%, var(--bg));
   border-radius: 12px;
   padding: 8px;
   scroll-snap-align: start;
   border: 1px solid transparent;
+}
+/* An empty "no value" column should not push the real cards off screen. */
+.kanban-col.empty-none {
+  width: 148px;
 }
 .kanban-col.over {
   border-color: var(--accent);
@@ -2281,7 +2318,7 @@ tr:hover .row-menu,
   align-items: center;
   justify-content: space-between;
   padding: 2px 4px 8px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .count {
   color: var(--text-3);
@@ -2295,12 +2332,13 @@ tr:hover .row-menu,
 .kanban-card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 8px 10px;
+  border-radius: 8px;
+  padding: 8px 10px 10px;
   cursor: pointer;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .kanban-card:hover {
   border-color: var(--line-strong);
@@ -2337,7 +2375,7 @@ tr:hover .row-menu,
   display: flex;
   flex-direction: column;
   background: var(--panel);
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: var(--shadow);
   overflow: hidden;
   animation: pop 0.14s ease-out;
@@ -2382,7 +2420,7 @@ tr:hover .row-menu,
   gap: 12px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
 }
 .palette-item.active {
   background: var(--hover);
@@ -2394,7 +2432,7 @@ tr:hover .row-menu,
   flex-direction: column;
 }
 .palette-snippet {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-2);
 }
 .palette-meta {
@@ -2447,9 +2485,11 @@ tr:hover .row-menu,
 }
 .quick-create {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
-  margin: 16px 0 8px;
+  /* One row however many there are. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 12px 0 0;
 }
 .quick-btn {
   display: flex;
@@ -2460,8 +2500,15 @@ tr:hover .row-menu,
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--panel);
-  font-size: 13.5px;
+  font-size: 14px;
   text-align: center;
+  min-width: 0;
+}
+.quick-btn > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .quick-btn:hover {
   border-color: var(--line-strong);
@@ -2517,7 +2564,7 @@ tr:hover .row-menu,
   align-items: center;
   gap: 12px;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   width: 100%;
 }
 button.home-row:hover {
@@ -2565,7 +2612,7 @@ button.home-row:hover {
   height: 64px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--line);
   font-size: 34px;
@@ -2648,7 +2695,7 @@ button.home-row:hover {
 }
 .settings-card {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--panel);
   padding: 16px 18px;
   margin: 16px 0;
@@ -2684,10 +2731,10 @@ button.home-row:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  font-size: 12.5px;
+  font-size: 13px;
   background: color-mix(in srgb, var(--panel) 85%, transparent);
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   max-width: calc(100% - 28px);
 }
@@ -2785,12 +2832,17 @@ button.home-row:hover {
     font-size: 1.5rem;
   }
   .quick-create {
-    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .quick-btn {
+    padding: 10px 2px;
+    font-size: 13px;
   }
   .title-input {
     font-size: 1.85rem;
   }
-  .page-head {
+  .page-head,
+  .page:is(.layout-set, .layout-collection):not(.has-cover) .page-head {
     padding-top: 20px;
   }
   .head-actions {
@@ -2814,8 +2866,42 @@ button.home-row:hover {
   .status-pill {
     padding: 6px;
   }
+  /* Two rows: the tabs on their line, then the buttons. */
+  .set-toolbar {
+    border-bottom: 0;
+    row-gap: 10px;
+  }
+  .set-toolbar > .view-tabs {
+    flex: 1 1 100%;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
   .set-actions {
     margin-left: 0;
+    flex: 1 1 100%;
+  }
+  .set-actions > .btn,
+  .set-actions > .split-btn:not(.btn + .split-btn) {
+    margin-left: auto;
+  }
+  .grid .col-name {
+    min-width: 0;
+    width: 42vw;
+    max-width: 42vw;
+  }
+  .home-body .activity-cal {
+    flex: 1 1 100%;
+  }
+  .home-body .activity-grid {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  .home-body .activity-grid .activity-day {
+    width: auto;
+    height: 24px;
+  }
+  .home-body .activity-stats {
+    flex-flow: row wrap;
+    gap: 4px 16px;
+    padding-top: 0;
   }
   .gallery {
     grid-template-columns: repeat(2, 1fr);
@@ -2836,21 +2922,10 @@ button.home-row:hover {
   .inline-set .kanban-col {
     width: 72vw;
   }
-  /* An empty "no value" column should not push the real cards off screen. */
-  .kanban-col.empty-none {
-    width: 34vw;
-  }
-  .set.embedded .set-toolbar {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
   .set.embedded .view-tabs {
     flex: 1 1 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
-  }
-  .set.embedded .set-actions {
-    margin-left: auto;
   }
   .rel-row {
     grid-template-columns: 158px 1fr;
@@ -2927,7 +3002,7 @@ button.home-row:hover {
     height: 40px;
     background: var(--fab);
     color: var(--on-fab);
-    border-radius: 14px;
+    border-radius: 12px;
   }
   .editing .mobile-nav {
     display: none;
@@ -2949,7 +3024,7 @@ button.home-row:hover {
     flex: 1 0 44px;
     height: 46px;
     text-align: center;
-    font-size: 17px;
+    font-size: 18px;
     color: var(--text-2);
   }
   .format-bar {
@@ -2970,7 +3045,7 @@ button.home-row:hover {
 [data-color='teal'] { color: var(--c-teal); }
 [data-color='lime'] { color: var(--c-lime); }
 [data-bg] {
-  border-radius: 3px;
+  border-radius: 4px;
   padding: 0 2px;
 }
 [data-bg='grey'], .bg-grey { --blk-bg: var(--c-grey-bg, color-mix(in srgb, var(--c-grey) 16%, transparent)); }
@@ -3033,7 +3108,7 @@ button.home-row:hover {
   border: 1px solid var(--line);
   display: grid;
   place-items: center;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 .swatch.fg {
@@ -3059,7 +3134,7 @@ button.home-row:hover {
   top: calc(100% + 6px);
   left: 0;
   padding: 6px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--line);
@@ -3193,7 +3268,7 @@ button.home-row:hover {
   padding: 12px;
   margin: 4px 0;
   border: 1px dashed var(--line-strong);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--side);
 }
 .file-image {
@@ -3258,7 +3333,7 @@ button.home-row:hover {
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
 }
 .file-card.missing {
@@ -3285,7 +3360,7 @@ button.home-row:hover {
   pointer-events: none;
 }
 .file-caption {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--text-2);
   text-align: center;
   padding: 4px 0 0;
@@ -3329,7 +3404,7 @@ figure:hover .file-caption.empty {
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--side);
   border: 1px solid var(--line);
 }
@@ -3338,7 +3413,7 @@ figure:hover .file-caption.empty {
   width: 100%;
   resize: vertical;
   font-family: var(--mono);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .latex-preview {
   text-align: center;
@@ -3352,7 +3427,7 @@ figure:hover .file-caption.empty {
   margin: 6px 0;
   padding: 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
   display: flex;
   flex-direction: column;
@@ -3402,7 +3477,7 @@ figure:hover .file-caption.empty {
   margin: 4px 0;
   padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
 }
 .bookmark-main {
@@ -3416,7 +3491,7 @@ figure:hover .file-caption.empty {
   font-weight: 650;
 }
 .bookmark-desc {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--text-2);
 }
 .bookmark-url {
@@ -3562,7 +3637,7 @@ figure:hover .file-caption.empty {
 }
 .import-notes {
   margin: 0 0 12px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--text-2);
 }
 .import-notes summary {
@@ -3601,7 +3676,7 @@ figure:hover .file-caption.empty {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 14px;
   margin-bottom: 6px;
 }
 .import-progress-track {
@@ -3619,57 +3694,8 @@ figure:hover .file-caption.empty {
 }
 
 /* ---------------------------------------------------------------- motion
-   Short, quiet animations. Off with Settings → 外觀 → 介面動畫, or when the
-   system asks for reduced motion. */
-
-:root {
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-/* Pages: the page area slides in (View Transitions; see state/router.ts). */
-.main {
-  view-transition-name: page;
-}
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-::view-transition-old(page) {
-  animation: page-out 0.14s ease-in both;
-}
-::view-transition-new(page) {
-  animation: page-in 0.24s var(--ease-out) both;
-}
-[data-nav='back']::view-transition-old(page) {
-  animation-name: page-out-back;
-}
-[data-nav='back']::view-transition-new(page) {
-  animation-name: page-in-back;
-}
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateX(18px);
-  }
-}
-@keyframes page-out {
-  to {
-    opacity: 0;
-    transform: translateX(-10px);
-  }
-}
-@keyframes page-in-back {
-  from {
-    opacity: 0;
-    transform: translateX(-18px);
-  }
-}
-@keyframes page-out-back {
-  to {
-    opacity: 0;
-    transform: translateX(10px);
-  }
-}
+   The small ones. The rest (pages, tabs, lists, menus) and the two styles are in
+   motion.css. Off with 設定 → 外觀 → 介面動畫, or when the system asks for reduced motion. */
 
 /* Presses and hovers. */
 .btn,
@@ -3718,26 +3744,6 @@ figure:hover .file-caption.empty {
   transform: scale(0.98);
 }
 
-/* Dialogs rise in; their backdrop fades. */
-.modal {
-  animation: modal-in 0.2s var(--ease-out);
-}
-@keyframes modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-  }
-}
-.toast {
-  animation: toast-in 0.22s var(--ease-out);
-}
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 12px);
-  }
-}
-
 /* A checked box pops. */
 .checkbox.on {
   animation: check-pop 0.22s var(--ease-out);
@@ -3776,18 +3782,12 @@ figure:hover .file-caption.empty {
   animation: none !important;
   transition: none !important;
 }
-[data-motion='off'] .main {
-  view-transition-name: none;
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation: none !important;
     transition: none !important;
-  }
-  .main {
-    view-transition-name: none;
   }
 }
 
@@ -3820,7 +3820,7 @@ figure:hover .file-caption.empty {
 }
 .rel-block.missing {
   color: var(--text-3);
-  font-size: 13.5px;
+  font-size: 14px;
   padding: 6px 4px;
 }
 @media (max-width: 720px) {
@@ -4082,12 +4082,40 @@ figure:hover .file-caption.empty {
   gap: 4px;
 }
 .objlist-limit .input {
-  width: 56px;
+  width: 36px;
   height: 26px;
-  padding: 0 6px;
+  padding: 0 2px;
+  text-align: center;
 }
+/* Reads as a line of text until it is wanted. */
+.objlist-limit .input:not(:hover, :focus) {
+  border-color: transparent;
+  background: none;
+}
+/* The home page's parts: cards of one kind, evenly apart. */
 .home-body {
-  margin-top: 18px;
+  margin: 16px -4px 0;
+}
+.home-body .editor > .block-row {
+  margin: 0 4px 16px;
+}
+.home-body .editor > .block-row.tile {
+  margin: 0 4px 16px;
+}
+.home-body .editor > .block-row.tile:has(+ .tile) {
+  margin-bottom: 8px;
+}
+.home-body :is(.objlist-block, .activity-block) {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.home-body .objlist-block .home-list {
+  margin: 0 -8px;
+}
+.home-body .home-row {
+  padding: 7px 8px;
 }
 .home-body .editor {
   padding-left: 0;
@@ -4344,7 +4372,7 @@ html[lang='en'] .zh-line {
   min-height: 40px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
   text-align: left;
 }
@@ -4437,9 +4465,6 @@ html[lang='en'] .zh-line {
   40% {
     background: var(--accent-soft);
   }
-}
-.edit-todos-section {
-  margin-top: 18px;
 }
 .edit-todo-group + .edit-todo-group {
   margin-top: 4px;
@@ -4783,7 +4808,7 @@ html[lang='en'] .zh-line {
 .progress-cells.big > span {
   flex: 1;
   height: 14px;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 .progress-meter-row {
   margin-top: 6px;
@@ -4896,7 +4921,7 @@ html[lang='en'] .zh-line {
   width: 20px;
   height: 20px;
   margin-right: 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text-3);
   opacity: 0;
 }
@@ -5056,7 +5081,7 @@ button.activity-day:disabled {
   margin-top: 10px;
   padding: 10px 10px 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .activity-memory-title {
   margin: 0 0 6px;
@@ -5107,17 +5132,16 @@ button.activity-day:disabled {
 .activity-legend .activity-day {
   width: 11px;
   height: 11px;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 /* ---- 編輯待辦事項 on the home page: a card of its own */
 .edit-todos-section {
-  margin-top: 20px;
+  margin: 0;
   padding: 14px 16px 12px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--note) 10%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--note) 45%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--note) 6%, transparent);
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
 }
 .edit-todos-head {
   display: flex;
@@ -5127,17 +5151,26 @@ button.activity-day:disabled {
 }
 .edit-todos-title {
   font-weight: 700;
-  font-size: 17px;
-  color: var(--accent);
+  font-size: 16px;
+  color: var(--text);
+}
+/* Nothing to count, no number; and one line that says so. */
+.edit-todos-count.none {
+  display: none;
+}
+.home-body .menu-empty {
+  padding: 2px 0 6px;
+  font-size: 13px;
+  text-align: left;
 }
 .edit-todos-count {
-  min-width: 24px;
-  height: 22px;
-  padding: 0 7px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--solid-2);
   color: var(--on-solid-2);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-grid;
   place-items: center;
@@ -5150,7 +5183,7 @@ button.activity-day:disabled {
   flex-wrap: wrap;
   margin: 4px 0 10px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--note) 16%, var(--bg));
   border: 1px dashed color-mix(in srgb, var(--note) 60%, transparent);
 }
@@ -5209,7 +5242,7 @@ button.activity-day:disabled {
   justify-content: space-around;
   align-items: center;
   height: 44px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
   border: 1px solid var(--line);
   margin: 8px 0 10px;
@@ -5247,7 +5280,7 @@ button.activity-day:disabled {
 .tool-label {
   width: 26px;
   text-align: center;
-  font-size: 17px;
+  font-size: 18px;
 }
 .tool-unused {
   display: flex;
@@ -5452,7 +5485,7 @@ button.activity-day:disabled {
   top: 8px;
   width: 16px;
   height: 16px;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1.5px solid var(--line-strong);
   background: var(--bg);
 }
@@ -5518,7 +5551,7 @@ button.activity-day:disabled {
 .select-top-btn {
   flex: none;
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--accent);
   font-weight: 600;
   white-space: nowrap;
@@ -5535,13 +5568,13 @@ button.activity-day:disabled {
   flex: none;
   min-width: 58px;
   padding: 6px 8px;
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--text);
   font-size: 12px;
   white-space: nowrap;
 }
 .select-glyph {
-  font-size: 17px;
+  font-size: 18px;
   line-height: 20px;
   height: 20px;
 }
@@ -5583,7 +5616,7 @@ button.activity-day:disabled {
   align-items: center;
   gap: 2px;
   padding: 8px 4px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   font-size: 12px;
   color: var(--text);
@@ -5740,7 +5773,7 @@ button.activity-day:disabled {
 .option-row {
   flex-wrap: wrap;
   gap: 2px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1.5px solid transparent;
 }
 .option-row > .menu-item {
@@ -5795,12 +5828,14 @@ img.space-icon {
 }
 .home-space {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
-  vertical-align: middle;
+}
+.home-space > img.space-icon {
+  align-self: center;
 }
 .home-space img.space-icon {
-  border-radius: 9px;
+  border-radius: 8px;
 }
 
 /* ---- emoji from the pixel pack: crisp, the size of the text around them */
@@ -5941,7 +5976,7 @@ img.space-icon {
   align-items: flex-start;
   text-align: left;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1.5px solid transparent;
   color: var(--text);
 }
@@ -6082,7 +6117,7 @@ img.space-icon {
   width: 100%;
   aspect-ratio: 1;
   padding: 10px;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--panel);
   text-align: left;
@@ -6255,7 +6290,7 @@ html:not(.font-ready) .splash-text {
 .template-bar-count {
   min-width: 22px;
   padding: 1px 7px;
-  border-radius: 11px;
+  border-radius: 12px;
   background: var(--bg);
   color: var(--text-2);
   font-size: 12px;
@@ -6302,7 +6337,7 @@ html:not(.font-ready) .splash-text {
   background: var(--panel);
   border: 1px solid var(--line);
   border-bottom: none;
-  border-radius: 18px 18px 0 0;
+  border-radius: 16px 16px 0 0;
   padding: 6px 0 calc(16px + var(--safe-bottom, 0px));
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.35);
   animation: sheet-up 0.24s var(--ease-out, ease-out);
@@ -6342,7 +6377,7 @@ html:not(.font-ready) .splash-text {
   height: 44px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   font-size: 14px;
   white-space: nowrap;
 }
@@ -6500,7 +6535,7 @@ html:not(.font-ready) .splash-text {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .shared-item:hover {
   background: var(--hover);
@@ -6555,14 +6590,14 @@ html:not(.font-ready) .splash-text {
   display: grid;
   gap: 12px;
   padding: 22px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--line);
 }
 .update-bar {
   height: 10px;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--hover);
 }
 .update-bar span {
@@ -6582,7 +6617,7 @@ html:not(.font-ready) .splash-text {
   gap: 6px;
   margin: 10px 0;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--hover);
 }
 .reminder-status p {
@@ -6623,7 +6658,7 @@ html:not(.font-ready) .splash-text {
   color: var(--cat);
 }
 .task-group-count {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--text-3);
 }
@@ -6643,7 +6678,7 @@ html:not(.font-ready) .splash-text {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
   border: 1px solid var(--line);
 }
@@ -6664,7 +6699,7 @@ html:not(.font-ready) .splash-text {
   place-items: center;
 }
 .task-emoji {
-  font-size: 23px;
+  font-size: 24px;
   line-height: 1;
 }
 .task-text {
@@ -6674,7 +6709,7 @@ html:not(.font-ready) .splash-text {
   gap: 1px;
 }
 .task-name {
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.3;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -6689,7 +6724,7 @@ html:not(.font-ready) .splash-text {
   display: flex;
   flex-wrap: wrap;
   gap: 1px 10px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-3);
 }
 .task-facts .overdue {
@@ -6759,7 +6794,7 @@ html:not(.font-ready) .splash-text {
   border: 1px solid var(--line);
 }
 .task-shelf b {
-  font-size: 19px;
+  font-size: 20px;
 }
 .task-shelf > span:last-child {
   grid-column: 1 / -1;
@@ -6812,7 +6847,7 @@ html:not(.font-ready) .splash-text {
   align-items: center;
   gap: 2px;
   padding-right: 4px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--tc) 12%, var(--panel));
 }
 .category-name {
@@ -6839,7 +6874,7 @@ html:not(.font-ready) .splash-text {
   gap: 4px 10px;
   margin: 6px 0 4px;
   padding: 5px 12px;
-  border-radius: 10px;
+  border-radius: 8px;
   font-size: 13px;
   color: var(--text-2);
   background: var(--hover);
@@ -6940,18 +6975,18 @@ html:not(.font-ready) .splash-text {
   gap: 6px;
   padding: 10px 8px;
   color: var(--text-2);
-  border-bottom: 3px solid transparent;
-  margin-bottom: -1px;
 }
 .task-tabs button.on {
   color: var(--text);
   font-weight: 700;
-  border-bottom-color: var(--accent);
+}
+.task-tabs > .tab-ink {
+  bottom: -1px;
 }
 .task-tab-count {
   min-width: 20px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: 8px;
   font-size: 12px;
   line-height: 20px;
   text-align: center;
@@ -6979,7 +7014,7 @@ html:not(.font-ready) .splash-text {
   width: 100%;
   padding: 5px 14px;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-3);
 }
 .task-sub {
@@ -6989,7 +7024,7 @@ html:not(.font-ready) .splash-text {
   width: 100%;
   padding: 6px 14px;
   text-align: left;
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -7085,10 +7120,10 @@ html:not(.font-ready) .splash-text {
 }
 .theme-choice {
   padding: 6px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--line-strong);
   background: var(--panel);
-  font-size: 13.5px;
+  font-size: 14px;
   text-align: center;
 }
 .theme-choice.on {
@@ -7194,7 +7229,7 @@ html:not(.font-ready) .splash-text {
   flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: var(--shadow);
   overflow: hidden;
 }
@@ -7277,7 +7312,7 @@ html:not(.font-ready) .splash-text {
 .pet-panel mark {
   color: inherit;
   background: color-mix(in srgb, var(--solid-2) 45%, transparent);
-  border-radius: 3px;
+  border-radius: 4px;
 }
 .pet-ask {
   display: flex;
@@ -7293,7 +7328,7 @@ html:not(.font-ready) .splash-text {
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .pet-ask input:focus {
   outline: none;
@@ -7343,7 +7378,7 @@ html:not(.font-ready) .splash-text {
   height: 10px;
   min-width: 2px;
   background: var(--solid);
-  border-radius: 3px;
+  border-radius: 4px;
 }
 .pet-bars b {
   text-align: right;
@@ -7487,7 +7522,7 @@ html.desk,
   padding: 12px 14px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .pdf-preview p {
   margin: 0 0 6px;
@@ -7505,7 +7540,7 @@ html.desk,
   font-weight: 700;
 }
 .pdf-preview .pb-h1 {
-  font-size: 17px;
+  font-size: 18px;
 }
 .pdf-preview .pb-quote {
   padding-left: 10px;
