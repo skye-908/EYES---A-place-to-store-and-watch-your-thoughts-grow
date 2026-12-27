@@ -1,6 +1,6 @@
 [package]
 name = "eyes"
-version = "0.3.48"
+version = "0.3.49"
 description = "EYES — a place to store and watch your thoughts grow"
 edition = "2021"
 
