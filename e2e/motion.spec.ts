@@ -76,9 +76,11 @@ test("終端機 animations are chosen in 設定 and kept; off, nothing is animat
   expect(await nav(page)).toBe("forward");
   await page.goto("/#/settings");
   await page.getByLabel("介面動畫").uncheck();
+  // (The look of the style stays, only the moves are off.)
+  await expect(html).toHaveAttribute("data-motion-style", "terminal");
   await expect(
     page.getByRole("button", { name: "終端機", exact: true }),
-  ).toBeHidden();
+  ).toHaveAttribute("aria-pressed", "true");
   await page.goto("/");
   await expect(page.locator(".home")).toBeVisible();
   await expect(page.locator(".arrive")).toHaveCount(0);
@@ -280,4 +282,113 @@ test("phones: a page picked in the sidebar: the sidebar goes out over it, and th
   expect(
     await page.evaluate(() => (window as unknown as { ended: string }).ended),
   ).toBe("shown");
+});
+
+for (const style of ["smooth", "terminal"])
+  test(`going in from the title screen, ${style}`, async ({ page }) => {
+    await page.addInitScript((s) => {
+      localStorage.setItem("eyes.motionStyle", s);
+      localStorage.setItem("eyes.startScreen", "on");
+    }, style);
+    await page.goto("/");
+    const html = page.locator("html");
+    await expect(page.locator(".splash.title")).toBeVisible();
+    await page.locator(".splash.title").click();
+    await expect(html).toHaveAttribute("data-launch", "");
+    const log = page.locator(".splash-log");
+    if (style === "terminal")
+      await expect(log).toContainText(/讀取 \d+ 個條目/);
+    else await expect(log).toBeHidden();
+    await expect(page.locator(".splash")).toHaveCount(0);
+    await expect(html).not.toHaveAttribute("data-launch", "");
+    await expect(page.locator(".home-greet")).toBeVisible();
+  });
+
+/** How far the drawn caret is from the end of the text before the real one; null when it is not drawn. */
+const caretOff = (page: Page) =>
+  page.evaluate(() => {
+    const mark = document.querySelector(".writing-caret");
+    const sel = getSelection()!;
+    if (!mark || !("caret" in document.documentElement.dataset)) return null;
+    const r = document.createRange();
+    r.setStart(sel.focusNode!, sel.focusOffset - 1);
+    r.setEnd(sel.focusNode!, sel.focusOffset);
+    const [a, b] = [
+      mark.getBoundingClientRect(),
+      [...r.getClientRects()].pop()!,
+    ];
+    return Math.abs(a.left - b.right) + Math.abs(a.top - b.top);
+  });
+
+for (const style of ["smooth", "terminal", "hud"])
+  test(`the caret and the page's looks, ${style}: in its place, and nothing of it in the text`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      (s) => localStorage.setItem("eyes.motionStyle", s),
+      style,
+    );
+    await openCards(page);
+    await page.locator(".set .name-cell").first().click();
+    await expect(page.locator(".title-input")).not.toHaveText("我的任務");
+    await page.locator(".editor-tail").click();
+    const caret = page.locator(".writing-caret");
+    await expect(caret).toHaveCount(1); // (in an empty line, too)
+    const long =
+      "霧散的時候，鐘樓會替每一個沒有回來的人敲一下，直到天亮，或者直到有人回來把它停下，這是守塔人說的，沒有人知道是真是假。".repeat(
+        3,
+      );
+    await page.keyboard.type("## 線索");
+    await expect.poll(() => caretOff(page)).toBeLessThan(1.5);
+    await page.keyboard.press("Enter");
+    await page.keyboard.insertText(long);
+    await expect.poll(() => caretOff(page)).toBeLessThan(1.5);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type('" a quote');
+    await expect.poll(() => caretOff(page)).toBeLessThan(1.5);
+    await expect(page.locator(".editor .b-h2").last()).toHaveText("線索");
+    // What was typed glowed, and is gone.
+    await expect(page.locator(".writing-trace")).toHaveCount(0);
+    // Selected, or somewhere else: the browser's own.
+    await page.keyboard.press("Shift+Home");
+    await expect(caret).toHaveCount(0);
+    await page.keyboard.press("End");
+    await expect(caret).toHaveCount(1);
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect(caret).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-caret", "");
+    await page.waitForTimeout(600);
+    await page.reload();
+    await expect(page.locator(".editor .b-h2").last()).toHaveText("線索");
+    await expect(page.locator(".editor .b-quote").last()).toHaveText("a quote");
+  });
+
+test("the home page is drawn in the chosen style, and fits", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const part = page.locator(".home-body .edit-todos-section").first();
+  const look = () => part.evaluate((e) => getComputedStyle(e).borderRadius);
+  for (const [style, round] of [
+    ["smooth", "12px"],
+    ["terminal", "0px"],
+    ["hud", "0px"],
+  ]) {
+    await page.evaluate(
+      (s) => localStorage.setItem("eyes.motionStyle", s),
+      style,
+    );
+    await page.reload();
+    await expect(part).toBeVisible();
+    expect(await look()).toBe(round);
+    const wider = await page
+      .locator(".page-scroll")
+      .evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(wider).toBeLessThanOrEqual(0);
+    // Its parts still answer: the name of 任務 on the frame opens the tasks.
+    await page.locator(".tasks-section .edit-todos-title").click();
+    await expect(page).toHaveURL(/tasks/);
+    await page.goBack();
+    await expect(part).toBeVisible();
+  }
 });

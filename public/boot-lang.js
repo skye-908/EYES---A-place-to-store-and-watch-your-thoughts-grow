@@ -20,7 +20,8 @@
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', bars[theme]);
   try {
-    if (localStorage.getItem('eyes.motionStyle') === 'hud') document.documentElement.setAttribute('data-motion-style', 'hud');
+    var style = localStorage.getItem('eyes.motionStyle');
+    if (style === 'hud' || style === 'terminal') document.documentElement.setAttribute('data-motion-style', style);
     if (localStorage.getItem('eyes.motion') === 'off') document.documentElement.setAttribute('data-motion', 'off');
   } catch (e) {}
 })();

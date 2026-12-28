@@ -1,0 +1,1127 @@
+/* Pages being written, in the three styles of 設定 › 外觀 › 介面風格 (html[data-motion-style]).
+   俐落流暢 is the page as app.css draws it, with a caret that glides. 終端機 and 未來科技 draw
+   the headings, quotes, callouts, lines and lists their own way. What 標題背景板 and
+   標題文字底色 turn off stays off in each; a colour given to a block stays that colour.
+   The home page follows, near the end. */
+
+.page-scroll {
+  position: relative;
+}
+
+/* ---- the caret (components/writingCaret.ts puts it in its place) */
+.editable,
+.editable-plain {
+  caret-color: var(--caret);
+}
+:root {
+  --caret: var(--solid-edge);
+}
+[data-caret] .page-scroll :is(.editable, .editable-plain):focus {
+  caret-color: transparent;
+}
+.writing-layer {
+  width: 0;
+  height: 0;
+  contain: layout style;
+}
+.writing-layer,
+.writing-caret,
+.writing-trace {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.writing-caret > i {
+  display: block;
+  height: 100%;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--caret);
+}
+[data-motion-style="smooth"] .writing-caret {
+  transition: transform 0.11s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-motion-style="smooth"] .writing-caret > i {
+  box-shadow: 0 0 7px color-mix(in srgb, var(--caret) 55%, transparent);
+}
+.writing-caret[data-beat="a"] > i {
+  animation: beat-a 1.1s ease-in-out 0.55s infinite;
+}
+.writing-caret[data-beat="b"] > i {
+  animation: beat-b 1.1s ease-in-out 0.55s infinite;
+}
+/* (Two of the same: going from one to the other begins it again.) */
+@keyframes beat-a {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes beat-b {
+  50% {
+    opacity: 0;
+  }
+}
+/* The terminal: a block over the letter, on or off; what is typed dims like phosphor. */
+[data-motion-style="terminal"] .writing-caret > i {
+  width: var(--w);
+  margin-left: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--caret) 62%, transparent);
+  animation-timing-function: steps(1, end);
+}
+[data-motion-style="terminal"] .writing-trace {
+  background: var(--caret);
+  animation: phosphor 0.42s steps(6, end) both;
+}
+@keyframes phosphor {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* 未來科技: a thin beam between two brackets; what is typed is scanned. */
+[data-motion-style="hud"] .writing-caret > i {
+  position: relative;
+  width: 2px;
+  border-radius: 0;
+  box-shadow: 0 0 9px 1px color-mix(in srgb, var(--caret) 60%, transparent);
+}
+[data-motion-style="hud"] .writing-caret > i::before,
+[data-motion-style="hud"] .writing-caret > i::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  width: 8px;
+  height: 2px;
+  background: var(--caret);
+}
+[data-motion-style="hud"] .writing-caret > i::before {
+  top: -2px;
+}
+[data-motion-style="hud"] .writing-caret > i::after {
+  bottom: -2px;
+}
+[data-motion-style="hud"] .writing-caret {
+  transition: transform 0.07s linear;
+}
+[data-motion-style="hud"] .writing-trace {
+  background: linear-gradient(
+    to top,
+    var(--caret) 2px,
+    color-mix(in srgb, var(--caret) 32%, transparent) 2px,
+    transparent
+  );
+  animation: scanned 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes scanned {
+  from {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    opacity: 0;
+    clip-path: inset(94% -30% 0 -30%);
+  }
+}
+
+/* ---- the line being written */
+[data-motion-style="terminal"]
+  :is(.b-text, .b-bullet, .b-numbered, .b-todo, .b-toggle):focus {
+  background: color-mix(in srgb, var(--caret) 9%, transparent);
+}
+[data-motion-style="terminal"] .editable::selection {
+  background: var(--text);
+  color: var(--bg);
+}
+[data-motion-style="hud"]
+  :is(.b-text, .b-bullet, .b-numbered, .b-todo, .b-toggle) {
+  position: relative;
+}
+[data-motion-style="hud"]
+  :is(.b-text, .b-bullet, .b-numbered, .b-todo, .b-toggle):focus::after {
+  content: "";
+  position: absolute;
+  inset: -1px -7px;
+  pointer-events: none;
+  background-image: var(--corners);
+  background-repeat: no-repeat;
+  background-position:
+    0 0,
+    0 0,
+    100% 0,
+    100% 0,
+    0 100%,
+    0 100%,
+    100% 100%,
+    100% 100%;
+  background-size:
+    8px 1.5px,
+    1.5px 8px,
+    8px 1.5px,
+    1.5px 8px,
+    8px 1.5px,
+    1.5px 8px,
+    8px 1.5px,
+    1.5px 8px;
+  animation: lock-on 0.24s var(--ease-out);
+}
+@keyframes lock-on {
+  from {
+    opacity: 0;
+    inset: -7px -15px;
+  }
+}
+/* A new line is typed out, or put together. */
+[data-motion-style="terminal"] .block-row.enter {
+  animation: type-in 0.22s steps(8, end);
+}
+[data-motion-style="hud"] .block-row.enter {
+  animation: line-in 0.3s var(--ease-out);
+}
+@keyframes line-in {
+  from {
+    opacity: 0;
+    clip-path: inset(48% 40%);
+  }
+  to {
+    clip-path: inset(-10px -60px);
+  }
+}
+
+/* ================ 終端機: text, dashes and frames */
+
+/* ---- headings: their marks, as they are typed */
+[data-motion-style="terminal"]:not([data-heading-panels="off"])
+  :is(.b-h1, .b-h2, .b-h3):not(.empty)::before {
+  display: inline-block;
+  margin-right: 0.5em;
+  font-family: var(--mono);
+  font-size: 0.82em;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  color: var(--solid-edge);
+  content: "#";
+}
+[data-motion-style="terminal"]:not([data-heading-panels="off"])
+  .b-h2:not(.empty)::before {
+  content: "##";
+}
+[data-motion-style="terminal"]:not([data-heading-panels="off"])
+  .b-h3:not(.empty)::before {
+  content: "###";
+  color: var(--text-3);
+}
+:root[data-motion-style="terminal"]:not([data-heading-panels="off"]) .b-h2 {
+  border-left: 0;
+  padding-left: 2px;
+  border-bottom: 1px dashed
+    color-mix(in srgb, var(--solid-edge) 55%, transparent);
+}
+:root[data-motion-style="terminal"]:not([data-heading-panels="off"]) .b-h3 {
+  border-left: 0;
+  padding-left: 2px;
+}
+/* 標題 1 and what is under it: a window with a title bar. */
+:root[data-motion-style="terminal"]:not([data-heading-panels="off"])
+  .block-row.sec {
+  --sec-edge: color-mix(in srgb, var(--solid-edge) 60%, var(--panel));
+  background:
+    linear-gradient(var(--sec-edge), var(--sec-edge)) 0 0 / 1px 100% no-repeat,
+    linear-gradient(var(--sec-edge), var(--sec-edge)) 100% 0 / 1px 100%
+      no-repeat,
+    var(--sec-bg);
+}
+:root[data-motion-style="terminal"]:not([data-heading-panels="off"])
+  .block-row.sec-start {
+  padding-top: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--sec-edge);
+}
+:root[data-motion-style="terminal"]:not([data-heading-panels="off"])
+  .block-row.sec-end {
+  border-radius: 0;
+  border-bottom: 1px solid var(--sec-edge);
+}
+:root[data-motion-style="terminal"]:not([data-heading-panels="off"])
+  .block-row.sec-start
+  > .b-h1 {
+  margin: 0 calc(var(--sec-pad) * -1) 12px;
+  padding: 9px var(--sec-pad) 10px;
+  border-bottom: 1px solid var(--sec-edge);
+  background: repeating-linear-gradient(
+    color-mix(in srgb, var(--solid-edge) 17%, transparent) 0 2px,
+    color-mix(in srgb, var(--solid-edge) 8%, transparent) 2px 4px
+  );
+}
+/* The marker: the words as if selected. */
+:root[data-motion-style="terminal"][data-heading-mark="marker"]
+  .b-h1:not(.empty) {
+  text-decoration-thickness: 1.16em;
+  text-underline-offset: -0.92em;
+}
+
+/* ---- quotes: a > on every line, as in an old e-mail */
+[data-motion-style="terminal"] .b-quote {
+  position: relative;
+  border-left: 0;
+  padding-left: 1.5em;
+  overflow: hidden;
+  color: var(--text-2);
+}
+[data-motion-style="terminal"] .b-quote::after {
+  content: ">\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>\A>";
+  position: absolute;
+  top: 3px;
+  left: 0.3em;
+  bottom: 3px;
+  overflow: hidden;
+  white-space: pre;
+  color: var(--solid-edge);
+  pointer-events: none;
+}
+
+[data-motion-style="terminal"] .callout {
+  border-radius: 0;
+  border: 1px dashed color-mix(in srgb, var(--solid-edge) 75%, transparent);
+  background: none;
+}
+[data-motion-style="terminal"] .divider-wrap hr {
+  height: 2px;
+  border: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--line-strong) 0 9px,
+    transparent 0 15px
+  );
+}
+[data-motion-style="terminal"] .divider-wrap:focus hr {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--caret) 0 9px,
+    transparent 0 15px
+  );
+}
+[data-motion-style="terminal"] .b-code {
+  border-radius: 0;
+  border-left: 3px double var(--solid-edge);
+}
+
+/* ---- lists */
+:is([data-motion-style="terminal"], [data-motion-style="hud"]) .marker.bullet {
+  font-size: 0;
+}
+:is([data-motion-style="terminal"], [data-motion-style="hud"])
+  .marker.bullet::before {
+  font-size: 1rem;
+  color: var(--solid-edge);
+}
+[data-motion-style="terminal"] .marker.bullet::before {
+  font-family: var(--mono);
+  content: "-";
+}
+[data-motion-style="terminal"] .marker.number {
+  color: var(--solid-edge);
+}
+[data-motion-style="terminal"] :is(.block-line, .edit-todo-item) > .checkbox {
+  position: relative;
+  width: 26px;
+  height: 20px;
+  margin: 5px 0 0 -4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+[data-motion-style="terminal"]
+  :is(.block-line, .edit-todo-item)
+  > .checkbox
+  > * {
+  display: none;
+}
+[data-motion-style="terminal"]
+  :is(.block-line, .edit-todo-item)
+  > .checkbox::before {
+  content: "[ ]";
+  white-space: pre;
+  font: 600 14px/20px var(--mono);
+  color: var(--text-2);
+}
+[data-motion-style="terminal"]
+  :is(.block-line, .edit-todo-item)
+  > .checkbox.on::before {
+  content: "[x]";
+  color: var(--solid-edge);
+}
+
+/* ================ 未來科技: panels with a cut corner, slanted marks */
+
+[data-motion-style="hud"]:not([data-heading-panels="off"])
+  :is(.b-h1, .b-h2, .b-h3):not(.empty)::before {
+  content: "";
+  display: inline-block;
+  vertical-align: baseline;
+}
+/* 標題 1: a bright bar cut at a slant. */
+[data-motion-style="hud"]:not([data-heading-panels="off"])
+  .b-h1:not(.empty)::before {
+  width: 0.34em;
+  height: 0.72em;
+  margin-right: 0.42em;
+  background: var(--mark);
+  transform: skewX(-16deg);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mark) 60%, transparent);
+}
+/* 標題 2: two slants on a fading strip. */
+[data-motion-style="hud"]:not([data-heading-panels="off"])
+  .b-h2:not(.empty)::before {
+  width: 0.62em;
+  height: 0.66em;
+  margin-right: 0.45em;
+  background: linear-gradient(
+    90deg,
+    var(--mark) 0 36%,
+    transparent 0 58%,
+    color-mix(in srgb, var(--mark) 45%, transparent) 0 94%,
+    transparent 0
+  );
+  transform: skewX(-16deg);
+}
+:root[data-motion-style="hud"]:not([data-heading-panels="off"]) .b-h2 {
+  border-left: 0;
+  padding-left: 8px;
+  background: linear-gradient(
+    106deg,
+    color-mix(in srgb, var(--mark) 20%, transparent),
+    color-mix(in srgb, var(--mark) 7%, transparent) 38%,
+    transparent 68%
+  );
+}
+/* 標題 3: an outlined diamond. */
+[data-motion-style="hud"]:not([data-heading-panels="off"])
+  .b-h3:not(.empty)::before {
+  width: 0.46em;
+  height: 0.46em;
+  margin: 0 0.6em 0.13em 0.12em;
+  border: 2px solid var(--mark);
+  transform: rotate(45deg);
+}
+:root[data-motion-style="hud"]:not([data-heading-panels="off"]) .b-h3 {
+  border-left: 0;
+  padding-left: 8px;
+}
+:root[data-motion-style="hud"]:not([data-heading-panels="off"]) .block-row.sec {
+  --cut: 16px;
+  --sec-line: color-mix(in srgb, var(--mark) 34%, var(--panel));
+  --sec-edge: var(--mark);
+  background:
+    linear-gradient(var(--sec-edge), var(--sec-edge)) 0 0 / 2px 100% no-repeat,
+    linear-gradient(var(--sec-line), var(--sec-line)) 100% 0 / 1px 100%
+      no-repeat,
+    var(--sec-bg);
+}
+/* The corners cut: top right where it begins, bottom left where it ends. */
+:root[data-motion-style="hud"]:not([data-heading-panels="off"])
+  .block-row.sec-start {
+  padding-top: 8px;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--sec-edge), var(--sec-edge)) 0 0 / 2px 100% no-repeat,
+    linear-gradient(90deg, var(--sec-edge) 0 72px, var(--sec-line) 72px) 0 0 /
+      calc(100% - var(--cut)) 1.5px no-repeat,
+    linear-gradient(var(--sec-line), var(--sec-line)) 100% 100% / 1px
+      calc(100% - var(--cut)) no-repeat,
+    linear-gradient(
+      225deg,
+      transparent calc(var(--cut) * 0.7071),
+      var(--sec-edge) calc(var(--cut) * 0.7071 + 0.5px)
+        calc(var(--cut) * 0.7071 + 2px),
+      var(--sec-bg) calc(var(--cut) * 0.7071 + 2.5px)
+    );
+}
+:root[data-motion-style="hud"]:not([data-heading-panels="off"])
+  .block-row.sec-end:not(.sec-start) {
+  border-radius: 0;
+  background:
+    linear-gradient(var(--sec-edge), var(--sec-edge)) 0 0 / 2px
+      calc(100% - var(--cut)) no-repeat,
+    linear-gradient(var(--sec-line), var(--sec-line)) 100% 100% /
+      calc(100% - var(--cut)) 1px no-repeat,
+    linear-gradient(var(--sec-line), var(--sec-line)) 100% 0 / 1px 100%
+      no-repeat,
+    linear-gradient(
+      45deg,
+      transparent calc(var(--cut) * 0.7071),
+      var(--sec-edge) calc(var(--cut) * 0.7071 + 0.5px)
+        calc(var(--cut) * 0.7071 + 2px),
+      var(--sec-bg) calc(var(--cut) * 0.7071 + 2.5px)
+    );
+}
+:root[data-motion-style="hud"]:not([data-heading-panels="off"])
+  .block-row.sec-start
+  > .b-h1 {
+  border-bottom: 0;
+  background:
+    linear-gradient(var(--mark), var(--mark)) 0 100% / 56px 2px no-repeat,
+    linear-gradient(90deg, var(--sec-line), transparent) 0 100% / 100% 1px
+      no-repeat;
+}
+/* The marker: a thin line of light under the words. */
+:root[data-motion-style="hud"][data-heading-mark="marker"] .b-h1:not(.empty) {
+  text-decoration-thickness: 0.2em;
+  text-underline-offset: -0.02em;
+}
+
+/* ---- quotes: held between two corners */
+[data-motion-style="hud"] .b-quote {
+  --q: linear-gradient(var(--mark), var(--mark));
+  border-left: 0;
+  margin: 8px 0;
+  padding: 10px 18px;
+  background:
+    var(--q) 0 0 / 18px 2px no-repeat,
+    var(--q) 0 0 / 2px 18px no-repeat,
+    var(--q) 100% 100% / 18px 2px no-repeat,
+    var(--q) 100% 100% / 2px 18px no-repeat,
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--mark) 12%, transparent),
+      transparent 70%
+    );
+}
+[data-motion-style="hud"] .callout {
+  --cut: 12px;
+  border-radius: 0;
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% 100%,
+    0 100%
+  );
+  box-shadow: inset 3px 0 0 var(--mark);
+}
+[data-motion-style="hud"] .divider-wrap hr {
+  position: relative;
+  overflow: visible;
+  height: 1px;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--line-strong) 12% calc(50% - 14px),
+    transparent 0 calc(50% + 14px),
+    var(--line-strong) 0 88%,
+    transparent
+  );
+}
+[data-motion-style="hud"] .divider-wrap hr::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 4px);
+  top: -4px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--mark);
+  transform: rotate(45deg);
+}
+[data-motion-style="hud"] .divider-wrap:focus hr::after {
+  background: var(--mark);
+}
+[data-motion-style="hud"] .b-code {
+  border-radius: 0;
+  border-left: 2px solid var(--mark);
+}
+[data-motion-style="hud"] .marker.bullet::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-top: 0.55rem;
+  background: var(--mark);
+  transform: rotate(45deg) scale(0.86);
+}
+[data-motion-style="hud"] .marker.number {
+  color: var(--mark);
+}
+[data-motion-style="hud"] :is(.block-line, .edit-todo-item) > .checkbox {
+  border-radius: 0 6px 0 6px;
+}
+[data-motion-style="hud"] :is(.block-line, .edit-todo-item) > .checkbox.on {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--mark) 55%, transparent);
+}
+
+/* ================ the home page in each style (俐落流暢: as app.css draws it) */
+
+/* ---- 終端機: a dashboard of framed parts, their names on the frame */
+[data-motion-style="terminal"] :is(.home, .home-cover) {
+  --edge: color-mix(in srgb, var(--solid-edge) 62%, var(--bg));
+}
+[data-motion-style="terminal"] :is(.home-cover, .home .tile-cover)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    color-mix(in srgb, var(--bg) 34%, transparent) 0 1px,
+    transparent 1px 4px
+  );
+}
+[data-motion-style="terminal"] .home-cover {
+  position: relative;
+  border-bottom: 1px solid var(--edge);
+}
+[data-motion-style="terminal"] .home-greet::before {
+  content: ">";
+  margin-right: 0.4em;
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--solid-edge);
+}
+[data-motion-style="terminal"] .home :is(.home-search, .quick-btn, .tile-card) {
+  border-color: var(--edge);
+  border-radius: 0;
+  background-color: transparent;
+}
+[data-motion-style="terminal"] .home .tile-card {
+  box-shadow: none;
+}
+/* One bar of keys. */
+[data-motion-style="terminal"] .home .quick-create {
+  gap: 0;
+}
+[data-motion-style="terminal"] .home .quick-btn + .quick-btn {
+  border-left: 0;
+}
+[data-motion-style="terminal"]
+  .home
+  :is(.home-search, .quick-btn, .tile-card):hover {
+  border-color: var(--edge);
+  background-color: color-mix(in srgb, var(--solid-edge) 14%, transparent);
+}
+[data-motion-style="terminal"]
+  .home-body
+  :is(.objlist-block, .activity-block, .edit-todos-section) {
+  margin-top: 28px;
+  padding-top: 0;
+  border-color: var(--edge);
+  border-radius: 0;
+  background: none;
+}
+[data-motion-style="terminal"] .home-body :is(.objlist-head, .edit-todos-head) {
+  position: relative;
+  top: -13px;
+  margin: 0 -6px -7px;
+}
+[data-motion-style="terminal"]
+  .home-body
+  :is(.objlist-head, .edit-todos-head)
+  > :not(.grow, .edit-todos-count) {
+  padding-right: 7px;
+  padding-left: 7px;
+  background: var(--bg);
+}
+[data-motion-style="terminal"] .home-body .edit-todos-count {
+  border-radius: 0;
+}
+[data-motion-style="terminal"] .home-body .edit-todos-head > .icon-btn {
+  width: 34px;
+  padding: 0;
+  border-radius: 0;
+}
+/* (A gap would let the frame through between a name and its count.) */
+[data-motion-style="terminal"] .home-body .edit-todos-head {
+  gap: 0;
+  height: 26px;
+}
+[data-motion-style="terminal"] .home-body .home-row {
+  border-radius: 0;
+}
+[data-motion-style="terminal"] .home-body .home-row + .home-row {
+  border-top: 1px dotted color-mix(in srgb, var(--edge) 60%, transparent);
+}
+[data-motion-style="terminal"] .home-body .activity-day {
+  border-radius: 0;
+}
+
+/* ---- 未來科技: panels with two corners cut, names on a strip of light */
+[data-motion-style="hud"] .home {
+  --fill: var(--panel);
+  --rim: color-mix(in srgb, var(--mark) 36%, var(--panel));
+}
+[data-motion-style="hud"] .home-cover {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 26px),
+    calc(100% - 26px) 100%,
+    0 100%
+  );
+}
+[data-motion-style="hud"] .home-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--mark), var(--mark)) 0 100% / 34% 3px no-repeat,
+    linear-gradient(
+      315deg,
+      transparent calc(26px * 0.7071),
+      var(--mark) calc(26px * 0.7071 + 0.5px) calc(26px * 0.7071 + 3px),
+      transparent calc(26px * 0.7071 + 3.5px)
+    );
+}
+[data-motion-style="hud"] .home-greet::before {
+  content: "";
+  display: inline-block;
+  width: 0.3em;
+  height: 0.8em;
+  margin-right: 0.42em;
+  vertical-align: -0.04em;
+  background: var(--mark);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--mark) 60%, transparent);
+  transform: skewX(-16deg);
+}
+[data-motion-style="hud"]
+  .home
+  :is(
+    .home-search,
+    .quick-btn,
+    .objlist-block,
+    .activity-block,
+    .edit-todos-section
+  ) {
+  --cut: 14px;
+  --k: calc(var(--cut) * 0.7071);
+  border-color: transparent;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--mark), var(--mark)) 0 0 / 2px calc(100% - var(--cut)),
+    linear-gradient(90deg, var(--mark) 0 36px, var(--rim) 36px) 0 0 /
+      calc(100% - var(--cut)) 1.5px,
+    linear-gradient(var(--rim), var(--rim)) 100% 100% / 1px
+      calc(100% - var(--cut)),
+    linear-gradient(var(--rim), var(--rim)) 100% 100% / calc(100% - var(--cut))
+      1px,
+    linear-gradient(
+        225deg,
+        transparent var(--k),
+        var(--mark) calc(var(--k) + 0.5px) calc(var(--k) + 1.5px),
+        var(--fill) calc(var(--k) + 2px)
+      )
+      0 0 / 100% 51%,
+    linear-gradient(
+        45deg,
+        transparent var(--k),
+        var(--mark) calc(var(--k) + 0.5px) calc(var(--k) + 1.5px),
+        var(--fill) calc(var(--k) + 2px)
+      )
+      0 100% / 100% 51%;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+[data-motion-style="hud"] .home .quick-btn {
+  --cut: 10px;
+}
+[data-motion-style="hud"] .home :is(.home-search, .quick-btn):hover {
+  --fill: color-mix(in srgb, var(--mark) 16%, var(--panel));
+}
+[data-motion-style="hud"] .home-body :is(.objlist-head, .edit-todos-head) {
+  margin: -4px 0 8px -8px;
+  padding: 3px 0 3px 10px;
+  background: linear-gradient(
+    106deg,
+    color-mix(in srgb, var(--mark) 22%, transparent),
+    color-mix(in srgb, var(--mark) 7%, transparent) 38%,
+    transparent 68%
+  );
+}
+[data-motion-style="hud"] .home .tile-card {
+  --cut: 13px;
+  border-color: var(--rim);
+  border-radius: 0;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%
+  );
+}
+[data-motion-style="hud"] .home .tile-card::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: calc(var(--cut) + 3px);
+  height: calc(var(--cut) + 3px);
+  background: linear-gradient(
+    315deg,
+    transparent calc(var(--cut) * 0.7071),
+    var(--mark) calc(var(--cut) * 0.7071 + 0.5px)
+      calc(var(--cut) * 0.7071 + 2px),
+    transparent calc(var(--cut) * 0.7071 + 2.5px)
+  );
+}
+[data-motion-style="hud"] .home-body .home-row {
+  border-radius: 0;
+}
+
+/* ================ 任務 and 繼續編輯, on the home page and as pages */
+
+/* ---- 終端機: lists of lines, [ ] to tick */
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page) {
+  --edge: color-mix(in srgb, var(--solid-edge) 62%, var(--bg));
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs {
+  border-bottom: 1px dashed var(--edge);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs
+  button.on::before {
+  content: "[";
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs
+  button.on::after {
+  content: "]";
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs
+  button.on:is(::before, ::after) {
+  font: 600 1.1em/1 var(--mono);
+  color: var(--solid-edge);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(.task-tab-count, .btn, .task-bar, .tab-ink, .edit-todo-item, .icon-btn) {
+  border-radius: 0;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-group-head {
+  border-bottom: 1px dashed color-mix(in srgb, var(--cat) 55%, transparent);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-list {
+  gap: 0;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-card {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-card
+  + .task-card {
+  border-top: 1px dotted color-mix(in srgb, var(--edge) 60%, transparent);
+}
+@media (hover: hover) {
+  [data-motion-style="terminal"]
+    :is(.edit-todos-section, .tasks-page, .continue-page)
+    .task-card:hover {
+    background: color-mix(in srgb, var(--solid-edge) 9%, transparent);
+  }
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-open {
+  padding-left: 4px;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-card.done
+  .task-name {
+  text-decoration: line-through;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(.task-box, .task-sub-box) {
+  position: relative;
+  width: 26px;
+  margin-right: 0;
+  margin-left: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(.task-box, .task-sub-box)
+  > svg {
+  display: none;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(.task-box, .task-sub-box)::before {
+  content: "[ ]";
+  white-space: pre;
+  font: 600 16px/18px var(--mono);
+  color: var(--text-2);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-sub-box::before {
+  font-size: 13px;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(.task-check.on .task-box, .task-sub.on .task-sub-box)::before {
+  content: "[x]";
+  color: var(--cat);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .c-none
+  :is(.task-check.on .task-box, .task-sub.on .task-sub-box)::before {
+  color: var(--solid-edge);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-subs {
+  border-top: 0;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(
+    .task-shelf,
+    .continue-stat,
+    .edit-todo-prompt,
+    .continue-pinned,
+    .edit-todo-group
+  ) {
+  border-radius: 0;
+}
+[data-motion-style="terminal"]
+  :is(.tasks-page, .continue-page)
+  :is(.task-shelf:not(.on), .continue-stat, .edit-todo-group) {
+  border-color: var(--edge);
+  background: none;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .edit-todo-prompt {
+  border-color: var(--edge);
+  background: color-mix(in srgb, var(--solid-edge) 8%, transparent);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .edit-todo-prompt-text::before {
+  content: "> ";
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--solid-edge);
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .edit-todo-in::before {
+  content: "└";
+  font-family: var(--mono);
+  color: var(--solid-edge);
+}
+
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .c-none
+  .task-check.on
+  .task-box {
+  background: none;
+}
+[data-motion-style="terminal"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-cats
+  .chip {
+  border-radius: 0;
+}
+
+/* ---- 未來科技: the chosen tab lit, cards with a corner cut and their colour on the edge */
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page) {
+  --rim: color-mix(in srgb, var(--mark) 36%, var(--panel));
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs {
+  gap: 0;
+  border-bottom-color: var(--rim);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs
+  button {
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs
+  button.on {
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--mark) 24%, transparent)
+  );
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-tabs
+  > .tab-ink {
+  border-radius: 0;
+  background: var(--mark);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mark) 70%, transparent);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(.task-tab-count, .edit-todos-count) {
+  padding: 0 9px;
+  border-radius: 0;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-group-head {
+  padding-left: 8px;
+  background: linear-gradient(
+    106deg,
+    color-mix(in srgb, var(--cat) 20%, transparent),
+    transparent 56%
+  );
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-dot {
+  width: 7px;
+  height: 14px;
+  transform: skewX(-16deg);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(
+    .task-card,
+    .task-shelf,
+    .continue-stat,
+    .edit-todo-group,
+    .edit-todo-prompt,
+    .continue-pinned
+  ) {
+  --cut: 11px;
+  --line-in: var(--rim);
+  --lit: var(--mark);
+  --back: var(--panel);
+  border: 1px solid transparent;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--lit), var(--lit)) 0 0 / 3px 100%,
+    linear-gradient(var(--line-in), var(--line-in)) 0 0 / 100% 1px,
+    linear-gradient(var(--line-in), var(--line-in)) 100% 0 / 1px
+      calc(100% - var(--cut)),
+    linear-gradient(var(--line-in), var(--line-in)) 0 100% /
+      calc(100% - var(--cut)) 1px,
+    linear-gradient(
+      315deg,
+      transparent calc(var(--cut) * 0.7071),
+      var(--lit) calc(var(--cut) * 0.7071 + 0.5px)
+        calc(var(--cut) * 0.7071 + 1.5px),
+      transparent calc(var(--cut) * 0.7071 + 2px)
+    ),
+    linear-gradient(
+      315deg,
+      transparent calc(var(--cut) * 0.7071 + 0.5px),
+      var(--back) calc(var(--cut) * 0.7071 + 1px)
+    );
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-card {
+  --lit: var(--cat);
+  --line-in: color-mix(in srgb, var(--cat) 32%, var(--panel));
+  --back: color-mix(in srgb, var(--cat) 6%, var(--panel));
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-card.c-none {
+  --cat: var(--mark);
+  --line-in: var(--rim);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-shelf.on {
+  --line-in: var(--mark);
+  --back: color-mix(in srgb, var(--mark) 18%, var(--panel));
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .edit-todo-prompt {
+  --back: color-mix(in srgb, var(--mark) 10%, var(--panel));
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  :is(.task-box, .task-sub-box) {
+  border-radius: 0 6px 0 6px;
+  box-shadow: 0 0 0 1.5px var(--edge);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-sub-box {
+  border-radius: 0 5px 0 5px;
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .task-check.on
+  .task-box {
+  box-shadow:
+    0 0 0 1.5px var(--edge),
+    0 0 10px color-mix(in srgb, var(--edge) 65%, transparent);
+}
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page, .continue-page)
+  .edit-todo-item {
+  border-radius: 0;
+}
+
+[data-motion-style="hud"]
+  :is(.edit-todos-section, .tasks-page)
+  .task-group.c-none {
+  --cat: var(--mark);
+}
+
+/* ---- 設定: a page in the chosen style */
+.style-sample {
+  max-width: 420px;
+  margin: 12px 0 4px;
+  padding: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.style-sample .block-row.sec-start {
+  margin-top: 0 !important;
+}
+.style-sample .block-row.sec-end {
+  margin-bottom: 0 !important;
+}
+.style-sample .b-h1 {
+  font-size: 1.35rem;
+}
+.style-sample .b-h2 {
+  font-size: 1.12rem;
+}
+.style-sample .writing-caret {
+  position: static;
+  display: inline-block;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  --w: 0.55em;
+}

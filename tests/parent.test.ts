@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EyesObject } from '../src/db/schema';
 import { parentOf } from '../src/lib/parent';
-import { stepTab, type Tab } from '../src/state/tabs';
+import { stepTab, type Tab, openedAt } from '../src/state/tabs';
 
 const o = (id: string, lastOpenedAt = 0, more: Partial<EyesObject> = {}) => ({ id, typeId: 'page', lastOpenedAt, ...more }) as EyesObject;
 const space = (...list: EyesObject[]) => new Map(list.map((x) => [x.id, x]));
@@ -40,5 +40,29 @@ describe('what is before a page in its tab', () => {
     expect(t.back).toEqual([]);
     t = stepTab(t, '#/obj/up', { back: true, replace: true });
     expect([t.back, t.below, t.path]).toEqual([[], ['#/obj/a'], ['#/obj/up']]);
+  });
+});
+
+describe('the app starting anew', () => {
+  const tab = (id: string, hash: string, back?: string[]) => ({ id, hash, scroll: 9, ...(back ? { back } : {}) });
+  it('keeps the page that was open, with what was before it, and puts 首頁 beside it', () => {
+    const a = tab('a', '#/obj/x', ['#/', '#/obj/w']);
+    const r = openedAt([a, tab('b', '#/obj/y')], 'a', '#/');
+    expect(r.tabs.map((t) => t.hash)).toEqual(['#/obj/x', '#/', '#/obj/y']);
+    expect(r.tabs[0]).toEqual(a);
+    expect(r.activeId).toBe(r.tabs[1].id);
+  });
+  it('goes to the tab 首頁 has', () => {
+    const r = openedAt([tab('h', '#/'), tab('a', '#/obj/x')], 'a', '#/');
+    expect(r.activeId).toBe('h');
+    expect(r.tabs.map((t) => t.hash)).toEqual(['#/', '#/obj/x']);
+  });
+  it('leaves one tab for a page left open twice', () => {
+    const r = openedAt([tab('a', '#/obj/x'), tab('b', '#/obj/y'), tab('c', '#/obj/x')], 'c', '#/');
+    expect(r.tabs.map((t) => t.hash)).toEqual(['#/obj/y', '#/obj/x', '#/']);
+  });
+  it('is where it was when the window is loaded again on a page', () => {
+    const tabs = [tab('a', '#/obj/x', ['#/'])];
+    expect(openedAt(tabs, 'a', '#/obj/x')).toEqual({ tabs, activeId: 'a' });
   });
 });

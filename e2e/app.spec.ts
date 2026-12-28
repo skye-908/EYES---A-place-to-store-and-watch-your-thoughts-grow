@@ -332,3 +332,58 @@ test('the back button closes open panels and menus before leaving the page', asy
   await page.goBack();
   await expect(page.locator('.home')).toBeVisible();
 });
+
+test('the app starting anew leaves the page that was open in its tab, with 首頁 in one of its own', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  await page.locator('.quick-btn').first().click();
+  await expect(page.locator('.title-input')).toBeVisible();
+  await page.locator('.title-input').fill('寫到一半');
+  await page.waitForTimeout(700);
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('eyes.tabs') || '{}').tabs.map((t: { hash: string }) => t.hash) as string[]);
+  const [written] = await saved();
+  expect(written).toContain('#/obj/');
+  // (The installed app starts at its own address, without a page in it.)
+  const start = async () => {
+    await page.goto('about:blank');
+    await page.goto('/');
+    await expect(page.locator('.home')).toBeVisible();
+  };
+  await start();
+  const toWritten = async () => {
+    if (page.viewportSize()!.width > 720) {
+      const strip = page.getByRole('tablist', { name: '分頁' });
+      await expect(strip.getByRole('tab')).toHaveCount(2);
+      await strip.getByRole('tab').filter({ hasText: '寫到一半' }).locator('.strip-tab-main').click();
+    } else {
+      await page.getByRole('button', { name: '分頁（2）' }).click();
+      await page.locator('.tab-row').filter({ hasText: '寫到一半' }).locator('.tab-main').click();
+    }
+    await expect(page.locator('.title-input')).toHaveText('寫到一半');
+  };
+  await toWritten();
+  // Again and again: still the one tab for it, and the one for 首頁.
+  await start();
+  await toWritten();
+  expect((await saved()).sort()).toEqual(['#/', written].sort());
+});
+
+test('words typed right before the app is loaded again are in the page after it', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.home')).toBeVisible();
+  await page.locator('.quick-btn').first().click();
+  await page.locator('.title-input').click();
+  await page.keyboard.type('月光港');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('港口的燈塔');
+  await page.reload();
+  await expect(page.locator('.title-input')).toHaveText('月光港');
+  await expect(page.locator('.editor')).toContainText('港口的燈塔');
+  // The title alone, not left yet.
+  await page.locator('.title-input').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('口');
+  await page.reload();
+  await expect(page.locator('.title-input')).toHaveText('月光港口');
+  expect(await page.evaluate(() => localStorage.getItem('eyes.unwritten'))).toBeNull();
+});

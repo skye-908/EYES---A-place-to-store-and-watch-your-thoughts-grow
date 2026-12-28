@@ -5,6 +5,7 @@ import { stable, stampChanges } from '../lib/merge';
 import { dayKey, textLength, readChars } from '../lib/activity';
 import { db, getMeta, setMeta } from './db';
 import { saveVersion, versionSig } from './versions';
+import { missing, onItsWay, takeUnwritten } from './unwritten';
 import { allBlockIds, allBlocks, markTemplateBlocks, templateByBlocks } from '../lib/blocks';
 import { withoutLaterMarks } from '../lib/sanitize';
 import { removeTemplateCopies } from '../lib/templateCleanup';
@@ -189,6 +190,20 @@ async function defaultTemplate(typeIdValue: Id): Promise<EyesObject | undefined>
 
 /** `change`: what to set, or worked out from the object as it is when it is written. */
 export async function updateObject(id: Id, change: Partial<EyesObject> | ((cur: EyesObject) => Partial<EyesObject> | null)): Promise<void> {
+  const arrived = typeof change === 'function' ? undefined : onItsWay(id, change);
+  try {
+    await writeObject(id, change, arrived);
+  } finally {
+    arrived?.();
+  }
+}
+
+/** The last words typed before the app went away, if they did not get into their pages (see ./unwritten). */
+export async function restoreUnwritten(): Promise<void> {
+  for (const [id, notes] of takeUnwritten()) await updateObject(id, (cur) => missing(cur, notes));
+}
+
+async function writeObject(id: Id, change: Parameters<typeof updateObject>[1], arrived?: () => void): Promise<void> {
   const dev = await getDeviceId();
   // Read and write in one transaction: two updates of one object at once (an edit and
   // the 編輯紀錄 count on the home page) must not overwrite each other.
@@ -204,6 +219,7 @@ export async function updateObject(id: Id, change: Partial<EyesObject> | ((cur: 
     await db.objects.put(next);
     return { cur, next, patch };
   });
+  arrived?.();
   if (!done) return;
   const { cur, next, patch } = done;
   // 版本記錄: the page as it was before this edit (at most every 10 minutes).

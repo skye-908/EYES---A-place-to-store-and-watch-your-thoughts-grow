@@ -59,6 +59,23 @@ interface TabsState {
   closeOthers: (id: string) => void;
 }
 
+/**
+ * The saved tabs as the app starts at `current` (always 首頁, but for a window loaded again
+ * in a browser). The page that was open keeps its tab, with what was before it: 首頁 gets
+ * a tab of its own, or the one it has.
+ */
+export function openedAt(saved: Tab[], activeId: string, current: string): { tabs: Tab[]; activeId: string } {
+  const was = saved.find((t) => t.id === activeId) ?? saved[0];
+  if (was.hash === current && current !== '#/') return { tabs: saved, activeId: was.id };
+  const there = was.hash === current ? was : saved.find((t) => t.hash === current);
+  const now: Tab = { id: there?.id ?? newId('tab'), hash: current, scroll: 0 };
+  if (there) return { tabs: saved.map((t) => (t === there ? now : t)), activeId: now.id };
+  // The same page left open time after time is one tab, not one for each start.
+  const tabs = saved.filter((t) => t === was || t.hash !== was.hash);
+  tabs.splice(tabs.indexOf(was) + 1, 0, now);
+  return { tabs, activeId: now.id };
+}
+
 const KEY = 'eyes.tabs';
 export const norm = (h: string) => (h && h !== '#' ? h : '#/');
 
@@ -68,15 +85,7 @@ function load(): { tabs: Tab[]; activeId: string } {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null') as { tabs: Tab[]; activeId: string } | null;
     if (raw && Array.isArray(raw.tabs) && raw.tabs.length) {
       const tabs = raw.tabs.filter((t) => t && typeof t.id === 'string' && typeof t.hash === 'string');
-      const active = tabs.find((t) => t.id === raw.activeId) ?? tabs[0];
-      if (active) {
-        // The address the app was opened at wins over the saved one.
-        // (Only the window loaded again: what was before is still before.)
-        if (active.hash !== current || current === '#/') active.back = active.below = [];
-        active.path = stepPath(pathOf(active), current);
-        active.hash = current;
-        return { tabs, activeId: active.id };
-      }
+      if (tabs.length) return openedAt(tabs, raw.activeId, current);
     }
   } catch {
     /* ignore broken data */

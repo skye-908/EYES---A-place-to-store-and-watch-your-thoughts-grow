@@ -790,33 +790,54 @@ export function Settings() {
             </div>
             <p className="muted small">{tx('標題 1 的文字後方加上一道顏色（跟著文字顏色），只在文字底下，換行也跟著。')}</p>
 
-            <h3 className="settings-sub">{tx('動畫')}</h3>
+            <h3 className="settings-sub">{tx('介面風格')}</h3>
+            <div className="seg small motion-style" role="group" aria-label={tx('介面風格')}>
+              {(
+                [
+                  ['smooth', tx('俐落流暢')],
+                  ['terminal', tx('終端機')],
+                  ['hud', tx('未來科技')],
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} className={motionStyle === k ? 'on' : ''} aria-pressed={motionStyle === k} onClick={() => {
+                  // Chosen: the page shows itself once more, in that style.
+                  setMotionStyle(k);
+                  relook(null, () => undefined, 'page');
+                  decode();
+                }}>
+                  {label}
+                </button>
+              ))}
+              <TabInk />
+            </div>
+            {/* How a page is written in it. */}
+            <div className="style-sample" aria-hidden="true">
+              <div className="block-row t-h1 sec sec-start">
+                <div className="editable b-h1">{tx('標題 1')}</div>
+              </div>
+              <div className="block-row t-h2 sec">
+                <div className="editable b-h2">{tx('標題 2')}</div>
+              </div>
+              <div className="block-row t-quote sec">
+                <div className="editable b-quote">{tx('引言')}</div>
+              </div>
+              <div className="block-row t-bullet sec sec-end">
+                <div className="block-line">
+                  <span className="marker bullet">•</span>
+                  <div className="editable">
+                    {tx('正在寫的字')}
+                    <span className="writing-caret" data-beat="a">
+                      <i />
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p className="muted small">{tx('開場與換頁的動畫、寫字時的游標、首頁的樣子，以及內文的標題、引言、提示框、清單與分隔線，都會跟著風格改變。只影響外觀，不會改動內容。')}</p>
             <label className="check-line">
               <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> {tx('介面動畫')}
             </label>
-            {motion && (
-              <div className="seg small motion-style" role="group" aria-label={tx('動畫風格')}>
-                {(
-                  [
-                    ['smooth', tx('俐落流暢')],
-                    ['terminal', tx('終端機')],
-                    ['hud', tx('未來科技')],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button key={k} className={motionStyle === k ? 'on' : ''} aria-pressed={motionStyle === k} onClick={() => {
-                    // Chosen: the page shows itself once more, in that style.
-                    setMotionStyle(k);
-                    relook(null, () => undefined, 'page');
-                    decode();
-                  }}>
-                    {label}
-                  </button>
-                ))}
-                <TabInk />
-              </div>
-            )}
-            {motion && <p className="muted small">{tx('俐落流暢：卡片展開成頁面，清單依序進場。終端機：畫面逐行掃描、逐格顯示。未來科技：像遊戲開場，穿過眼睛進入，光刃切換頁面，文字解碼顯現。')}</p>}
-            <p className="muted small">{tx('頁面切換、對話框、按鈕與新區塊的動畫。系統設定為「減少動態效果」時會自動關閉。')}</p>
+            <p className="muted small">{tx('頁面切換、對話框、按鈕與新區塊的動畫。關閉後仍保留所選風格的樣式。系統設定為「減少動態效果」時會自動關閉。')}</p>
           </section>
 
           <section className="settings-card">

@@ -362,7 +362,16 @@ function PlainEditable({
     dirty.current = false;
     saveRef.current((last.current ?? '').replace(/\s+/g, ' ').trim());
   };
-  useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Also when the app is closed, loaded again or put in the background.
+  useEffect(() => {
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', flush);
+      flush();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div
       ref={ref}

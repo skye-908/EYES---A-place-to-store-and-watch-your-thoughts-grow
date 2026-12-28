@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { cleanTemplateCopies, ensureFirstSpace, relinkTemplates } from './db/repo';
+import { cleanTemplateCopies, ensureFirstSpace, relinkTemplates, restoreUnwritten } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
 import { backButton, comingBack, navigate, openObject, routeHash, useRoute } from './state/router';
@@ -46,6 +46,7 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
+      await restoreUnwritten().catch(() => undefined);
       const first = await ensureFirstSpace();
       const current = spaceId ? await db.spaces.get(spaceId) : undefined;
       if (!current || current.deletedAt) setSpace(first.id);
@@ -127,7 +128,7 @@ function SplashOut() {
   }, []);
   useEffect(() => {
     if (phase === 'fade') {
-      const b = setTimeout(() => setPhase('gone'), launch(overlay.current));
+      const b = setTimeout(() => setPhase('gone'), launch(overlay.current, !skipTitle));
       return () => clearTimeout(b);
     }
     if (phase !== 'title') return;
@@ -150,6 +151,14 @@ function SplashOut() {
       onPointerDown={title ? () => setPhase('fade') : undefined}
     >
       <SplashArt welcome={title ? tx('歡迎回來，{0}', space.space.name || tx('我的空間')) : undefined} />
+      {title && phase === 'fade' && (
+        // (終端機 starts up; motion.css shows this in that style alone.)
+        <div className="splash-log" aria-hidden="true">
+          <p>{tx('連接資料庫 “EYES”')}</p>
+          <p>{tx('讀取 {0} 個條目', space.all.length)}</p>
+          <p>{tx('繪製介面')}</p>
+        </div>
+      )}
       {title && <p className="splash-start">{lang === 'en' ? '-Press Start-' : tx('點按以開始')}</p>}
     </div>
   );

@@ -393,9 +393,9 @@ export function watchLeaving(): void {
   }).observe(document.body, { childList: true, subtree: true });
 }
 
-/** What the loading screen takes to go. 未來科技: its eye opens, one goes in through it, and the interface is put together behind (motion.css, `[data-launch]`). */
-export function launch(splash: HTMLElement | null): number {
-  if (!hud() || !motionOn() || !splash) return 350;
+/** How long the loading screen takes to go. From the title screen one goes in (motion.css, `[data-launch]`): 俐落流暢 lifts it like a sheet, 終端機 starts up and draws the interface line by line, 未來科技 goes through its eye. */
+export function launch(splash: HTMLElement | null, title: boolean): number {
+  if (!title || !motionOn() || !splash) return 350;
   const eye = splash.querySelector(".splash-eye")?.getBoundingClientRect();
   if (eye) {
     splash.style.setProperty("--eye-x", `${eye.left + eye.width / 2}px`);
@@ -405,7 +405,7 @@ export function launch(splash: HTMLElement | null): number {
   el.dataset.launch = "";
   setTimeout(() => delete el.dataset.launch, 2000);
   setTimeout(decode, 480);
-  return 1050;
+  return hud() ? 1050 : terminal() ? 1080 : 1000;
 }
 
 const HAN = "觀測世界線記錄連接解析同步展開軌跡座標";
