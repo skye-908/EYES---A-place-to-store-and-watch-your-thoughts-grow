@@ -72,7 +72,17 @@ if (!manifest.includes('.EyesPetService')) {
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" />$&`,
   );
   const need = ['RECEIVE_BOOT_COMPLETED', 'SYSTEM_ALERT_WINDOW', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE'].filter((p) => !manifest.includes(`"android.permission.${p}"`));
-  manifest = manifest.replace(/(<manifest[^>]*>)/, `$1${need.map((p) => `\n    <uses-permission android:name="android.permission.${p}" />`).join('')}`);
+  // Which app is in front (only when the person turns that on, in the phone's own setting for
+  // it), and what those with an icon on the home screen are called.
+  const watch = `
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" xmlns:tools="http://schemas.android.com/tools" tools:ignore="ProtectedPermissions" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>`;
+  manifest = manifest.replace(/(<manifest[^>]*>)/, `$1${need.map((p) => `\n    <uses-permission android:name="android.permission.${p}" />`).join('')}${watch}`);
   writeFileSync(manifestPath, manifest);
   console.log('Added the 桌寵 to the manifest.');
 }
@@ -147,6 +157,18 @@ const members = `
           }
         }
         next.remove("ask")
+        if (next.remove("askUsage") == true && !EyesPet.mayWatch(applicationContext)) {
+          val watch = android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS
+          try {
+            startActivity(Intent(watch, Uri.fromParts("package", packageName, null)))
+          } catch (e: Exception) {
+            try {
+              startActivity(Intent(watch))
+            } catch (e: Exception) {
+              // (A phone without that setting.)
+            }
+          }
+        }
         EyesPet.set(applicationContext, next)
       }
     }

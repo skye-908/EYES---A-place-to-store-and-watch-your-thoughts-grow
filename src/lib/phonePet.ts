@@ -2,12 +2,15 @@
 // (scripts/EyesPet.kt, scripts/android-pet.mjs). The bridge takes nothing, as any frame could
 // call it: sync() makes the app fetch what is wanted from here.
 import { create } from 'zustand';
+import type { OwnApp } from './petCues';
 import type { Says } from './petSays';
 import type { WidgetArt } from './widgetArt';
 
 export interface PhonePetStatus {
   /** The phone lets EYES show something over other apps. */
   allowed: boolean;
+  /** …and see which app is in front (使用情況存取權). */
+  usage?: boolean;
   /** The look of the picture it has, and which letters. */
   id: string;
   letters: string;
@@ -18,12 +21,18 @@ export interface PhonePetWant {
   on: boolean;
   /** Take the person to the phone's setting for it. */
   ask?: boolean;
+  /** …for seeing which app is in front. */
+  askUsage?: boolean;
   id: string;
   /** The frames (base64), when it has others. */
   sheet?: string;
   motion: boolean;
   /** 閒置時浮游. */
   drift: boolean;
+  /** It says things by itself; also by which app is in front; the apps put in a place. */
+  talk: boolean;
+  aware: boolean;
+  mine: OwnApp[];
   words: { title: string; text: string; ask: string; away: string; talk: string };
   /** What it can say by itself, with the app closed. */
   says?: Says & { colors: Record<'panel' | 'line' | 'text' | 'accent' | 'on', string> };

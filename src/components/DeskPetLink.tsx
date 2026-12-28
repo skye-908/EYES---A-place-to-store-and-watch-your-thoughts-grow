@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { lang, tx } from '../i18n';
 import { desk, hasDesk, hear, type DeskGo, type DeskLooks } from '../lib/desk';
 import { petSheetData } from '../lib/petSheet';
+import { cueLines } from '../lib/petCues';
 import type { Says } from '../lib/petSays';
 import { answerPhonePet, hasPhonePet, syncPhonePet, usePhoneSay, type PhonePetWant } from '../lib/phonePet';
 import { widgetArt, type WidgetArt } from '../lib/widgetArt';
@@ -37,16 +38,23 @@ function PhoneLink() {
   const motion = useUI((s) => s.motion);
   const id = `2|${theme}`;
   const drift = useUI((s) => s.petDrift);
-  const now = useRef({ out, motion, drift, id });
-  now.current = { out, motion, drift, id };
+  const speaks = useUI((s) => s.petTalk);
+  const aware = useUI((s) => s.petTalk && s.petAware);
+  const mine = useUI((s) => s.petApps);
+  const now = useRef({ out, motion, drift, id, speaks, aware, mine });
+  now.current = { out, motion, drift, id, speaks, aware, mine };
   const sheet = useRef({ id: '', data: '' });
   /** What it can say, and the letters for it. */
   const talk = useRef<{ says: PhonePetWant['says']; letters?: WidgetArt; say: string }>({ says: undefined, say: '' });
   /** Turned on just now: the phone's setting for it is opened once (`there`: it is on the screen). */
   const asking = useRef<'' | 'ask' | 'asked' | 'there'>('');
+  /** The same for the other one: which app is in front. */
+  const askingUse = useRef<'' | 'ask' | 'asked' | 'there'>('');
   useEffect(() => {
     const f = () => {
-      if (document.visibilityState === 'hidden' && asking.current === 'asked') asking.current = 'there';
+      if (document.visibilityState !== 'hidden') return;
+      if (asking.current === 'asked') asking.current = 'there';
+      if (askingUse.current === 'asked') askingUse.current = 'there';
     };
     document.addEventListener('visibilitychange', f);
     return () => document.removeEventListener('visibilitychange', f);
@@ -54,6 +62,9 @@ function PhoneLink() {
   const before = useRef(out);
   if (out !== before.current) asking.current = out ? 'ask' : '';
   before.current = out;
+  const beforeUse = useRef(aware);
+  if (aware !== beforeUse.current) askingUse.current = aware ? 'ask' : '';
+  beforeUse.current = aware;
 
   useEffect(
     () =>
@@ -66,9 +77,9 @@ function PhoneLink() {
             /* not a page */
           }
         }
-        const { out, motion, drift, id } = now.current;
+        const { out, motion, drift, id, speaks, aware, mine } = now.current;
         const words = { title: tx('EYES 桌寵'), text: tx('點桌寵聽它說話或問它；拖到下方的 ✕ 會先收起來，下次打開 EYES 再出現'), ask: tx('詢問 EYE-WIT'), away: tx('收起來'), talk: tx('詢問 EYE-WIT') };
-        const answer: PhonePetWant = { on: out, id, motion, drift, words };
+        const answer: PhonePetWant = { on: out, id, motion, drift, words, talk: speaks, aware: aware && s.usage === true, mine };
         if (!out) return answer;
         if (!s.allowed) {
           if (asking.current === 'ask') {
@@ -87,6 +98,17 @@ function PhoneLink() {
         asking.current = '';
         // Its picture in this look first.
         if (s.id !== id && sheet.current.id !== id) return null;
+        let askUsage = false;
+        if (aware && !s.usage) {
+          if (askingUse.current === 'ask') {
+            askingUse.current = 'asked';
+            askUsage = true;
+          } else if (askingUse.current !== 'asked' && document.visibilityState === 'visible')
+            setTimeout(() => {
+              useUI.getState().setPetAware(false);
+              useUI.getState().showToast(tx('手機還沒有允許 EYES 的「使用情況存取權」，桌寵看不到你在用什麼 App。'));
+            });
+        } else if (aware) askingUse.current = '';
         const { says, letters, say } = talk.current;
         talk.current.say = '';
         return {
@@ -95,6 +117,7 @@ function PhoneLink() {
           ...(says ? { says } : {}),
           ...(letters && letters.id !== s.letters ? { letters } : {}),
           ...(say ? { say } : {}),
+          ...(askUsage ? { askUsage } : {}),
         };
       }),
     [],
@@ -113,7 +136,7 @@ function PhoneLink() {
     return () => {
       on = false;
     };
-  }, [out, theme, motion, drift, id]);
+  }, [out, theme, motion, drift, id, speaks, aware, mine]);
   return out ? <PhoneSays talk={talk.current} /> : null;
 }
 
@@ -130,7 +153,7 @@ function PhoneSays({ talk }: { talk: { says: PhonePetWant['says']; letters?: Wid
     const send = async () => {
       const s = JSON.parse(text) as Says;
       const all = [...s.daily, ...s.later, ...s.shared].map((x) => x.text);
-      const letters = await widgetArt([...all, ...s.greet, ...s.back, tx('詢問 EYE-WIT'), '›', say], [], pixel, getComputedStyle(document.body).fontFamily, 'pet');
+      const letters = await widgetArt([...all, ...s.greet, ...s.back, ...cueLines(s.cues), tx('詢問 EYE-WIT'), '›', say], [], pixel, getComputedStyle(document.body).fontFamily, 'pet');
       if (old) return;
       const c = colorsNow(['panel', 'line-strong', 'text', 'solid', 'on-solid']);
       talk.says = { ...s, colors: { panel: c.panel, line: c['line-strong'], text: c.text, accent: c.solid, on: c['on-solid'] } };
@@ -153,7 +176,7 @@ function PhoneSays({ talk }: { talk: { says: PhonePetWant['says']; letters?: Wid
 
 function Link() {
   const out = useUI((s) => s.pet && s.petDesk);
-  const { theme, emojiStyle, font, motion, petDrift, spaceId } = useUI();
+  const { theme, emojiStyle, font, motion, petDrift, petTalk, petAware, petApps, spaceId } = useUI();
   useEffect(() => {
     desk('show', { on: out }).catch((e) => {
       if (!out) return;
@@ -162,8 +185,8 @@ function Link() {
     });
   }, [out]);
   useEffect(() => {
-    if (out) void desk('tell', { looks: { theme, emojiStyle, font, motion, petDrift, spaceId, lang } satisfies DeskLooks }).catch(() => undefined);
-  }, [out, theme, emojiStyle, font, motion, petDrift, spaceId]);
+    if (out) void desk('tell', { looks: { theme, emojiStyle, font, motion, petDrift, petTalk, petAware, petApps, spaceId, lang } satisfies DeskLooks }).catch(() => undefined);
+  }, [out, theme, emojiStyle, font, motion, petDrift, petTalk, petAware, petApps, spaceId]);
   useEffect(() => {
     // What is typed but not yet written (the same as when a page is left).
     const flush = () => window.dispatchEvent(new Event('pagehide'));

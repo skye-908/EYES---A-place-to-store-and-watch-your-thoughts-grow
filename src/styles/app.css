@@ -7576,6 +7576,24 @@ button.pet-say-text span {
 [data-motion='off'] .pet-say {
   animation: none;
 }
+.pet-apps {
+  display: grid;
+  gap: 8px;
+  max-width: 520px;
+  margin-top: 8px;
+}
+.pet-app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 9.5em) 64px;
+  align-items: center;
+  gap: 8px;
+}
+.pet-app .select-btn {
+  width: 100%;
+}
+.pet-app .icon-btn {
+  justify-self: center;
+}
 /* On the desktop, in a window of its own: nothing but the pet, and its talk beside it. */
 html.desk,
 .desk body {

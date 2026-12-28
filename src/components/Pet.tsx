@@ -4,7 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { create } from 'zustand';
 import { answer, type Answer, type Found, type Tie } from '../lib/ask';
 import type { Counted } from '../lib/stats';
-import { desk, hasDesk } from '../lib/desk';
+import { desk, hasDesk, sayOnDesk } from '../lib/desk';
+import { Alone, cuesOf, oneOf } from '../lib/petCues';
+import { short } from '../lib/petSays';
 import { hasPhonePet, sayOnPhone } from '../lib/phonePet';
 import { tx } from '../i18n';
 import { useBackClose } from '../state/backClose';
@@ -38,10 +40,13 @@ const standsOut = () => useUI.getState().petDesk && (hasDesk() || hasPhonePet())
 export function petSay(text: string): boolean {
   if (!useUI.getState().pet) return false;
   if (standsOut() && hasPhonePet()) sayOnPhone(text);
-  else if (!standsOut()) usePet.setState({ said: text });
-  else return false;
+  else if (standsOut()) sayOnDesk(text);
+  else usePet.setState({ said: text });
   return true;
 }
+let lastSaid = '';
+/** …one of these, another than last time. */
+export const petSayOne = (lines: string[]): boolean => petSay((lastSaid = oneOf(lines, lastSaid)));
 /** Ctrl J: ask it, wherever it is. */
 export const togglePet = () => {
   if (hasDesk() && useUI.getState().petDesk) void desk('tell', { looks: null });
@@ -93,11 +98,13 @@ export function Pet() {
 
 function PetOn() {
   const { open, setOpen, turns, said } = usePet();
+  const talks = useUI((s) => s.petTalk);
+  const cues = useOwnTalk(talks);
   const [spot, setSpot] = useState(savedSpot);
   const [, resized] = useState(0);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [walk, setWalk] = useState({ dx: 0, ms: 0, left: false });
-  const press = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const press = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean; woken: boolean } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -162,7 +169,7 @@ function PetOn() {
         onPointerDown={(e) => {
           if (e.button) return;
           const b = e.currentTarget.getBoundingClientRect();
-          press.current = { x: e.clientX, y: e.clientY, ox: e.clientX - b.left, oy: e.clientY - b.top, moved: false };
+          press.current = { x: e.clientX, y: e.clientY, ox: e.clientX - b.left, oy: e.clientY - b.top, moved: false, woken: Date.now() - wokeAt < 1500 };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
@@ -190,9 +197,12 @@ function PetOn() {
         }}
         onContextMenu={(e) => e.preventDefault()}
         onClick={() => {
-          const moved = press.current?.moved;
+          const { moved, woken } = press.current ?? {};
           press.current = null;
-          if (!moved) setOpen(!open);
+          if (moved) return;
+          // Poked with its eye closed.
+          if (woken && talks && !open) petSayOne(cues.wake);
+          else setOpen(!open);
         }}
       >
         <PetArt mood={mood} look={look} width={W} />
@@ -233,6 +243,8 @@ export function moodOf(open: boolean, turns: Turn[], searching: boolean): PetMoo
 }
 
 let asleepNow = false;
+let wokeAt = -Infinity;
+let touchedAt = Date.now();
 /** Nothing touched for a while (never while it is being talked to). */
 function useAsleep(open: boolean): boolean {
   const [asleep, setAsleep] = useState(false);
@@ -240,6 +252,8 @@ function useAsleep(open: boolean): boolean {
     let t: ReturnType<typeof setTimeout>;
     const wake = () => {
       clearTimeout(t);
+      touchedAt = Date.now();
+      if (asleepNow) wokeAt = touchedAt;
       asleepNow = false;
       setAsleep(false);
       if (open) return;
@@ -251,12 +265,32 @@ function useAsleep(open: boolean): boolean {
     wake();
     const events = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
     events.forEach((e) => window.addEventListener(e, wake, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', wake);
     return () => {
+      document.removeEventListener('visibilitychange', wake);
       clearTimeout(t);
       events.forEach((e) => window.removeEventListener(e, wake, { capture: true }));
     };
   }, [open]);
   return asleep;
+}
+
+/** Here in the app, when nothing is touched: a word as its eye closes, and now and then. */
+function useOwnTalk(on: boolean) {
+  const name = useSpace().space.name;
+  const cues = useMemo(() => cuesOf(short(name)), [name]);
+  useEffect(() => {
+    if (!on) return;
+    const alone = new Alone();
+    const t = setInterval(() => {
+      const { open, said } = usePet.getState();
+      if (document.hidden || open || said) return;
+      const what = alone.see(Date.now() - touchedAt, asleepNow, false, Date.now());
+      if (what) petSayOne(cues[what]);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [on, cues]);
+  return cues;
 }
 
 /** The eighth of a turn towards a point this far off; straight ahead for one near. */

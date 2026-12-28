@@ -1,6 +1,7 @@
 import { hasDesk } from '../lib/desk';
 import { GREETING_SLOTS, greetingComma, greetingFor, greetingSlot } from '../lib/greeting';
 import { hasPhonePet } from '../lib/phonePet';
+import { PetApps } from './PetApps';
 import { useEffect, useRef, useState } from 'react';
 import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, addTasksToHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
@@ -604,7 +605,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, setPet, petDesk, setPetDesk, petDrift, setPetDrift, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, setPet, petDesk, setPetDesk, petDrift, setPetDrift, petTalk, setPetTalk, petAware, setPetAware, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const arriving = useArrive();
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -822,6 +823,14 @@ export function Settings() {
               <input type="checkbox" checked={pet} onChange={(e) => setPet(e.target.checked)} /> {tx('顯示桌寵')}
             </label>
             <p className="muted small">{tx('點一下就能問它某樣東西在哪裡、跟什麼有關，拖拽可以換位置。它只搜尋這台裝置上的資料，不需要網路。')}</p>
+            {pet && (
+              <>
+                <label className="check-line">
+                  <input type="checkbox" checked={petTalk} onChange={(e) => setPetTalk(e.target.checked)} /> {tx('自己說話')}
+                </label>
+                <p className="muted small">{tx('打開 EYES、待了一陣子、勾完任務，或是閒置打瞌睡時，桌寵會說一句話，10 秒後消失。')}</p>
+              </>
+            )}
             {hasPhonePet() && (
               <>
                 <label className="check-line">
@@ -844,6 +853,21 @@ export function Settings() {
                   <input type="checkbox" checked={petDrift && motion} disabled={!motion} onChange={(e) => setPetDrift(e.target.checked)} /> {tx('閒置時浮游')}
                 </label>
                 <p className="muted small">{tx('5 分鐘沒有操作時，桌寵會在螢幕上慢慢移動，一有動作就回到原位。需要開啟「介面動畫」。看全螢幕影片或玩遊戲時，桌寵會自動躲起來。')}</p>
+                <label className="check-line">
+                  <input type="checkbox" checked={petTalk && petAware} disabled={!petTalk} onChange={(e) => setPetAware(e.target.checked)} /> {tx('依正在用的 App 說話')}
+                </label>
+                <p className="muted small">
+                  {tx('打開或久待社交媒體、遊戲、地圖、相簿、筆記等 App 時，桌寵會說對應的話。它只看最前面的 App 是哪一個，不讀畫面內容，不記錄也不上傳。')}{' '}
+                  {hasPhonePet()
+                    ? tx('第一次開啟時，請在手機設定裡允許 EYES 的「使用情況存取權」。如果那裡的開關按不了，請到手機設定 › 應用程式 › EYES › 右上角選單 › 允許受限制的設定。')
+                    : tx('在瀏覽器裡，它看的是視窗標題上的網站名稱。')}
+                </p>
+                {petTalk && petAware && (
+                  <>
+                    <p className="muted small">{tx('認不出來的 App 可以自己加：輸入 App 名稱，再選它的分類。')}</p>
+                    <PetApps />
+                  </>
+                )}
               </>
             )}
           </section>

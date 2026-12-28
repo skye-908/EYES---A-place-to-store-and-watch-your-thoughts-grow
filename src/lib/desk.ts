@@ -1,5 +1,6 @@
 // The 桌寵 on the desktop: what its window and the main one say to each other
 // (src-tauri/src/desk_pet.rs).
+import type { OwnApp } from './petCues';
 import type { SayGo } from './petSays';
 import { isTauri } from './platform';
 
@@ -10,6 +11,11 @@ export async function desk<T = void>(cmd: string, args?: Record<string, unknown>
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<T>(`desk_pet_${cmd}`, args);
 }
+
+/** Have the pet on the desktop say something. */
+export const sayOnDesk = (text: string): void => {
+  void import('@tauri-apps/api/event').then(({ emitTo }) => emitTo('pet', 'desk-say', text)).catch(() => undefined);
+};
 
 /** Hear an event until the returned function is called. */
 export function hear<T>(event: string, f: (x: T) => void): () => void {
@@ -35,6 +41,9 @@ export interface DeskLooks {
   font: string;
   motion: boolean;
   petDrift: boolean;
+  petTalk: boolean;
+  petAware: boolean;
+  petApps: OwnApp[];
   spaceId: string | null;
   lang: string;
 }

@@ -201,6 +201,20 @@ pub fn desk_pet_rest(app: AppHandle, desk: State<'_, Desk>) -> (Option<f64>, boo
     }
 }
 
+/// The program in front (its path) and its window's title; both empty for EYES itself, where
+/// there is none, or where the system does not tell. Only looked at (src/lib/petCues.ts).
+#[tauri::command]
+pub fn desk_pet_front() -> (String, String) {
+    #[cfg(windows)]
+    {
+        system::front().unwrap_or_default()
+    }
+    #[cfg(not(windows))]
+    {
+        Default::default()
+    }
+}
+
 /// Not in the way of what fills the screen: the page draws nothing, and clicks go through.
 #[tauri::command]
 pub fn desk_pet_shy(app: AppHandle, on: bool) -> Result<(), String> {
@@ -240,11 +254,16 @@ mod system {
         fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
         fn GetWindowLongW(window: *mut c_void, index: i32) -> i32;
         fn IsZoomed(window: *mut c_void) -> i32;
+        fn GetWindowTextW(window: *mut c_void, text: *mut u16, room: i32) -> i32;
+        fn GetWindowThreadProcessId(window: *mut c_void, process: *mut u32) -> u32;
         fn GetClassNameW(window: *mut c_void, name: *mut u16, room: i32) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
         fn GetTickCount() -> u32;
+        fn OpenProcess(access: u32, inherit: i32, process: u32) -> *mut c_void;
+        fn QueryFullProcessImageNameW(process: *mut c_void, flags: u32, name: *mut u16, room: *mut u32) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
     }
     #[link(name = "wtsapi32")]
     extern "system" {
@@ -283,6 +302,34 @@ mod system {
             let screen = (m.all[0], m.all[1], m.all[2], m.all[3]);
             let titled = GetWindowLongW(w, STYLE) & CAPTION == CAPTION;
             super::fills((r[0], r[1], r[2], r[3]), screen, IsZoomed(w) != 0, titled).then_some(screen)
+        }
+    }
+
+    /// The path of the program in front, and its window's title.
+    pub fn front() -> Option<(String, String)> {
+        const QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+        // SAFETY: the window and its process are only asked about, into buffers of the size
+        // given; the handle is closed.
+        unsafe {
+            let w = GetForegroundWindow();
+            let mut id = 0u32;
+            if w.is_null() || GetWindowThreadProcessId(w, &mut id) == 0 || id == std::process::id() {
+                return None;
+            }
+            let process = OpenProcess(QUERY_LIMITED_INFORMATION, 0, id);
+            if process.is_null() {
+                return None;
+            }
+            let mut path = [0u16; 1024];
+            let mut n = path.len() as u32;
+            let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut n) != 0;
+            CloseHandle(process);
+            if !ok {
+                return None;
+            }
+            let mut title = [0u16; 512];
+            let t = GetWindowTextW(w, title.as_mut_ptr(), title.len() as i32).max(0) as usize;
+            Some((String::from_utf16_lossy(&path[..(n as usize).min(path.len())]), String::from_utf16_lossy(&title[..t])))
         }
     }
 
@@ -363,14 +410,33 @@ pub fn desk_pet_step(app: AppHandle, desk: State<'_, Desk>, dx: f64) -> Result<b
     Ok(to == at.0 + step)
 }
 
+/// As much of a step as keeps a window of this size on the screen (never away from it, where
+/// it already stands a little over the edge).
+fn carried(area: Area, at: (i32, i32), size: (i32, i32), step: (i32, i32)) -> (i32, i32) {
+    let along = |from: i32, len: i32, lo: i32, hi: i32, by: i32| {
+        if (by < 0 && from + by < lo) || (by > 0 && from + len + by > hi) { 0 } else { by }
+    };
+    (along(at.0, size.0, area.0, area.2, step.0), along(at.1, size.1, area.1, area.3, step.1))
+}
+
 /// Adrift: a little way over the screen; false at its edge.
 #[tauri::command]
 pub fn desk_pet_float(app: AppHandle, desk: State<'_, Desk>, dx: f64, dy: f64) -> Result<bool, String> {
-    if desk.open.load(Ordering::Relaxed) {
-        return Ok(false);
-    }
     let w = pet(&app)?;
-    let (at, off) = stands(&w, desk.shut.lock().unwrap().room)?;
+    let mut shut = desk.shut.lock().unwrap();
+    if desk.open.load(Ordering::Relaxed) {
+        // It is saying something: the whole window goes along.
+        let (p, s) = (w.outer_position().map_err(err)?, w.outer_size().map_err(err)?);
+        let Some((area, scale)) = screen_at(&screens(&w), shut.at.0, shut.at.1) else {
+            return Ok(false);
+        };
+        desk.origin.lock().unwrap().get_or_insert(shut.at);
+        let by = carried(area, (p.x, p.y), (s.width as i32, s.height as i32), ((dx * scale).round() as i32, (dy * scale).round() as i32));
+        w.set_position(PhysicalPosition::new(p.x + by.0, p.y + by.1)).map_err(err)?;
+        shut.at = (shut.at.0 + by.0, shut.at.1 + by.1);
+        return Ok(by == ((dx * scale).round() as i32, (dy * scale).round() as i32));
+    }
+    let (at, off) = stands(&w, shut.room)?;
     let Some((area, scale)) = screen_at(&screens(&w), at.0, at.1) else {
         return Ok(false);
     };
@@ -614,6 +680,12 @@ mod tests {
         assert!(!fills((-8, -8, 1928, 1088), screen, true, true));
         assert!(!fills((100, 100, 900, 700), screen, false, true));
         assert!(!fills(screen, (1920, 0, 3840, 1080), false, false));
+    }
+    #[test]
+    fn is_carried_along_only_as_far_as_the_edge() {
+        assert_eq!(carried(SCREEN, (100, 100), (396, 270), (2, -1)), (2, -1));
+        assert_eq!(carried(SCREEN, (1524, 0), (396, 270), (1, -1)), (0, 0));
+        assert_eq!(carried(SCREEN, (1530, -4), (396, 270), (-1, 1)), (-1, 1));
     }
     #[test]
     fn finds_its_way_back() {

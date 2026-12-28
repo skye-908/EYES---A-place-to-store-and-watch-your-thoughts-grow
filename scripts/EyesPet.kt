@@ -2,17 +2,21 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
+import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -30,6 +34,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
@@ -100,6 +105,28 @@ object EyesPet {
 
   fun allowed(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
+  /** 使用情況存取權: it may know which app is in front. */
+  @Suppress("DEPRECATION")
+  fun mayWatch(ctx: Context): Boolean = try {
+    val ops = ctx.getSystemService(AppOpsManager::class.java)
+    val op = AppOpsManager.OPSTR_GET_USAGE_STATS
+    val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(op, Process.myUid(), ctx.packageName) else ops.checkOpNoThrow(op, Process.myUid(), ctx.packageName)
+    mode == AppOpsManager.MODE_ALLOWED
+  } catch (e: Exception) {
+    false
+  }
+
+  /** Tasks were ticked in the widget: a word for it (once, for several in a row). */
+  fun cheer(ctx: Context) {
+    val want = wanted(ctx) ?: return
+    val now = SystemClock.elapsedRealtime()
+    if (!want.optBoolean("on") || !want.optBoolean("talk", true) || away(ctx).exists() || (cheered > 0 && now - cheered < 20_000)) return
+    val line = EyesSays.line(want.optJSONObject("says")?.optJSONObject("cues")?.optJSONArray("done")) ?: return
+    cheered = now
+    start(ctx, line)
+  }
+  private var cheered = 0L
+
   /** What the app wants; null before the first time. */
   fun wanted(ctx: Context): JSONObject? = try {
     JSONObject(config(ctx).readText())
@@ -149,7 +176,7 @@ object EyesPet {
     }
   }
 
-  fun status(ctx: Context): JSONObject = JSONObject().put("allowed", allowed(ctx)).put("id", look(ctx)).put("letters", wanted(ctx)?.optString("letters") ?: "")
+  fun status(ctx: Context): JSONObject = JSONObject().put("allowed", allowed(ctx)).put("usage", mayWatch(ctx)).put("id", look(ctx)).put("letters", wanted(ctx)?.optString("letters") ?: "")
 
   /** EYES itself is what is on the screen. (The pet is in a process of its own.) */
   fun inside(ctx: Context): Boolean = try {
@@ -200,6 +227,8 @@ object EyesSays {
     val greet = lines(says.optJSONArray("greet")).getOrNull(if (hour < 5) 0 else if (hour < 12) 1 else if (hour < 18) 2 else 3)
     return one(listOf(daily.map(::say), each(says.optJSONArray("later")).map(::say), each(says.optJSONArray("shared")).map(::say), listOfNotNull(greet).map { Say(it, null) }))
   }
+  /** One of these, another than last time if there is one. */
+  fun line(a: JSONArray?): String? = one(listOf(lines(a).map { Say(it, null) }))?.text
   fun back(says: JSONObject): Say? = one(listOf(lines(says.optJSONArray("back")).map { Say(it, null) }))
 
   /** One of the kinds there is something of, then one of it; another than last time if there is one. */
@@ -210,6 +239,101 @@ object EyesSays {
     val any = { n: Int -> (random() * n).toInt().coerceIn(0, n - 1) }
     val kind = from[any(from.size)]
     return kind[any(kind.size)].also { last = it.text }
+  }
+}
+
+/**
+ * When it says something of the app in front: the same as `Watcher` in src/lib/petCues.ts, by
+ * the table the page handed over. Nothing of what it sees is kept.
+ */
+class EyesCues(private val random: () -> Float = { Random.nextFloat() }) {
+  class Cue(o: JSONObject) {
+    val id: String = o.optString("id")
+    val place: String = o.optString("place")
+    val after = (o.optDouble("after", 0.0) * MIN).toLong()
+    val every = o.optBoolean("every")
+    val chance = o.optDouble("chance", 1.0).toFloat()
+    val rest = (o.optDouble("rest", 0.0) * MIN).toLong()
+    val over = o.optBoolean("over")
+    val lines: JSONArray? = o.optJSONArray("lines")
+  }
+  private class Visit(var last: Long) {
+    var front = 0L
+    var opened = false
+    val fired = HashMap<String, Int>()
+  }
+
+  private var cues = emptyList<Cue>()
+  private var places = emptyList<JSONObject>()
+  private var mine = emptyList<JSONObject>()
+  private var at: String? = null
+  private var asked = 0L
+  private val visits = HashMap<String, Visit>()
+  private val said = HashMap<String, Long>()
+  private var due: Pair<Cue, Long>? = null
+  val table get() = cues.isNotEmpty()
+
+  private fun each(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+  private fun has(a: JSONArray?, s: String) = a != null && (0 until a.length()).any { a.optString(it) == s }
+  fun use(table: JSONObject?, own: JSONArray?) {
+    cues = each(table?.optJSONArray("cues")).map(::Cue)
+    places = each(table?.optJSONArray("places"))
+    mine = each(own)
+  }
+
+  /** Where someone is in this app, called so on the phone; null: nowhere there is a word for. */
+  fun placeOf(app: String, name: String, game: Boolean): String? {
+    val n = name.trim().lowercase(Locale.ROOT)
+    mine.firstOrNull { val m = it.optString("name").trim().lowercase(Locale.ROOT); m.isNotEmpty() && n.contains(m) }?.let { return it.optString("place") }
+    return places.firstOrNull { has(it.optJSONArray("apps"), app) }?.optString("id")
+      ?: places.firstOrNull { has(it.optJSONArray("names"), n) }?.optString("id")
+      ?: if (game) "game" else null
+  }
+  /** Not the place for idle talk (at the wheel). */
+  fun hush(): Boolean = places.any { it.optString("id") == at && it.optBoolean("hush") }
+
+  /** `free`: it could say this one now; if not, it is kept for a while. */
+  fun see(place: String?, now: Long, free: (Cue) -> Boolean): Cue? {
+    if (now - asked > MIN) at = null
+    val same = place != null && place == at
+    val passed = if (same) now - asked else 0
+    at = place
+    asked = now
+    if (!same) due = null
+    if (place == null) return null
+    val away = (places.firstOrNull { it.optString("id") == place }?.optDouble("away", 0.0) ?: 0.0) * MIN
+    var v = visits[place]
+    if (v == null || (!same && now - v.last > away)) v = Visit(now).also { visits[place] = it }
+    v.last = now
+    v.front += passed
+    // (Seen twice: not one that is only passed on the way to another.)
+    if (same) {
+      for (c in cues) {
+        if (c.place != place) continue
+        val n = v.fired[c.id] ?: 0
+        if (if (c.after > 0) (n > 0 && !c.every) || v.front < c.after * (n + 1) else v.opened) continue
+        if (c.after > 0) v.fired[c.id] = n + 1
+        val before = said[c.id]
+        if ((before != null && now - before < c.rest) || random() >= c.chance) continue
+        due = c to now
+      }
+      v.opened = true
+    }
+    val (c, since) = due ?: return null
+    if (c.after == 0L && now - since > LATE) {
+      due = null
+      return null
+    }
+    if (!free(c)) return null
+    due = null
+    said[c.id] = now
+    return c
+  }
+
+  companion object {
+    const val MIN = 60_000L
+    /** What is said on opening something is not said later than this. */
+    const val LATE = 30_000L
   }
 }
 
@@ -353,6 +477,9 @@ class EyesPetService : Service() {
   private var asked = false
   private var motion = true
   private var drifts = true
+  /** It says things by itself; also by which app is in front. */
+  private var talks = true
+  private var aware = false
   /** Of the bubble, and what is not about its moving (see `calm`). */
   private val talk = Handler(Looper.getMainLooper())
   private var says: JSONObject? = null
@@ -450,9 +577,11 @@ class EyesPetService : Service() {
   /** Its panel is open; something fills the screen (a video, a game). */
   private var panel = false
   private var full = false
+  /** It is saying something over that all the same: then a touch goes through it. */
+  private var over = false
   private fun hide() {
     val v = eye ?: return
-    val yes = panel || full
+    val yes = panel || (full && !over)
     if (yes == (v.visibility != View.VISIBLE)) return
     if (yes) hush()
     v.visibility = if (yes) View.INVISIBLE else View.VISIBLE
@@ -484,6 +613,7 @@ class EyesPetService : Service() {
       awake = intent.action == Intent.ACTION_SCREEN_ON
       if (!awake) hush()
       calm.run()
+      look()
     }
   }
   private var awake = true
@@ -497,8 +627,11 @@ class EyesPetService : Service() {
     } ?: return false
     motion = want.optBoolean("motion", true) && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
     drifts = want.optBoolean("drift", true)
+    talks = want.optBoolean("talk", true)
+    aware = talks && want.optBoolean("aware")
     words = want.optJSONObject("words") ?: JSONObject()
     says = want.optJSONObject("says")
+    cues.use(says?.optJSONObject("cues"), want.optJSONArray("mine"))
     want.optString("letters").let { id -> if (id.isNotEmpty() && id != letters?.id) letters = EyesArt.read(EyesPet.letters(this), id) }
     val had = eye
     val v = had ?: EyesPetView(this)
@@ -528,6 +661,7 @@ class EyesPetService : Service() {
       registerReceiver(screen, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) })
     }
     calm.run()
+    look()
     return true
   }
 
@@ -604,6 +738,8 @@ class EyesPetService : Service() {
     p.y = y.coerceIn(0, maxOf(0, h - p.height))
     try {
       windows.updateViewLayout(v, p)
+      // (What it says to itself goes with it.)
+      bubble?.let { b -> windows.updateViewLayout(b, beside(p, b.layoutParams as WindowManager.LayoutParams)) }
     } catch (e: Exception) {
       // (Being put away.)
     }
@@ -637,12 +773,40 @@ class EyesPetService : Service() {
         again(40_000L + Random.nextLong(70_000))
       } else {
         v.feel("sleep")
+        val now = SystemClock.elapsedRealtime()
+        if (!slept && (dozed == 0L || now - dozed > 600_000)) {
+          dozed = now
+          mutter("sleep")
+        }
+        slept = true
         again(30_000L + Random.nextLong(45_000))
       }
     }
     private fun again(ms: Long) {
       main.postDelayed(this, ms)
     }
+  }
+  /** Since something was last touched: it has slept, it has drifted. */
+  private var slept = false
+  private var drifted = false
+  /** When it last said so. */
+  private var dozed = 0L
+  /** A word now and then, when nothing happens. */
+  private val bored = object : Runnable {
+    override fun run() {
+      val v = eye ?: return
+      if (v.mood == "sleep" || bubble != null) return again(20_000)
+      mutter("idle")
+      again(900_000L + Random.nextLong(600_000))
+    }
+    private fun again(ms: Long) {
+      main.postDelayed(this, ms)
+    }
+  }
+  /** To itself: it goes on with what it does. */
+  private fun mutter(what: String) {
+    if (!talks || bubble != null || cues.hush()) return
+    EyesSays.line(says?.optJSONObject("cues")?.optJSONArray(what))?.let { say(EyesSays.Say(it, null), soft = true) }
   }
   private val stroll = object : Runnable {
     override fun run() {
@@ -702,6 +866,10 @@ class EyesPetService : Service() {
       val far = DRIFT * resources.displayMetrics.density * minOf(200L, now - before) / 1000f
       before = now
       if (v.mood != "sleep") {
+        if (!drifted) {
+          drifted = true
+          mutter("drift")
+        }
         way += (Random.nextDouble() - 0.5) * 0.1
         x += (cos(way) * far).toFloat()
         y += (sin(way) * far).toFloat()
@@ -721,6 +889,8 @@ class EyesPetService : Service() {
   /** Something was touched, or it was: awake, back in its place, and from now on by itself again. */
   private val calm: Runnable = Runnable {
     main.removeCallbacksAndMessages(null)
+    slept = false
+    drifted = false
     val v = eye ?: return@Runnable
     v.run(calling)
     v.feel("idle")
@@ -737,6 +907,7 @@ class EyesPetService : Service() {
     alone()
   }
   private fun alone() {
+    if (talks) main.postDelayed(bored, 240_000L + Random.nextLong(300_000))
     if (!motion) return
     main.postDelayed(rest, 60_000L + Random.nextLong(60_000))
     main.postDelayed(stroll, pause())
@@ -752,10 +923,39 @@ class EyesPetService : Service() {
     calm.run()
   }
 
-  private fun say(what: EyesSays.Say) {
+  /** The end of what it said to itself: it goes on resting. */
+  private val done = Runnable { hush() }
+
+  /** Beside the pet: over it, or under where there is no room; its end at the pet's. */
+  private fun beside(p: WindowManager.LayoutParams, l: WindowManager.LayoutParams): WindowManager.LayoutParams {
+    val w = room().first
+    val over = p.y - l.height
+    l.x = (if (p.x + p.width / 2 > w / 2) p.x + p.width - dp(PAD) - l.width else p.x + dp(PAD)).coerceIn(0, maxOf(0, w - l.width))
+    l.y = if (over >= 0) over else p.y + p.height
+    return l
+  }
+
+  /** Something fills the screen, or is about to: it shows itself for a moment, and takes no touch. */
+  private fun peek(on: Boolean) {
+    if (over == on) return
+    over = on
+    val p = at
+    if (p != null) {
+      val through = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+      p.flags = if (on) p.flags or through else p.flags and through.inv()
+      p.alpha = if (on) THROUGH else 1f
+      move(p.x, p.y)
+    }
+    hide()
+  }
+
+  /** `soft`: to itself, it goes on resting; `above`: also over what fills the screen. */
+  private fun say(what: EyesSays.Say, soft: Boolean = false, above: Boolean = false) {
     val p = at ?: return
-    if (!calling || held || what.text.isEmpty()) return
+    if (held || what.text.isEmpty()) return
     hush()
+    if (above) peek(true)
+    if (!calling) return peek(false)
     val word = words.optString("talk").ifEmpty { "?" }
     val c = says?.optJSONObject("colors")
     val (w, h) = room()
@@ -769,23 +969,21 @@ class EyesPetService : Service() {
       what.to?.let { to -> { quiet.run(); open(to) } },
     ) { quiet.run(); ask() }
     b.measure(View.MeasureSpec.makeMeasureSpec(w - dp(16), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST))
-    val l = layout(b.measuredWidth, b.measuredHeight, WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
-    // Over it, or under where there is no room; its end at the pet's.
-    val over = p.y - l.height
-    l.x = (if (p.x + p.width / 2 > w / 2) p.x + p.width - dp(PAD) - l.width else p.x + dp(PAD)).coerceIn(0, maxOf(0, w - l.width))
-    l.y = if (over >= 0) over else p.y + p.height
-    b.setOnTouchListener { _, e ->
+    val l = beside(p, layout(b.measuredWidth, b.measuredHeight, if (above) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH))
+    // (More solid than this, and the phone does not let a touch through to the app under it.)
+    if (above) l.alpha = THROUGH
+    if (!above) b.setOnTouchListener { _, e ->
       if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) quiet.run()
       false
     }
     try {
       windows.addView(b, l)
     } catch (e: Exception) {
-      return
+      return peek(false)
     }
     bubble = b
-    calm.run()
-    talk.postDelayed(quiet, SAY_MS)
+    if (!soft) calm.run()
+    talk.postDelayed(if (soft) done else quiet, if (above) PEEK_MS else SAY_MS)
   }
 
   private fun hush() {
@@ -793,7 +991,70 @@ class EyesPetService : Service() {
     bubble = null
     hushed = SystemClock.uptimeMillis()
     talk.removeCallbacks(quiet)
+    talk.removeCallbacks(done)
     drop(b)
+    peek(false)
+  }
+
+  // ---- which app is in front
+
+  private val cues = EyesCues()
+  private var front = ""
+  private var place: String? = null
+  private var since = 0L
+  private val looking = object : Runnable {
+    override fun run() {
+      if (!see()) return
+      talk.postDelayed(this, LOOK_MS)
+    }
+  }
+  /** Looks while it may, and the screen is on. */
+  private fun look() {
+    talk.removeCallbacks(looking)
+    if (eye != null && awake && aware && cues.table) talk.postDelayed(looking, 1000) else cues.see(null, clock()) { false }
+  }
+  internal var clock: () -> Long = System::currentTimeMillis
+
+  /** False when the phone no longer lets it. */
+  private fun see(): Boolean {
+    if (!EyesPet.mayWatch(this)) return false
+    val now = clock()
+    // (Told a little late at times: some of it once more. The first time, from further back.)
+    val last = try {
+      latest(if (since == 0L) now - 3_600_000 else since - 10_000, now)
+    } catch (e: Exception) {
+      null
+    }
+    since = now
+    if (last != null && last != front) {
+      front = last
+      place = where(last)
+    }
+    val c = cues.see(place, now) { c -> bubble == null && awake && !held && !panel && (calling || c.over) } ?: return true
+    EyesSays.line(c.lines)?.let { say(EyesSays.Say(it, null), above = c.over) }
+    return true
+  }
+  private fun latest(from: Long, to: Long): String? {
+    val all = getSystemService(UsageStatsManager::class.java).queryEvents(from, to) ?: return null
+    val e = UsageEvents.Event()
+    var app: String? = null
+    while (all.hasNextEvent()) {
+      all.getNextEvent(e)
+      // (ACTIVITY_RESUMED, as it is called from Android 10.)
+      if (e.eventType == 1) app = e.packageName
+    }
+    return app
+  }
+  @Suppress("DEPRECATION")
+  private fun where(app: String): String? {
+    if (app == packageName) return null
+    val info = try {
+      packageManager.getApplicationInfo(app, 0)
+    } catch (e: Exception) {
+      return cues.placeOf(app, "", false)
+    }
+    val game = (Build.VERSION.SDK_INT >= 26 && info.category == ApplicationInfo.CATEGORY_GAME) || (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+    return cues.placeOf(app, info.loadLabel(packageManager).toString(), game)
   }
 
   private fun open(to: JSONObject) {
@@ -814,8 +1075,12 @@ class EyesPetService : Service() {
   private var held = false
   private var wasAsleep = false
 
-  /** Tapped: only woken; asked at once in EYES; anywhere else it says something first. */
+  /** Tapped: woken (it has an excuse); asked at once in EYES; anywhere else it says something first. */
   private fun tapped() {
+    if (wasAsleep && talks) {
+      calm.run()
+      EyesSays.line(says?.optJSONObject("cues")?.optJSONArray("wake"))?.let { return say(EyesSays.Say(it, null)) }
+    }
     if (wasAsleep || SystemClock.uptimeMillis() - hushed < 500) return calm.run()
     val what = if (EyesPet.inside(this)) null else says?.let { EyesSays.pick(it, EyesPet.ticksLeft(this)) }
     if (what != null) say(what) else ask()
@@ -938,6 +1203,11 @@ class EyesPetService : Service() {
     const val DRIFT = 14f
     /** A bubble nobody touches. */
     const val SAY_MS = 10_000L
+    /** …over what fills the screen; and how solid it is there. */
+    const val PEEK_MS = 6_000L
+    const val THROUGH = 0.8f
+    /** How often it looks which app is in front. */
+    const val LOOK_MS = 4_000L
     const val NOTE = 7301
   }
 }

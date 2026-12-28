@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import { ownApps, type OwnApp } from '../lib/petCues';
 import type { Theme } from '../lib/themes';
 
 export type { Theme };
@@ -34,6 +35,12 @@ interface UIState {
   petDesk: boolean;
   /** …and drifts over the screen when nothing is touched for some minutes. */
   petDrift: boolean;
+  /** It says things by itself (lib/petCues). */
+  petTalk: boolean;
+  /** …also by which app is in front (the phone asks for a permission). */
+  petAware: boolean;
+  /** Apps put in a place by the person. */
+  petApps: OwnApp[];
   /** 標題背景板: a heading and its blocks share a panel. */
   headingPanels: boolean;
   headingMark: HeadingMark;
@@ -54,6 +61,9 @@ interface UIState {
   setPet: (on: boolean) => void;
   setPetDesk: (on: boolean) => void;
   setPetDrift: (on: boolean) => void;
+  setPetTalk: (on: boolean) => void;
+  setPetAware: (on: boolean) => void;
+  setPetApps: (apps: OwnApp[]) => void;
   setHeadingPanels: (on: boolean) => void;
   showToast: (text: string) => void;
 }
@@ -94,6 +104,9 @@ export const useUI = create<UIState>((set) => ({
   pet: stored('eyes.pet') ? stored('eyes.pet') === 'on' : !(typeof navigator !== 'undefined' && navigator.webdriver),
   petDesk: stored('eyes.petDesk') === 'on',
   petDrift: stored('eyes.petDrift') !== 'off',
+  petTalk: stored('eyes.petTalk') !== 'off',
+  petAware: stored('eyes.petAware') === 'on',
+  petApps: ownApps(stored('eyes.petApps')),
   headingPanels: stored('eyes.headingPanels') !== 'off',
   headingMark: (['marker', 'band', 'off'] as const).find((m) => m === stored('eyes.headingMark')) ?? 'marker',
   emojiStyle: stored('eyes.emojiStyle') === 'standard' ? 'standard' : 'pixel',
@@ -141,6 +154,18 @@ export const useUI = create<UIState>((set) => ({
   setPetDrift: (on) => {
     save('eyes.petDrift', on ? 'on' : 'off');
     set({ petDrift: on });
+  },
+  setPetTalk: (on) => {
+    save('eyes.petTalk', on ? 'on' : 'off');
+    set({ petTalk: on });
+  },
+  setPetAware: (on) => {
+    save('eyes.petAware', on ? 'on' : 'off');
+    set({ petAware: on });
+  },
+  setPetApps: (petApps) => {
+    save('eyes.petApps', JSON.stringify(petApps));
+    set({ petApps });
   },
   setSmartFill: (on) => {
     save('eyes.smartFill', on ? 'on' : 'off');

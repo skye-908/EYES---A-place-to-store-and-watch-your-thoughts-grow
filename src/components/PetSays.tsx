@@ -7,6 +7,8 @@ import { useToday } from '../state/today';
 
 /** How long it stays when nobody touches it. */
 export const SAY_MS = 10_000;
+/** …over a game. */
+export const PEEK_MS = 6_000;
 
 export function useSays(): Says {
   const { space, all } = useSpace();
@@ -24,9 +26,9 @@ export function OwnSay({ back, ...rest }: { back?: boolean; ask: () => void; go:
   return <SayBubble say={say} {...rest} />;
 }
 
-export function SayBubble({ say, ask, go, close, style }: { say: Say; ask: () => void; go?: (to: SayGo) => void; close: () => void; style?: React.CSSProperties }) {
+export function SayBubble({ say, ask, go, close, style, ms = SAY_MS }: { say: Say; ms?: number; ask: () => void; go?: (to: SayGo) => void; close: () => void; style?: React.CSSProperties }) {
   useEffect(() => {
-    const t = setTimeout(close, SAY_MS);
+    const t = setTimeout(close, ms);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [say.text]);

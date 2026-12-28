@@ -7,6 +7,7 @@ import { tx } from '../i18n';
 import { dayKey } from './activity';
 import { laterItems } from './blocks';
 import { greetingComma, greetingFor, greetingSlot } from './greeting';
+import { cuesOf, type Cues } from './petCues';
 import { dailyDays, didOn, isDaily, noon } from './tasks';
 
 /** Where a tap on what it says goes. */
@@ -31,11 +32,13 @@ export interface Says {
   greet: string[];
   /** Back at the phone or computer. */
   back: string[];
+  /** …and by what is done there. */
+  cues: Cues;
 }
 
 const MOST = 20;
 const LONG = 60;
-const short = (s: string) => {
+export const short = (s: string) => {
   const t = s.replace(/\s+/g, ' ').trim() || tx('未命名');
   return t.length > LONG ? `${t.slice(0, LONG - 1)}…` : t;
 };
@@ -72,6 +75,7 @@ export function saysOf(space: Pick<Space, 'id' | 'name' | 'greetings'>, all: Eye
       return `${g}${greetingComma(g)}${name}`;
     }),
     back: [tx('回來了嗎？{0}', name), tx('有什麼新的靈感呢？'), tx('走吧，世界線還沒結束呢。')],
+    cues: cuesOf(name),
   };
 }
 /** What was shared is kept. */

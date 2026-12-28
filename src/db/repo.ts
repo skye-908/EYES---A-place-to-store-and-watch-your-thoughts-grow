@@ -1,4 +1,4 @@
-import { doneChange, isDidKey } from '../lib/tasks';
+import { doneChange, isDidKey, isDone } from '../lib/tasks';
 import { newId, now } from '../lib/id';
 import { computeLinks } from '../lib/query';
 import { stable, stampChanges } from '../lib/merge';
@@ -456,10 +456,14 @@ export async function setRelationValue(id: Id, key: string, value: RelationValue
     return;
   }
   // From the page as it is when this is written: two properties set at once are both kept.
+  let did = false;
   await updateObject(id, (cur) => {
+    did = key === 'done' && value === true && !isDone(cur);
     if (key === 'done') return { relations: doneChange(cur.relations, value) };
     return (cur.relations[key] ?? null) === value ? null : { relations: { ...cur.relations, [key]: value } };
   });
+  // A task was ticked (PetCues.tsx).
+  if (did && typeof window !== 'undefined') window.dispatchEvent(new Event('eyes:did'));
 }
 
 export async function touchOpened(id: Id): Promise<void> {

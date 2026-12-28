@@ -4038,6 +4038,54 @@ test('桌寵: left alone it falls asleep; a touch wakes it', async ({ page }) =>
   await expect(art).not.toHaveClass(/sleep/);
 });
 
+test('桌寵 speaks by itself in EYES: opened, asleep, poked, left alone, a task ticked, 20 minutes', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('eyes.pet', 'on'));
+  await page.clock.install();
+  await page.goto('/#/');
+  const says = page.locator('.pet-say');
+  const art = page.locator('.pet .pet-art');
+  await expect(page.locator('.splash')).toHaveCount(0, { timeout: 15_000 });
+  await expect(art).toBeVisible();
+  await page.clock.runFor(5000);
+  await expect(says).toContainText(/世界線觀察模式，啟動。|老大，你又來搞事了嗎？|歡迎回來資料庫地獄。/);
+  await page.clock.runFor(11_000);
+  await expect(says).toHaveCount(0);
+  // Its eye closes, and it talks in its sleep.
+  await page.clock.runFor(82_000);
+  await expect(art).toHaveClass(/sleep/);
+  await expect(says).toContainText(/Zzz|夢到了另一個世界線的自己/);
+  await page.locator('.pet').click();
+  await expect(says).toContainText(/我才沒有偷睡|閉目養神/);
+  await expect(page.locator('.pet-panel')).toHaveCount(0);
+  await expect(art).not.toHaveClass(/sleep/);
+  // Awake, a tap asks it.
+  await page.clock.runFor(11_000);
+  await page.locator('.pet').click();
+  await expect(page.locator('.pet-panel')).toBeVisible();
+  await page.locator('.pet-panel').getByRole('button', { name: '關閉' }).click();
+  // A task ticked.
+  await page.goto('/#/tasks');
+  await page.getByRole('button', { name: '待辦事項' }).or(page.getByRole('tab', { name: '待辦事項' })).first().click();
+  await page.locator('.task-check').first().click();
+  await expect(says).toContainText(/任務完成了，還不錯呢。|很好，接下來也保持這股幹勁吧。/);
+  await page.clock.runFor(11_000);
+  await expect(says).toHaveCount(0);
+  // 20 minutes in front, now and then something touched.
+  const heard = new Set<string>();
+  for (let i = 0; i < 240 && !heard.has('我的空間，你很勤呢，記得喝水喔？'); i++) {
+    await page.keyboard.press('Shift');
+    await page.clock.runFor(5000);
+    for (const t of await says.locator('.pet-say-text').allTextContents()) heard.add(t);
+  }
+  expect([...heard]).toEqual(['我的空間，你很勤呢，記得喝水喔？']);
+  // 自己說話 off.
+  await page.goto('/#/settings');
+  await page.getByLabel('自己說話').uncheck();
+  await page.clock.runFor(120_000);
+  await expect(art).toHaveClass(/sleep/);
+  await expect(says).toHaveCount(0);
+});
+
 test('從 PDF 匯入條目: each heading an entry, its fields in the template, into the collection', async ({ page, browser }, info) => {
   // A made-up PDF, printed by the browser: three entries, one over a page break.
   const maker = await (await browser.newContext()).newPage();
@@ -4158,6 +4206,7 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
         if (cmd === 'plugin:event|listen') return (w.heard[args.event] = args.handler);
         if (cmd === 'desk_pet_mouse') return [-500, 40, 100, 100];
         if (cmd === 'desk_pet_rest') return [w.idle ?? 0, !!w.locked, !!w.full];
+        if (cmd === 'desk_pet_front') return w.front ?? ['', ''];
         if (cmd === 'desk_pet_inside') return !!w.inside;
         if (cmd === 'desk_pet_back') return true;
         w.calls.push([cmd, args]);
@@ -4244,6 +4293,71 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
   // The app changes theme: so does the pet.
   await pet.evaluate(() => (window as any).say('desk-looks', { theme: 'glitch', emojiStyle: 'pixel', font: 'wenkai', motion: true, spaceId: localStorage.getItem('eyes.space'), lang: 'zh' }));
   await expect(pet.locator('html')).toHaveAttribute('data-theme', 'glitch');
+});
+
+test('桌寵 on the desktop speaks of the app in front, and to itself', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop', 'There is no desktop on a phone.');
+  test.setTimeout(90_000); // (each thing it says stays for some seconds)
+  await page.goto('/#/');
+  await expect(page.locator('.home')).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem('eyes.petAware', 'on');
+    localStorage.setItem('eyes.petApps', JSON.stringify([{ name: '我的日記本', place: 'notes' }]));
+  });
+  const pet = await context.newPage();
+  await pet.setViewportSize({ width: 396, height: 620 });
+  await pet.addInitScript(() => {
+    const w = window as any;
+    Object.assign(w, { heard: {}, opened: [], shy: false, front: ['C:\\Windows\\explorer.exe', ''], idle: 0 });
+    let n = 0;
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+    w.__TAURI_INTERNALS__ = {
+      transformCallback: (f: unknown) => ((w[`cb${++n}`] = f), n),
+      invoke: async (cmd: string, args: any) => {
+        if (cmd === 'plugin:event|listen') return (w.heard[args.event] = args.handler);
+        if (cmd === 'desk_pet_mouse') return [-500, 40, 100, 100];
+        if (cmd === 'desk_pet_rest') return [w.idle, false, !!w.full];
+        if (cmd === 'desk_pet_front') return w.front;
+        if (cmd === 'desk_pet_back') return true;
+        if (cmd === 'desk_pet_room') return { above: true, left: false, height: 620 };
+        if (cmd === 'desk_pet_shy') w.shy = args.on;
+        if (cmd === 'desk_pet_open') w.opened.push(args);
+        return false;
+      },
+    };
+    w.say = (event: string, payload: unknown) => w[`cb${w.heard[event]}`]({ event, id: 0, payload });
+  });
+  await pet.goto('/pet.html');
+  await expect(pet.locator('.pet')).toBeVisible();
+  const says = pet.locator('.pet-say');
+  const front = (path: string, title: string) => pet.evaluate((f) => ((window as any).front = f), [path, title]);
+  const hush = () => says.waitFor({ state: 'detached', timeout: 15_000 });
+  await front('C:\\Chrome\\chrome.exe', '(1) Instagram - Google Chrome');
+  await expect(says).toContainText(/這條世界線的事情真的是看不完啊。|看一下好了，不要太久。|新鮮事真多呢。/, { timeout: 12_000 });
+  // It does not take the keyboard.
+  expect(await pet.evaluate(() => (window as any).opened.at(-1).focus)).toBe(false);
+  await hush();
+  // A game over the whole screen: said all the same, clicks go through; then it hides again.
+  await pet.evaluate(() => ((window as any).full = true));
+  await expect(pet.locator('.pet')).toBeHidden();
+  await front('D:\\steamapps\\common\\Progressbar95\\Progressbar95.exe', 'Progressbar95');
+  await expect(says).toContainText('虛擬機正在載入...', { timeout: 12_000 });
+  await expect(pet.locator('.pet')).toBeVisible();
+  expect(await pet.evaluate(() => (window as any).shy)).toBe(true);
+  await hush();
+  await expect(pet.locator('.pet')).toBeHidden();
+  await pet.evaluate(() => ((window as any).full = false));
+  await expect(pet.locator('.pet')).toBeVisible();
+  // One the person put in its place.
+  await front('C:\\App\\diary.exe', '我的日記本 2.0');
+  await expect(says).toContainText('看來是有靈感了呢。', { timeout: 12_000 });
+  await hush();
+  // From the app; and nothing touched for five minutes: adrift.
+  await pet.evaluate(() => (window as any).say('desk-say', '任務完成了，還不錯呢。'));
+  await expect(says).toContainText('任務完成了，還不錯呢。');
+  await hush();
+  await pet.evaluate(() => ((window as any).idle = 301));
+  await expect(says).toContainText(/忘記鎖屏了啊，我的空間。|WEEEEEEEEE|我巡視一下業務。|Zzz|夢到了/, { timeout: 12_000 });
 });
 
 test('back in a tab: its own pages, then up to the collection, never to a page of another tab', async ({ page }) => {
@@ -4402,6 +4516,23 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
   await expect(drift).toBeChecked();
   await drift.uncheck();
   await expect.poll(async () => (await last()).drift).toBe(false);
+  // 依正在用的 App 說話: the phone's own setting for it is opened once; without it, off again.
+  const aware = page.getByLabel('依正在用的 App 說話');
+  await expect(aware).not.toBeChecked();
+  expect((await last()).talk).toBe(true);
+  await page.evaluate(() => ((window as any).got = []));
+  await aware.check();
+  await expect.poll(async () => (await page.evaluate(() => (window as any).got)).filter((a: any) => a.askUsage).length).toBe(1);
+  expect((await last()).aware).toBe(false);
+  await say({ usage: true });
+  await expect.poll(async () => (await last()).aware).toBe(true);
+  await page.getByLabel('App 名稱').fill('我的日記本');
+  await page.getByRole('button', { name: '加入', exact: true }).click();
+  await expect.poll(async () => (await last()).mine).toEqual([{ name: '我的日記本', place: 'notes' }]);
+  expect((await last()).says.cues.cues.length).toBeGreaterThan(10);
+  if (process.env.SHOTS) await page.locator('.settings-card').filter({ hasText: '閒置時浮游' }).screenshot({ path: `${process.env.SHOTS}/aware.png` });
+  await say({ usage: false });
+  await expect(aware).not.toBeChecked();
   if (process.env.SHOTS) await page.locator('.settings-card').filter({ hasText: '閒置時浮游' }).screenshot({ path: `${process.env.SHOTS}/drift.png` });
   await box.uncheck();
   await expect(drift).toHaveCount(0);

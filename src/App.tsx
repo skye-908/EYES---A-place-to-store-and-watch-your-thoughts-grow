@@ -8,6 +8,7 @@ import { useUI } from './state/ui';
 import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
 import { DeskPetLink } from './components/DeskPetLink';
+import { PetCues } from './components/PetCues';
 import { Pet, togglePet } from './components/Pet';
 import { PdfImportHost } from './components/PdfImport';
 import { SearchPalette } from './components/SearchPalette';
@@ -321,6 +322,7 @@ function Shell() {
       <MobileNav />
       <Pet />
       <DeskPetLink />
+      <PetCues />
       <TabsPanel />
       <ObjectContextMenu />
       {searchOpen && <SearchPalette />}

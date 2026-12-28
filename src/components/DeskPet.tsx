@@ -2,23 +2,33 @@
 // screen, looks at the mouse wherever it is, and is asked as in the app; what it finds
 // opens in the main window. A tap has it say something first, unless EYES is what is being
 // used. Left alone it rests its eye now and then, and after a while drifts over the screen
-// until something is touched.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// until something is touched. By itself it speaks as lib/petCues says.
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { db } from '../db/db';
 import { lang, tx } from '../i18n';
 import { desk, hear, type DeskLooks } from '../lib/desk';
 import { useLooks } from '../state/looks';
 import { SpaceProvider } from '../state/space';
 import { useUI } from '../state/ui';
-import type { SayGo } from '../lib/petSays';
+import { Alone, cuesOf, oneOf, placeOf, Watcher } from '../lib/petCues';
+import { short, type SayGo } from '../lib/petSays';
 import { lookAt, moodOf, PetPanel, usePet, useSearching } from './Pet';
 import { PetArt, type Look } from './PetArt';
-import { OwnSay } from './PetSays';
+import { OwnSay, PEEK_MS, SAY_MS, SayBubble } from './PetSays';
 
 /** src-tauri/src/desk_pet.rs: Room. */
 interface Room {
   above: boolean;
   left: boolean;
   height: number;
+}
+/** `soft`: said to itself, it goes on resting; `over`: over what fills the screen, too. */
+interface Talk {
+  kind: 'tap' | 'back' | 'line';
+  text?: string;
+  soft?: boolean;
+  over?: boolean;
 }
 /** (As desk_pet.rs begins.) */
 const SHUT: Room = { above: true, left: false, height: 0 };
@@ -30,6 +40,8 @@ const REST_MS = 60_000;
 const DRIFT_MS = 300_000;
 /** How far it drifts in a second. */
 const DRIFT = 14;
+/** How often it looks which app is in front (ms). */
+const FRONT_MS = 3000;
 /** The window with what it says by itself. */
 const SAY_H = 270;
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -50,19 +62,28 @@ export function DeskPet() {
   const [asleep, setAsleep] = useState(false);
   const [look, setLook] = useState<Look | null>(null);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  /** It says something by itself: after a tap, or when the screen is unlocked. */
-  const [say, setSay] = useState<'tap' | 'back' | null>(null);
-  const shows = open ? 'ask' : say;
+  /** It says something by itself: after a tap, when the screen is unlocked, or this line. */
+  const [say, setSay] = useState<Talk | null>(null);
+  const shows = open ? 'ask' : (say?.kind ?? null);
+  const talks = useUI((s) => s.petTalk);
+  const name = useLiveQuery(async () => (spaceId ? (await db.spaces.get(spaceId))?.name : ''), [spaceId]);
+  const cues = useMemo(() => (name === undefined ? null : cuesOf(short(name))), [name]);
+  const last = useRef('');
+  /** One of these, another than last time. */
+  const speak = useCallback((lines: string[], more: { soft?: boolean; over?: boolean } = {}) => setSay({ kind: 'line', text: (last.current = oneOf(lines, last.current)), ...more }), []);
   const [adrift, setAdrift] = useState(false);
   /** Something fills the screen (a video, a game): it is not in the way. */
   const [full, setFull] = useState(false);
   const roomNow = useRef(room);
   roomNow.current = room;
-  const now = useRef({ busy: !!shows, held, asleep, full });
-  now.current = { busy: !!shows, held, asleep, full };
+  const state = { shows: !!shows, busy: !!shows && !say?.soft, held, asleep, adrift, full, cues, talks };
+  const now = useRef(state);
+  now.current = state;
+  const wokeAt = useRef(-Infinity);
+  const over = !!say?.over;
   useEffect(() => {
     if (full) {
-      setSay(null);
+      setSay((s) => (s?.over ? s : null));
       setOpen(false);
     }
     void desk('shy', { on: full }).catch(() => undefined);
@@ -82,8 +103,8 @@ export function DeskPet() {
           const r = shows === 'ask' ? all : { ...all, height: Math.min(all.height, SAY_H) };
           setRoom(r);
           await frames();
-          // (Unlocking the screen is not a reason to take the keyboard.)
-          await desk('open', { room: r, focus: shows !== 'back' });
+          // (What it says unasked is not a reason to take the keyboard.)
+          await desk('open', { room: r, focus: shows === 'ask' || shows === 'tap' });
           if (on) setWide(true);
         } else {
           setWide(false);
@@ -118,6 +139,22 @@ export function DeskPet() {
     /** When its eye next closes, or opens. */
     let turnAt = 0;
     let on = true;
+    const watcher = new Watcher();
+    const alone = new Alone();
+    let looked = 0;
+    let quietPlace = false;
+    /** What app is in front, and what there is to say of it. */
+    const front = async () => {
+      const { petAware, petApps } = useUI.getState();
+      const { cues, talks } = now.current;
+      if (!petAware || !talks || !cues || locked) return void (quietPlace = false);
+      const [path, title] = await desk<[string, string]>('front');
+      if (!on) return;
+      const place = placeOf(path, title, petApps);
+      quietPlace = cues.places.some((p) => p.id === place && p.hush);
+      const cue = watcher.see(cues, place, Date.now(), (c) => !now.current.shows && !now.current.held && (!now.current.full || !!c.over));
+      if (cue) speak(cue.lines, { over: cue.over });
+    };
     const see = async () => {
       if (!now.current.held)
         try {
@@ -141,7 +178,7 @@ export function DeskPet() {
             if (typeof idle === 'number') since = Date.now() - idle * 1000;
             if (locked && !lock) {
               since = Date.now();
-              setTimeout(() => on && !now.current.busy && !now.current.held && !now.current.full && setSay('back'), 900);
+              setTimeout(() => on && !now.current.busy && !now.current.held && !now.current.full && setSay({ kind: 'back' }), 900);
             }
             locked = lock === true;
           }
@@ -149,12 +186,22 @@ export function DeskPet() {
           setAdrift(quiet > DRIFT_MS && !locked && !hidden && useUI.getState().petDrift);
           if (now.current.busy || quiet < REST_MS) {
             turnAt = 0;
+            if (now.current.asleep) wokeAt.current = Date.now();
             setAsleep(false);
           } else if (!turnAt) turnAt = Date.now() + 1000 + Math.random() * 60_000;
           else if (Date.now() > turnAt) {
             const rest = !now.current.asleep;
             turnAt = Date.now() + (rest ? 30_000 + Math.random() * 45_000 : 40_000 + Math.random() * 70_000);
             setAsleep(rest);
+          }
+          if (Date.now() - looked > FRONT_MS) {
+            looked = Date.now();
+            await front();
+          }
+          const { shows, held, full, asleep, adrift, talks, cues } = now.current;
+          if (talks && cues && !shows && !held && !full && !locked && !quietPlace) {
+            const what = alone.see(Date.now() - since, asleep, adrift && !still(), Date.now());
+            if (what) speak(cues[what], { soft: true });
           }
         } catch {
           /* it is being put away */
@@ -166,7 +213,7 @@ export function DeskPet() {
       on = false;
       clearTimeout(t);
     };
-  }, []);
+  }, [speak]);
 
   // A short stroll now and then.
   const stop = useCallback(() => {
@@ -198,8 +245,10 @@ export function DeskPet() {
   }, [shows, held, asleep, adrift, full, stop]);
 
   // Adrift, slowly, until something is touched; then back to where it was.
+  // (What it says to itself drifts along; it goes back once that is said.)
+  const waits = !!shows && !(say?.soft && adrift);
   useEffect(() => {
-    if (shows || held) return;
+    if (waits || held) return;
     let on = true;
     void (async () => {
       if (!adrift) {
@@ -229,7 +278,7 @@ export function DeskPet() {
     return () => {
       on = false;
     };
-  }, [adrift, shows, held]);
+  }, [adrift, waits, held]);
 
   // From the app.
   useEffect(() => {
@@ -238,9 +287,13 @@ export function DeskPet() {
         setSay(null);
         setOpen(true);
       }),
+      // (Of what is done in the app itself.)
+      hear<string>('desk-say', (text) => {
+        if (!usePet.getState().open && !now.current.held && !now.current.full) setSay({ kind: 'line', text });
+      }),
       hear<DeskLooks>('desk-looks', (l) => {
         if (l.lang !== lang) return location.reload();
-        useUI.setState({ theme: l.theme as never, emojiStyle: l.emojiStyle as never, font: l.font as never, motion: l.motion, petDrift: l.petDrift, spaceId: l.spaceId });
+        useUI.setState({ theme: l.theme as never, emojiStyle: l.emojiStyle as never, font: l.font as never, motion: l.motion, petDrift: l.petDrift, petTalk: l.petTalk ?? true, petAware: l.petAware ?? false, petApps: l.petApps ?? [], spaceId: l.spaceId });
       }),
     ];
     return () => off.forEach((f) => f());
@@ -257,9 +310,10 @@ export function DeskPet() {
   const go = useCallback((id: string, blockId?: string) => show({ id, blockId }), [show]);
   /** EYES was in front when it was pressed. */
   const inside = useRef<Promise<boolean>>(Promise.resolve(false));
+  const poked = useRef(false);
 
   return (
-    <div className={`desk-pet ${room.above ? 'above' : 'below'} ${room.left ? 'at-left' : 'at-right'} ${full ? 'shy' : ''}`}>
+    <div className={`desk-pet ${room.above ? 'above' : 'below'} ${room.left ? 'at-left' : 'at-right'} ${full && !over ? 'shy' : ''}`}>
       <button
         className={`pet ${held ? 'held' : ''}`}
         aria-label={tx('桌寵')}
@@ -270,6 +324,7 @@ export function DeskPet() {
           press.current = { x: e.screenX, y: e.screenY, moved: false };
           e.currentTarget.setPointerCapture(e.pointerId);
           stop();
+          poked.current = asleep || Date.now() - wokeAt.current < 1500;
           inside.current = desk<boolean>('inside').catch(() => false);
           if (!shows) void desk('hold', { x: e.clientX, y: e.clientY });
         }}
@@ -299,18 +354,31 @@ export function DeskPet() {
           const moved = press.current?.moved;
           press.current = null;
           if (moved) return;
-          if (shows) {
+          // Poked with its eye closed.
+          if (poked.current && talks && cues && !open) speak(cues.wake);
+          else if (shows) {
             setOpen(false);
             setSay(null);
-          } else void inside.current.then((yes) => (yes ? setOpen(true) : setSay('tap')));
+          } else void inside.current.then((yes) => (yes ? setOpen(true) : setSay({ kind: 'tap' })));
         }}
       >
         <PetArt mood={mood} look={look} width={PET_W} />
       </button>
-      {wide && say && !open && spaceId && (
+      {wide && say?.kind === 'line' && !open && (
+        <SayBubble
+          say={{ text: say.text ?? '' }}
+          ms={say.over ? PEEK_MS : SAY_MS}
+          close={() => setSay(null)}
+          ask={() => {
+            setSay(null);
+            setOpen(true);
+          }}
+        />
+      )}
+      {wide && say && say.kind !== 'line' && !open && spaceId && (
         <SpaceProvider spaceId={spaceId} fallback={null}>
           <OwnSay
-            back={say === 'back'}
+            back={say.kind === 'back'}
             go={show}
             close={() => setSay(null)}
             ask={() => {

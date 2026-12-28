@@ -86,6 +86,7 @@ object EyesWidget {
     EyesPet.ticked(ctx, next)
     EyesReminders.skip(ctx, if (daily) "$id:$day" else id, on)
     update(ctx)
+    if (on) EyesPet.cheer(ctx)
     page?.get()?.invoke()
   }
 
