@@ -4246,6 +4246,8 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
   await pet.mouse.move(b.x + 10, b.y - 40, { steps: 4 });
   await pet.mouse.up();
   await expect.poll(async () => (await calls('desk_pet_drag')).at(-1)).toEqual({ drop: true });
+  // Left alone, it has its window looked at: one of a wrong size would cut the pet off.
+  await expect.poll(async () => (await calls('desk_pet_fit'))[0]).toEqual({ width: 396, height: 620, tries: 0 });
   await expect(pet.locator('.pet-panel')).toHaveCount(0);
 
   await pet.locator('.pet').click({ button: 'right' });

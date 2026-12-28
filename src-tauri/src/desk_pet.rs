@@ -27,6 +27,9 @@ pub struct Desk {
     grab: Mutex<Option<(f64, f64)>>,
     shut: Mutex<Shut>,
     open: AtomicBool,
+    /// How large the shut window is here (the page's pixels): some systems do not let one be
+    /// as small as the pet.
+    base: Mutex<(f64, f64)>,
     /// Where it was before it began to drift.
     origin: Mutex<Option<(i32, i32)>>,
     /// When the main window was last left (`None`: it is in front).
@@ -40,6 +43,7 @@ impl Default for Desk {
             grab: Mutex::default(),
             shut: Mutex::default(),
             open: AtomicBool::new(false),
+            base: Mutex::new((W, H)),
             origin: Mutex::new(None),
             left: Mutex::new(None),
             quitting: AtomicBool::new(false),
@@ -133,6 +137,7 @@ pub async fn desk_pet_show(app: AppHandle, on: bool) -> Result<(), String> {
     let desk = app.state::<Desk>();
     *desk.shut.lock().unwrap() = Shut::default();
     *desk.origin.lock().unwrap() = None;
+    *desk.base.lock().unwrap() = (W, H);
     desk.open.store(false, Ordering::Relaxed);
     let w = WebviewWindowBuilder::new(&app, PET, WebviewUrl::App("pet.html".into()))
         .title("EYES")
@@ -156,6 +161,8 @@ pub async fn desk_pet_show(app: AppHandle, on: bool) -> Result<(), String> {
     place(&w, saved)?;
     std::thread::sleep(Duration::from_millis(250));
     if !desk.open.load(Ordering::Relaxed) && desk.grab.lock().unwrap().is_none() {
+        let (s, scale) = (w.inner_size().map_err(err)?, w.scale_factor().map_err(err)?);
+        *desk.base.lock().unwrap() = ((f64::from(s.width) / scale).clamp(W, 2.0 * W), (f64::from(s.height) / scale).clamp(H, 2.0 * H));
         place(&w, saved)?;
     }
     Ok(())
@@ -492,17 +499,16 @@ pub struct Room {
 /// As DeskPet.tsx begins.
 const SHUT: Room = Room { above: true, left: false, height: H };
 
-/// The shut window: some systems do not let one be as small as the pet.
+/// Where it is shut.
 #[derive(Clone, Copy)]
 struct Shut {
     room: Room,
     /// The pet's own corner on the screen.
     at: (i32, i32),
-    size: (i32, i32),
 }
 impl Default for Shut {
     fn default() -> Self {
-        Shut { room: SHUT, at: (0, 0), size: (0, 0) }
+        Shut { room: SHUT, at: (0, 0) }
     }
 }
 
@@ -541,8 +547,6 @@ pub fn desk_pet_room(app: AppHandle, desk: State<'_, Desk>) -> Result<Room, Stri
     let w = pet(&app)?;
     let mut shut = desk.shut.lock().unwrap();
     if !desk.open.load(Ordering::Relaxed) {
-        let s = w.outer_size().map_err(err)?;
-        shut.size = (s.width as i32, s.height as i32);
         shut.at = stands(&w, shut.room)?.0;
     }
     let (area, scale) = screen_at(&screens(&w), shut.at.0, shut.at.1).ok_or("no-screen")?;
@@ -559,9 +563,10 @@ pub fn desk_pet_open(app: AppHandle, desk: State<'_, Desk>, room: Option<Room>, 
     let size = match room {
         Some(room) => {
             shut.room = room;
-            ((OPEN_W * scale) as i32, (room.height * scale) as i32)
+            pixels((OPEN_W, room.height), scale)
         }
-        None if was => shut.size,
+        // (Not as it was measured before: a window still changing would tell a wrong size.)
+        None if was => pixels(*desk.base.lock().unwrap(), scale),
         None => return Ok(()),
     };
     let (x, y) = corner(shut.room, shut.at, size, scale);
@@ -571,6 +576,48 @@ pub fn desk_pet_open(app: AppHandle, desk: State<'_, Desk>, room: Option<Room>, 
         w.set_focus().map_err(err)?;
     }
     Ok(())
+}
+
+fn pixels(size: (f64, f64), scale: f64) -> (i32, i32) {
+    ((size.0 * scale).round() as i32, (size.1 * scale).round() as i32)
+}
+/// Off by more than rounding.
+fn off(is: (f64, f64), should: (f64, f64)) -> bool {
+    (is.0 - should.0).abs() > 1.5 || (is.1 - should.1).abs() > 1.5
+}
+
+/// Look whether the window, and the page in it (`width`, `height`: as large as it finds
+/// itself), are as large as they should be; the pet would be cut off at an edge. Puts it
+/// right, with the pet where it is; true when something was wrong. `tries`: how often that
+/// was in vain just now.
+#[tauri::command]
+pub fn desk_pet_fit(app: AppHandle, desk: State<'_, Desk>, width: f64, height: f64, tries: u32) -> Result<bool, String> {
+    let w = pet(&app)?;
+    if desk.grab.lock().unwrap().is_some() {
+        return Ok(false);
+    }
+    let scale = w.scale_factor().map_err(err)?;
+    let shut = desk.shut.lock().unwrap();
+    let open = desk.open.load(Ordering::Relaxed);
+    let should = if open { (OPEN_W, shut.room.height) } else { *desk.base.lock().unwrap() };
+    let s = w.inner_size().map_err(err)?;
+    let window_off = off((f64::from(s.width) / scale, f64::from(s.height) / scale), should);
+    if !window_off && !off((width, height), should) {
+        return Ok(false);
+    }
+    let at = if open { shut.at } else { stands(&w, shut.room)?.0 };
+    let size = pixels(should, scale);
+    let (x, y) = corner(shut.room, at, size, scale);
+    if !window_off {
+        // Only the page did not follow: it does with a change of size. Else it is drawn larger
+        // than the window is (Windows: 文字大小), and is brought down to it.
+        let zoom = if tries % 2 == 1 { (width / should.0).clamp(0.3, 1.0) } else { 1.0 };
+        w.set_zoom(zoom).map_err(err)?;
+        w.set_size(PhysicalSize::new(size.0 as u32 + 1, size.1 as u32)).map_err(err)?;
+    }
+    w.set_position(PhysicalPosition::new(x, y)).map_err(err)?;
+    w.set_size(PhysicalSize::new(size.0 as u32, size.1 as u32)).map_err(err)?;
+    Ok(true)
 }
 
 /// Show a page in the main window.
@@ -701,6 +748,25 @@ mod tests {
                 at = nearer(at, (300, 200));
                 n += 1;
                 assert!(n < 90, "{from:?} {at:?}");
+            }
+        }
+    }
+    #[test]
+    fn a_window_too_small_is_put_right_around_the_pet() {
+        // As one was seen: 70 by 48, the pet at its right end and top.
+        assert!(off((70.0, 48.0), (W, H)));
+        assert!(!off((103.2, 88.8), (W, H)));
+        for (above, left) in [(true, false), (false, false), (true, true), (false, true)] {
+            for scale in [1.0, 1.25, 1.5] {
+                let room = Room { above, left, height: H };
+                let (small, right) = (pixels((70.0, 48.0), scale), pixels((W, H), scale));
+                let from = (900, 300);
+                let o = corner(room, (0, 0), small, scale);
+                let at = (from.0 - o.0, from.1 - o.1);
+                let to = corner(room, at, right, scale);
+                // The end the pet is drawn at does not move.
+                assert!((if left { to.0 - from.0 } else { to.0 + right.0 - from.0 - small.0 }).abs() <= 1);
+                assert!((if above { to.1 + right.1 - from.1 - small.1 } else { to.1 - from.1 }).abs() <= 1);
             }
         }
     }

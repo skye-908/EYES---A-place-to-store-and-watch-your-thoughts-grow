@@ -68,6 +68,8 @@ pub fn run() {
             #[cfg(desktop)]
             desk_pet::desk_pet_open,
             #[cfg(desktop)]
+            desk_pet::desk_pet_fit,
+            #[cfg(desktop)]
             desk_pet::desk_pet_go,
             #[cfg(desktop)]
             desk_pet::desk_pet_tell,

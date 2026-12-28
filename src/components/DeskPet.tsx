@@ -44,6 +44,9 @@ const DRIFT_MS = 300_000;
 const DRIFT = 14;
 /** How often it looks which app is in front (ms). */
 const FRONT_MS = 3000;
+/** How often it looks whether its window is as large as it should be (ms), and after some tries in vain. */
+const FIT_MS = 1500;
+const FIT_LATER_MS = 60_000;
 /** The window with what it says by itself. */
 const SAY_H = 270;
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -119,6 +122,26 @@ export function DeskPet() {
       on = false;
     };
   }, [shows]);
+  // Its window, once settled, as large as it should be: a smaller one cuts it off, and would stay so.
+  useEffect(() => {
+    if (held || wide !== !!shows) return;
+    let t: ReturnType<typeof setTimeout>;
+    let tries = 0;
+    const next = () => {
+      t = setTimeout(() => void look(), tries > 4 ? FIT_LATER_MS : FIT_MS);
+    };
+    let on = true;
+    const look = async () => {
+      const wrong = await desk<boolean>('fit', { width: window.innerWidth, height: window.innerHeight, tries }).catch(() => false);
+      tries = wrong === true ? tries + 1 : 0;
+      if (on) next();
+    };
+    next();
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+  }, [shows, wide, held]);
   // A press anywhere else shuts what a press opened.
   useEffect(() => {
     const shut = () => {
