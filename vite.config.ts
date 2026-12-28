@@ -57,6 +57,8 @@ export default defineConfig({
     rolldownOptions: { input: ['index.html', 'pet.html'] },
   },
   test: {
+    // (Read as they are by tests/styles.test.ts; empty otherwise.)
+    css: { include: [/\.css\?raw/] },
     environment: 'jsdom',
     include: ['tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],

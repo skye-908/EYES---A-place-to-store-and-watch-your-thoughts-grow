@@ -5,14 +5,16 @@
 import {
   Component,
   createRef,
+  startTransition,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import { comingBack } from "../state/router";
+import { comingBack, comingBackTo } from "../state/router";
 
 const root = () => document.documentElement;
 export const motionOn = (): boolean =>
@@ -28,18 +30,75 @@ const travel = (ms = 300): KeyframeAnimationOptions =>
       ? { duration: ms * 1.15, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
       : { duration: ms, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 
-/** How long a list takes to arrive (its last row included); then its class is taken off, so later rows do not wait. */
-const ARRIVE_MS = 1000;
+/** What arrives one after another, by what holds it. */
+const ARRIVING: Record<string, string> = {
+  home: ":scope > :not(.home-body), .home-body .block-row, .activity-day",
+  "view-body": ".card, .list-row, .kanban-col, tbody tr",
+  settings: ":scope > .settings-card",
+  "type-grid": ":scope > .type-card",
+  "tasks-body": ".task-shelf, .task-card",
+  "activity-days": ":scope > .activity-list",
+  "bin-list": ".home-row",
+  "shared-list": ".shared-item",
+};
+/** No more of them than this are looked at: the rest is under the screen. */
+const LOOKED_AT = 200;
 
-/** The class that lets what is inside arrive one after another: when first shown, and not on going back to it. */
-export function useArrive(): string {
-  const [on, setOn] = useState(() => motionOn() && !comingBack());
-  useEffect(() => {
-    if (!on) return;
-    const t = setTimeout(() => setOn(false), ARRIVE_MS);
-    return () => clearTimeout(t);
-  }, [on]);
-  return on ? " arrive" : "";
+/**
+ * What is in `box` and on the screen arrives, one after another. Begun from here and not by
+ * a class on what holds the rows: the styles of everything in it were computed twice more
+ * for that, and rows far under the screen moved too.
+ */
+function arrive(box: Element, wait = 0): () => void {
+  const rows: HTMLElement[] = [];
+  let looked = 0;
+  const kind = Object.keys(ARRIVING).find((c) => box.classList.contains(c));
+  if (!kind) return () => undefined;
+  for (const el of box.querySelectorAll<HTMLElement>(ARRIVING[kind])) {
+    if (++looked > LOOKED_AT) break;
+    const r = el.getBoundingClientRect();
+    if (r.height && r.bottom > 0 && r.top < window.innerHeight) rows.push(el);
+  }
+  const ran = rows.map((el, i) => {
+    const cell = el.classList.contains("activity-day");
+    const from: Keyframe[] = cell
+      ? [{ opacity: 0, transform: "scale(0.3)" }, {}]
+      : terminal()
+        ? [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }]
+        : hud()
+          ? [
+              { opacity: 0, transform: "translateY(14px) scaleX(0.9)" },
+              { opacity: 1, offset: 0.3 },
+              { opacity: 0.5, offset: 0.4 },
+              {},
+            ]
+          : [{ opacity: 0, transform: "translateY(16px)" }, {}];
+    return el.animate(from, {
+      duration: hud() ? 480 : 360,
+      easing: terminal() && !cell ? "steps(10, end)" : travel().easing,
+      delay: wait + Math.min(i, 12) * (hud() ? 38 : 32),
+      fill: "backwards",
+    });
+  });
+  // 終端機: the greeting is typed, with a cursor that stays a moment.
+  const greet = terminal() ? box.querySelector(".home-greet") : null;
+  greet?.classList.add("typed");
+  const t = setTimeout(() => greet?.classList.remove("typed"), wait + 1000);
+  return () => {
+    clearTimeout(t);
+    greet?.classList.remove("typed");
+    ran.forEach((a) => a.cancel());
+  };
+}
+
+/** What it is put on lets what is inside arrive one after another: when first shown (or first `ready`), and not on going back to it. */
+export function useArrive(ready = true): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  const [comes] = useState(() => motionOn() && !comingBack());
+  useLayoutEffect(() => {
+    if (comes && ready && ref.current) return arrive(ref.current);
+  }, [comes, ready]);
+  return ref;
 }
 
 export function Arrive({
@@ -49,7 +108,34 @@ export function Arrive({
   className: string;
   children: ReactNode;
 }) {
-  return <div className={className + useArrive()}>{children}</div>;
+  return (
+    <div className={className} ref={useArrive()}>
+      {children}
+    </div>
+  );
+}
+
+const FIRST = 60;
+/**
+ * A long list as it is first shown: a screenful, and the rest once the page has come in (it
+ * came late, and late by the length of the list). All of it at once where it was scrolled down before.
+ */
+export function useGradual<T>(rows: T[], whole: boolean): T[] {
+  const [most, setMost] = useState(() =>
+    whole || rows.length < FIRST * 1.5 || comingBackTo() > 0 ? Infinity : FIRST,
+  );
+  const left = most < rows.length;
+  useEffect(() => {
+    if (!left) return;
+    let t = 0;
+    const more = () => {
+      if (changing()) t = window.setTimeout(more, 60);
+      else startTransition(() => setMost((n) => n * 3));
+    };
+    t = window.setTimeout(more, most === FIRST ? 420 : 60);
+    return () => clearTimeout(t);
+  }, [left, most]);
+  return left ? rows.slice(0, most) : rows;
 }
 
 /** The mark of the chosen tab: put last inside the tabs, it slides to the chosen one. */
@@ -405,6 +491,8 @@ export function launch(splash: HTMLElement | null, title: boolean): number {
   el.dataset.launch = "";
   setTimeout(() => delete el.dataset.launch, 2000);
   setTimeout(decode, 480);
+  const home = document.querySelector(".home");
+  if (home) arrive(home, hud() ? 550 : terminal() ? 620 : 420);
   return hud() ? 1050 : terminal() ? 1080 : 1000;
 }
 

@@ -1907,7 +1907,7 @@ function BlockList({
       {blocks.map((b, i) => {
         if (hidden.has(b.id)) return null;
         const indent = b.indent ?? 0;
-        const style = STYLABLE.includes(b.type) ? `${b.color ? ` fg-${b.color}` : ''}${b.bg ? ` bg-${b.bg}` : ''}${b.align && b.align !== 'left' ? ` al-${b.align}` : ''}` : '';
+        const style = STYLABLE.includes(b.type) ? `${b.color ? ` fg-${b.color}` : ''}${b.bg ? ` tinted bg-${b.bg}` : ''}${b.align && b.align !== 'left' ? ` al-${b.align}` : ''}` : '';
         const isDrop = dropAt?.id === b.id;
         return (
           <div

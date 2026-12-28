@@ -31,7 +31,7 @@ function SettingsPage({ title, up, upName, children }: { title: string; up: Rout
     <div className="main">
       <TopBar title={title} />
       <div className="page-scroll">
-        <div className={`page-inner narrow settings${arriving}`}>
+        <div className="page-inner narrow settings" ref={arriving}>
           <button className="settings-up" onClick={() => returnTo(routeHash(up))}>
             <Icon name="back" size={16} /> {upName}
           </button>

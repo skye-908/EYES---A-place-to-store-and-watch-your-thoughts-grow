@@ -50,84 +50,12 @@
   box-shadow: none;
 }
 
-/* ---- lists arrive one after another (useArrive takes the class off after a second) */
-.arrive .home-body .block-row,
-.home.arrive > :not(.home-body),
-.view-body.arrive :is(.card, .list-row, .kanban-col, tbody tr),
-.settings.arrive > .settings-card,
-.type-grid.arrive > .type-card,
-.tasks-body.arrive :is(.task-shelf, .task-card),
-.activity-days.arrive > .activity-list,
-:is(.bin-list, .shared-list).arrive :is(.home-row, .shared-item),
-.arrive .activity-day {
-  animation: arrive 0.36s var(--ease-out) backwards;
-  animation-delay: calc(var(--n, 12) * 32ms);
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(1) {
-  --n: 0;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(2) {
-  --n: 1;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(3) {
-  --n: 2;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(4) {
-  --n: 3;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(5) {
-  --n: 4;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(6) {
-  --n: 5;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(7) {
-  --n: 6;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(8) {
-  --n: 7;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(9) {
-  --n: 8;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(10) {
-  --n: 9;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(11) {
-  --n: 10;
-}
-:is(.arrive, [data-launch] .page-area) :nth-child(12) {
-  --n: 11;
-}
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-}
-.arrive .activity-day {
-  animation-name: arrive-cell;
-}
+/* ---- lists arrive one after another: motion.tsx, arrive() */
 @keyframes arrive-cell {
   from {
     opacity: 0;
     transform: scale(0.3);
   }
-}
-[data-motion-style="terminal"] .arrive .home-body .block-row,
-[data-motion-style="terminal"] .home.arrive > :not(.home-body),
-[data-motion-style="terminal"]
-  .view-body.arrive
-  :is(.card, .list-row, .kanban-col, tbody tr),
-[data-motion-style="terminal"] .settings.arrive > .settings-card,
-[data-motion-style="terminal"] .type-grid.arrive > .type-card,
-[data-motion-style="terminal"] .tasks-body.arrive :is(.task-shelf, .task-card),
-[data-motion-style="terminal"] .activity-days.arrive > .activity-list,
-[data-motion-style="terminal"]
-  :is(.bin-list, .shared-list).arrive
-  :is(.home-row, .shared-item) {
-  animation-name: type-in;
-  animation-timing-function: steps(10, end);
 }
 @keyframes type-in {
   from {
@@ -725,7 +653,7 @@
 }
 
 /* The terminal's greeting is typed, with a cursor that stays a moment. */
-[data-motion-style="terminal"] .home.arrive .home-greet::after {
+[data-motion-style="terminal"] .home-greet.typed::after {
   content: "";
   display: inline-block;
   width: 0.5em;
@@ -859,40 +787,6 @@
 }
 [data-motion-style="hud"]::view-transition-group(opened) {
   overflow: visible;
-}
-
-/* Lists are put together from the middle out, each with a flash at its edge. */
-[data-motion-style="hud"] .arrive .home-body .block-row,
-[data-motion-style="hud"] .home.arrive > :not(.home-body),
-[data-motion-style="hud"]
-  .view-body.arrive
-  :is(.card, .list-row, .kanban-col, tbody tr),
-[data-motion-style="hud"] .settings.arrive > .settings-card,
-[data-motion-style="hud"] .type-grid.arrive > .type-card,
-[data-motion-style="hud"] .tasks-body.arrive :is(.task-shelf, .task-card),
-[data-motion-style="hud"] .activity-days.arrive > .activity-list,
-[data-motion-style="hud"]
-  :is(.bin-list, .shared-list).arrive
-  :is(.home-row, .shared-item),
-[data-motion-style="hud"][data-launch] .home-body .block-row,
-[data-motion-style="hud"][data-launch] .home > :not(.home-body) {
-  animation: assemble 0.5s var(--ease-out) backwards;
-  animation-delay: calc(var(--n, 12) * 38ms + var(--wait, 0ms));
-}
-@keyframes assemble {
-  from {
-    opacity: 0;
-    clip-path: inset(0 46% round 12px);
-    transform: translateY(14px) scale(0.97);
-    box-shadow: 0 0 0 1px var(--solid);
-  }
-  45% {
-    opacity: 1;
-    box-shadow: 0 0 0 1px var(--solid);
-  }
-  to {
-    clip-path: inset(0 round 12px);
-  }
 }
 
 /* Menus and dialogs: a line, then the window. */
@@ -1294,9 +1188,6 @@
   animation: opened-out 0.2s ease-in both;
 }
 /* …where the interface is put together: its sides come in, then the page. */
-[data-motion-style="hud"][data-launch] {
-  --wait: 0.55s;
-}
 [data-motion-style="hud"][data-launch] .sidebar {
   animation: slant-left 0.7s var(--ease-out) 0.5s backwards;
 }
@@ -1317,9 +1208,6 @@
 
 /* ---- going in, 俐落流暢: the eye blinks, the title screen is lifted off like a sheet with a
    coloured one under it, and the page comes up from below. */
-[data-motion-style="smooth"][data-launch] {
-  --wait: 0.42s;
-}
 [data-motion-style="smooth"][data-launch] .splash.overlay.fade {
   opacity: 1;
   transition: none;
@@ -1363,11 +1251,6 @@
   from {
     transform: translateY(16vh);
   }
-}
-[data-motion-style="smooth"][data-launch] .home-body .block-row,
-[data-motion-style="smooth"][data-launch] .home > :not(.home-body) {
-  animation: arrive 0.5s var(--ease-out) backwards;
-  animation-delay: calc(var(--n, 12) * 40ms + var(--wait));
 }
 [data-motion-style="smooth"][data-launch] .sidebar {
   animation: from-left 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.4s backwards;
@@ -1425,9 +1308,6 @@
 }
 .splash-log {
   display: none;
-}
-[data-motion-style="terminal"][data-launch] {
-  --wait: 0.62s;
 }
 [data-motion-style="terminal"][data-launch] .splash.overlay.fade {
   opacity: 1;
@@ -1501,11 +1381,6 @@
 }
 .splash-log > :nth-child(3) {
   animation-delay: 0.3s;
-}
-[data-motion-style="terminal"][data-launch] .home-body .block-row,
-[data-motion-style="terminal"][data-launch] .home > :not(.home-body) {
-  animation: type-in 0.4s steps(10, end) backwards;
-  animation-delay: calc(var(--n, 12) * 45ms + var(--wait));
 }
 [data-motion-style="terminal"][data-launch] .pet {
   animation: arrive-cell 0.3s steps(4) 1.2s backwards;

@@ -144,6 +144,8 @@ export const lastMove = (): Move => move;
 /** True while the page gone back to is first drawn. */
 let backing = false;
 export const comingBack = (): boolean => backing;
+/** How far down the page gone back to was scrolled, while it is first drawn. */
+export const comingBackTo = (): number => (backing ? (scrollMemory.get(shown) ?? 0) : 0);
 /** The next change brings its own animation (a swipe): no view transition. */
 let instant = false;
 const listeners = new Set<() => void>();

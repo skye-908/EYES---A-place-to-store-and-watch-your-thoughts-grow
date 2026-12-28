@@ -23,7 +23,7 @@ import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
 import { Emo, Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName } from '../common';
-import { Arrive, Reflow, TabInk } from '../motion';
+import { Arrive, Reflow, TabInk, useGradual } from '../motion';
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, IconOnlyKeys, ValueEditor, ValueView } from '../RelationValue';
@@ -285,9 +285,9 @@ export function SetView({
         <BrowseFrom.Provider value={() => useBrowse.getState().set({ ids: rows.map((o) => o.id), title: obj.name, setId: obj.id, views, viewId: view.id })}>
         <Arrive className="view-body" key={view.id}>
           <Reflow order={order}>
-          {view.type === 'grid' && <GridView rows={shown} columns={columns} view={view} obj={obj} store={store} />}
-          {view.type === 'list' && <ListView rows={shown} columns={columns} obj={obj} />}
-          {view.type === 'gallery' && <GalleryView rows={shown} columns={columns} view={view} obj={obj} />}
+          {view.type === 'grid' && <GridView whole={!!embedded} rows={shown} columns={columns} view={view} obj={obj} store={store} />}
+          {view.type === 'list' && <ListView whole={!!embedded} rows={shown} columns={columns} obj={obj} />}
+          {view.type === 'gallery' && <GalleryView whole={!!embedded} rows={shown} columns={columns} view={view} obj={obj} />}
           {view.type === 'kanban' && <KanbanView rows={rows} columns={columns} view={view} obj={obj} onCreate={newObjectInView} cap={expanded ? 0 : cap} />}
           {view.type !== 'kanban' && cap > 0 && rows.length > cap && (
             <button className="btn ghost full show-more" onClick={() => setExpanded(!expanded)}>
@@ -871,7 +871,8 @@ export function displayName(o: EyesObject, layout?: string): string {
 
 // ---------------------------------------------------------------- grid
 
-function GridView({ rows, columns, view, obj, store }: { rows: EyesObject[]; columns: Relation[]; view: View; obj: EyesObject; store: ViewStore }) {
+function GridView({ rows: all, whole, columns, view, obj, store }: { rows: EyesObject[]; whole: boolean; columns: Relation[]; view: View; obj: EyesObject; store: ViewStore }) {
+  const rows = useGradual(all, whole);
   const toggleSort = (key: string) => {
     const cur = view.sorts[0];
     const dir = cur?.key === key && cur.dir === 'asc' ? 'desc' : 'asc';
@@ -918,7 +919,8 @@ function GridView({ rows, columns, view, obj, store }: { rows: EyesObject[]; col
 
 // ---------------------------------------------------------------- list
 
-function ListView({ rows, columns, obj }: { rows: EyesObject[]; columns: Relation[]; obj: EyesObject }) {
+function ListView({ rows: all, whole, columns, obj }: { rows: EyesObject[]; whole: boolean; columns: Relation[]; obj: EyesObject }) {
+  const rows = useGradual(all, whole);
   return (
     <div className="list-view">
       {rows.map((o) => (
@@ -940,18 +942,23 @@ function ListView({ rows, columns, obj }: { rows: EyesObject[]; columns: Relatio
 
 // ---------------------------------------------------------------- gallery
 
-function GalleryView({ rows, columns, view, obj }: { rows: EyesObject[]; columns: Relation[]; view: View; obj: EyesObject }) {
+function GalleryView({ rows: all, whole, columns, view, obj }: { rows: EyesObject[]; whole: boolean; columns: Relation[]; view: View; obj: EyesObject }) {
+  const rows = useGradual(all, whole);
   const ctx = useSpace();
   const browse = useContext(BrowseFrom);
   return (
     <div className="gallery">
       {rows.map((o) => {
         const type = ctx.typeOf(o);
-        const preview = o.blocks
-          .map((b) => htmlToText(b.text))
-          .filter(Boolean)
-          .join(' ')
-          .slice(0, 140);
+        // (Only as much of the text as is shown, and only where no cover is.)
+        let preview = '';
+        if (view.showCover !== false && !o.cover)
+          for (const b of o.blocks) {
+            const text = htmlToText(b.text);
+            if (text) preview += (preview ? ' ' : '') + text;
+            if (preview.length >= 140) break;
+          }
+        preview = preview.slice(0, 140);
         return (
           <button key={o.id} data-row={o.id} className="card" {...openProps(o.id, browse, obj.id)}>
             {view.showCover !== false && (

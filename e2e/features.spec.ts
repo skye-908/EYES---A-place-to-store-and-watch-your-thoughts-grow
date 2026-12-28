@@ -1834,6 +1834,7 @@ test('自動連結: once a word has a main page it is a link wherever it appears
   await page.keyboard.type('賽琳今天又加班了，賽琳真可怕。');
   await page.locator('.title-input').click();
   await expect.poll(linked).toEqual(['賽琳', '賽琳']);
+  expect(await page.locator('.editor .editable').first().evaluate((el) => getComputedStyle(el, '::highlight(eyes-smart)').textDecorationLine)).toBe('underline');
   // A tap on it: the main page; no backlink there.
   const pos = await page.evaluate(() => {
     const r = [...(CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights.get('eyes-smart')!][0].getBoundingClientRect();

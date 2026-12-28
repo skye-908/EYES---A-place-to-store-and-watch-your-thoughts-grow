@@ -83,7 +83,16 @@ test("終端機 animations are chosen in 設定 and kept; off, nothing is animat
   ).toHaveAttribute("aria-pressed", "true");
   await page.goto("/");
   await expect(page.locator(".home")).toBeVisible();
-  await expect(page.locator(".arrive")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter((a) =>
+            (a.effect as KeyframeEffect).target?.closest(".home, .page-area"),
+          ).length,
+    ),
+  ).toBe(0);
 });
 
 test("未來科技: in through the eye; the page's name is decoded and ends as it is; menus and dialogs still work", async ({
@@ -391,4 +400,56 @@ test("the home page is drawn in the chosen style, and fits", async ({
     await page.goBack();
     await expect(part).toBeVisible();
   }
+});
+
+test("a long collection comes a screenful first, and all of it is there in the end", async ({
+  page,
+}) => {
+  await openCards(page);
+  await page.evaluate(async () => {
+    const d = await new Promise<IDBDatabase>((r) => {
+      const q = indexedDB.open("eyes");
+      q.onsuccess = () => r(q.result);
+    });
+    const id = location.hash.split("/").pop();
+    const t = d.transaction("objects", "readwrite");
+    const s = t.objectStore("objects");
+    const get = await new Promise<any[]>((r) => {
+      const q = s.getAll();
+      q.onsuccess = () => r(q.result);
+    });
+    const base = get.find(
+      (o) => o.typeId.endsWith(":type:page") && !o.isTemplate && !o.isHome,
+    );
+    const items = Array.from({ length: 200 }, (_, i) => `many${i}`);
+    items.forEach((k, i) =>
+      s.put({ ...base, id: k, name: `條目 ${i}`, blocks: [] }),
+    );
+    s.put({
+      ...get.find((o) => o.id === id),
+      id: "manyset",
+      typeId: base.typeId.replace(":type:page", ":type:collection"),
+      name: "很多條目",
+      isFavorite: true,
+      items,
+      views: [
+        { id: "v", name: "全部", type: "list", filters: [], sorts: [], columns: [] },
+      ],
+      activeViewId: "v",
+    });
+    await new Promise((r) => (t.oncomplete = r));
+    d.close();
+  });
+  await page.goto("/#/obj/seen-nowhere");
+  await page.reload();
+  await page.evaluate(() => (location.hash = "#/obj/manyset"));
+  const rows = page.locator(".view-body .list-row");
+  await expect(rows.first()).toBeVisible();
+  await expect(rows).toHaveCount(200);
+  await rows.last().scrollIntoViewIfNeeded();
+  await rows.last().locator(".name-cell").click();
+  await expect(page.locator(".title-input")).toHaveText("條目 199");
+  // Back to where it was scrolled to, down at its end.
+  await page.goBack();
+  await expect(rows.last()).toBeInViewport();
 });

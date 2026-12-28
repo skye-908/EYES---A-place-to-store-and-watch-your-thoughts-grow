@@ -150,7 +150,7 @@ export function Home() {
     else if (!home.relations.__tasksBlock) void addTasksToHome(home.id);
   }, [home, space.space.id]);
   const hidden = new Set(homeHidden(home));
-  const arrive = useArrive();
+  const arriving = useArrive();
 
   return (
     <div className="main">
@@ -171,7 +171,7 @@ export function Home() {
             )}
           </Cover>
         )}
-        <div className={`home ${editing ? 'home-editing' : ''} ${cover ? 'has-cover' : ''}${arrive}`}>
+        <div className={`home ${editing ? 'home-editing' : ''} ${cover ? 'has-cover' : ''}`} ref={arriving}>
           {home?.icon && (
             <button className="home-avatar" aria-label={tx('首頁頭像')} onClick={(e) => editing && avatarPop.open(e)} disabled={!editing}>
               <ObjIcon obj={home} size={72} />
@@ -489,7 +489,7 @@ export function Bin() {
     setSel(n);
   };
   const ids = sel.size ? [...sel] : archived.map((o) => o.id);
-  const arriving = useArrive();
+  const arriving = useArrive(archived.length > 0);
   return (
     <div className="main">
       <TopBar title={tx('垃圾桶')} />
@@ -520,7 +520,7 @@ export function Bin() {
               </button>
             </div>
           )}
-          <div className={`home-list bin-list${archived.length ? arriving : ''}`}>
+          <div className="home-list bin-list" ref={arriving}>
             {archived.map((o) => {
               const type = space.typeOf(o);
               return (
@@ -680,7 +680,7 @@ export function Settings() {
     <div className="main">
       <TopBar title={tx('設定')} />
       <div className="page-scroll">
-        <div className={`page-inner narrow settings${arriving}`}>
+        <div className="page-inner narrow settings" ref={arriving}>
           <h1 className="page-title">{tx('設定')}</h1>
 
           <section className="settings-card">
