@@ -204,6 +204,9 @@ setTabWay({
     return tabs.find((t) => t.id === activeId)?.back?.at(-1) ?? null;
   },
   above: () => {
+    // Settings a level down.
+    const set = location.hash.match(/^(#\/settings.*)\/[^/]+$/);
+    if (set) return set[1];
     const { tabs, activeId } = useTabs.getState();
     const t = tabs.find((x) => x.id === activeId);
     const id = objectId(location.hash);

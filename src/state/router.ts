@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { hasOpenLayer, jumpBack, noteEntry, onLayerEntry, topLayerIndex } from './backClose';
 
+/** Settings a level down (PetSettings.tsx). */
+export type SettingsPage = 'pet' | 'pet/apps';
+
 export type Route =
   | { name: 'home' }
   | { name: 'object'; id: string }
@@ -9,7 +12,7 @@ export type Route =
   | { name: 'library'; tab: 'types' | 'relations' }
   | { name: 'graph' }
   | { name: 'bin' }
-  | { name: 'settings' }
+  | { name: 'settings'; page?: SettingsPage }
   | { name: 'continue' }
   | { name: 'shared' }
   | { name: 'tasks' }
@@ -29,7 +32,7 @@ export function parseHash(hash: string): Route {
     case 'bin':
       return { name: 'bin' };
     case 'settings':
-      return { name: 'settings' };
+      return parts[1] === 'pet' ? { name: 'settings', page: parts[2] === 'apps' ? 'pet/apps' : 'pet' } : { name: 'settings' };
     case 'continue':
       return { name: 'continue' };
     case 'shared':
@@ -51,6 +54,8 @@ export function routeHash(r: Route): string {
       return `#/type/${encodeURIComponent(r.id)}`;
     case 'library':
       return `#/library/${r.tab}`;
+    case 'settings':
+      return r.page ? `#/settings/${r.page}` : '#/settings';
     case 'home':
       return '#/';
     default:

@@ -4019,7 +4019,7 @@ test('桌寵: asked where something is, it finds the page and the line, and goes
   await shot('4');
   await page.keyboard.press('Escape');
 
-  await page.goto('/#/settings');
+  await page.goto('/#/settings/pet');
   await page.getByLabel('顯示桌寵').uncheck();
   await expect(pet).toHaveCount(0);
 });
@@ -4079,7 +4079,7 @@ test('桌寵 speaks by itself in EYES: opened, asleep, poked, left alone, a task
   }
   expect([...heard]).toEqual(['我的空間，你很勤呢，記得喝水喔？']);
   // 自己說話 off.
-  await page.goto('/#/settings');
+  await page.goto('/#/settings/pet');
   await page.getByLabel('自己說話').uncheck();
   await page.clock.runFor(120_000);
   await expect(art).toHaveClass(/sleep/);
@@ -4468,6 +4468,7 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
   await page.waitForTimeout(600);
   const id = page.url().split('/obj/')[1];
   await page.goto('/#/settings');
+  await page.locator('.settings-row', { hasText: '桌寵' }).click();
   const box = page.getByLabel('常駐在手機畫面上');
   await expect(page.locator('.pet')).toBeVisible();
   await box.check();
@@ -4482,6 +4483,8 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
   await expect(page.locator('.pet')).toHaveCount(0);
   // Another theme, another picture; the same, none.
   const first = (await last()).id;
+  await page.getByRole('button', { name: '設定', exact: true }).last().click();
+  await expect(page.locator('.settings-row', { hasText: '桌寵' })).toContainText('常駐在手機畫面上');
   await page.evaluate(() => ((window as any).got = []));
   await page.locator('.theme-choice, [data-theme-choice], select').filter({ hasText: '漠視' }).first().evaluate((el) => {
     if (el instanceof HTMLSelectElement) {
@@ -4510,7 +4513,7 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
     (await import('node:fs')).writeFileSync(process.env.EYES_PET_OUT, JSON.stringify(sent));
   }
   // Put away on the phone, it is only until EYES is opened again: it stays on here.
-  await page.goto('/#/settings');
+  await page.goto('/#/settings/pet');
   await expect(box).toBeChecked();
   const drift = page.getByLabel('閒置時浮游');
   await expect(drift).toBeChecked();
@@ -4526,14 +4529,16 @@ test('桌寵 over the phone’s apps: turned on after the permission, put away t
   expect((await last()).aware).toBe(false);
   await say({ usage: true });
   await expect.poll(async () => (await last()).aware).toBe(true);
+  if (process.env.SHOTS) await page.locator('.settings').screenshot({ path: `${process.env.SHOTS}/aware.png` });
+  await page.locator('.settings-row', { hasText: 'App 分類' }).click();
+  await expect(page.locator('.known-apps')).toContainText('Instagram');
   await page.getByLabel('App 名稱').fill('我的日記本');
   await page.getByRole('button', { name: '加入', exact: true }).click();
   await expect.poll(async () => (await last()).mine).toEqual([{ name: '我的日記本', place: 'notes' }]);
   expect((await last()).says.cues.cues.length).toBeGreaterThan(10);
-  if (process.env.SHOTS) await page.locator('.settings-card').filter({ hasText: '閒置時浮游' }).screenshot({ path: `${process.env.SHOTS}/aware.png` });
+  // Its access taken away: off, and nothing to sort.
   await say({ usage: false });
   await expect(aware).not.toBeChecked();
-  if (process.env.SHOTS) await page.locator('.settings-card').filter({ hasText: '閒置時浮游' }).screenshot({ path: `${process.env.SHOTS}/drift.png` });
   await box.uncheck();
   await expect(drift).toHaveCount(0);
   await expect(page.locator('.pet')).toBeVisible();

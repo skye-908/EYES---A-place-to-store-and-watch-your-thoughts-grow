@@ -1,6 +1,6 @@
 // Before the app loads: the language of the loading screen (the same choice as
 // src/i18n: the 語言 / Language setting, else the system's language), and its theme
-// (the same as src/lib/themes).
+// (the same as src/lib/themes) and the style of its moves (as in src/main.tsx).
 (function () {
   var v = null;
   try {
@@ -19,4 +19,8 @@
   document.documentElement.setAttribute('data-theme', theme);
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', bars[theme]);
+  try {
+    if (localStorage.getItem('eyes.motionStyle') === 'hud') document.documentElement.setAttribute('data-motion-style', 'hud');
+    if (localStorage.getItem('eyes.motion') === 'off') document.documentElement.setAttribute('data-motion', 'off');
+  } catch (e) {}
 })();

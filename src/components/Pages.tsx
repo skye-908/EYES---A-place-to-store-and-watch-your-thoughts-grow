@@ -1,7 +1,5 @@
-import { hasDesk } from '../lib/desk';
 import { GREETING_SLOTS, greetingComma, greetingFor, greetingSlot } from '../lib/greeting';
-import { hasPhonePet } from '../lib/phonePet';
-import { PetApps } from './PetApps';
+import { petNow, SettingsRow } from './PetSettings';
 import { useEffect, useRef, useState } from 'react';
 import { addFile, deleteForever, deleteSpace, ensureHome, addSharedToHome, addTasksToHome, moveEditTodosIntoHome, setArchived, setGreeting, setGreetingCover, updateObject, updateSpace } from '../db/repo';
 import { CoverPicker, downscaleImage } from './ObjectPage';
@@ -28,7 +26,7 @@ import { fileRef } from './useFile';
 import { TopBar } from './TopBar';
 import { displayName } from './sets/SetView';
 import { appAlert, appConfirm } from './dialogs';
-import { TabInk, relook, useArrive } from './motion';
+import { TabInk, decode, relook, useArrive } from './motion';
 import { createWithTemplate } from './newObject';
 import { dataUrlBytes } from '../lib/files';
 import { langSetting, setLang, tx, type LangSetting } from '../i18n';
@@ -605,7 +603,7 @@ function CustomFontRow() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, setPet, petDesk, setPetDesk, petDrift, setPetDrift, petTalk, setPetTalk, petAware, setPetAware, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, petDesk, petTalk, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
   const iconPop = usePopover();
   const arriving = useArrive();
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -802,12 +800,14 @@ export function Settings() {
                   [
                     ['smooth', tx('俐落流暢')],
                     ['terminal', tx('終端機')],
+                    ['hud', tx('未來科技')],
                   ] as const
                 ).map(([k, label]) => (
                   <button key={k} className={motionStyle === k ? 'on' : ''} aria-pressed={motionStyle === k} onClick={() => {
                     // Chosen: the page shows itself once more, in that style.
                     setMotionStyle(k);
                     relook(null, () => undefined, 'page');
+                    decode();
                   }}>
                     {label}
                   </button>
@@ -815,61 +815,12 @@ export function Settings() {
                 <TabInk />
               </div>
             )}
-            {motion && <p className="muted small">{tx('俐落流暢：卡片展開成頁面，清單依序進場。終端機：畫面逐行掃描、逐格顯示。')}</p>}
+            {motion && <p className="muted small">{tx('俐落流暢：卡片展開成頁面，清單依序進場。終端機：畫面逐行掃描、逐格顯示。未來科技：像遊戲開場，穿過眼睛進入，光刃切換頁面，文字解碼顯現。')}</p>}
             <p className="muted small">{tx('頁面切換、對話框、按鈕與新區塊的動畫。系統設定為「減少動態效果」時會自動關閉。')}</p>
+          </section>
 
-            <h3 className="settings-sub">{tx('桌寵')}</h3>
-            <label className="check-line">
-              <input type="checkbox" checked={pet} onChange={(e) => setPet(e.target.checked)} /> {tx('顯示桌寵')}
-            </label>
-            <p className="muted small">{tx('點一下就能問它某樣東西在哪裡、跟什麼有關，拖拽可以換位置。它只搜尋這台裝置上的資料，不需要網路。')}</p>
-            {pet && (
-              <>
-                <label className="check-line">
-                  <input type="checkbox" checked={petTalk} onChange={(e) => setPetTalk(e.target.checked)} /> {tx('自己說話')}
-                </label>
-                <p className="muted small">{tx('打開 EYES、待了一陣子、勾完任務，或是閒置打瞌睡時，桌寵會說一句話，10 秒後消失。')}</p>
-              </>
-            )}
-            {hasPhonePet() && (
-              <>
-                <label className="check-line">
-                  <input type="checkbox" checked={pet && petDesk} disabled={!pet} onChange={(e) => setPetDesk(e.target.checked)} /> {tx('常駐在手機畫面上')}
-                </label>
-                <p className="muted small">{tx('桌寵會浮在主畫面和其他 App 上面，關掉 EYES 也還在。第一次開啟時，請在手機設定裡允許 EYES「顯示在其他應用程式上層」。拖到畫面下方的 ✕ 會先收起來，下次打開 EYES 再出現。')}</p>
-              </>
-            )}
-            {hasDesk() && (
-              <>
-                <label className="check-line">
-                  <input type="checkbox" checked={pet && petDesk} disabled={!pet} onChange={(e) => setPetDesk(e.target.checked)} /> {tx('常駐在桌面')}
-                </label>
-                <p className="muted small">{tx('桌寵會離開視窗，待在桌面最上層。這時關掉 EYES 的視窗，EYES 仍會在背景執行；要完全結束，請在桌寵上按右鍵，選「結束 EYES」。')}</p>
-              </>
-            )}
-            {(hasPhonePet() || hasDesk()) && pet && petDesk && (
-              <>
-                <label className="check-line">
-                  <input type="checkbox" checked={petDrift && motion} disabled={!motion} onChange={(e) => setPetDrift(e.target.checked)} /> {tx('閒置時浮游')}
-                </label>
-                <p className="muted small">{tx('5 分鐘沒有操作時，桌寵會在螢幕上慢慢移動，一有動作就回到原位。需要開啟「介面動畫」。看全螢幕影片或玩遊戲時，桌寵會自動躲起來。')}</p>
-                <label className="check-line">
-                  <input type="checkbox" checked={petTalk && petAware} disabled={!petTalk} onChange={(e) => setPetAware(e.target.checked)} /> {tx('依正在用的 App 說話')}
-                </label>
-                <p className="muted small">
-                  {tx('打開或久待社交媒體、遊戲、地圖、相簿、筆記等 App 時，桌寵會說對應的話。它只看最前面的 App 是哪一個，不讀畫面內容，不記錄也不上傳。')}{' '}
-                  {hasPhonePet()
-                    ? tx('第一次開啟時，請在手機設定裡允許 EYES 的「使用情況存取權」。如果那裡的開關按不了，請到手機設定 › 應用程式 › EYES › 右上角選單 › 允許受限制的設定。')
-                    : tx('在瀏覽器裡，它看的是視窗標題上的網站名稱。')}
-                </p>
-                {petTalk && petAware && (
-                  <>
-                    <p className="muted small">{tx('認不出來的 App 可以自己加：輸入 App 名稱，再選它的分類。')}</p>
-                    <PetApps />
-                  </>
-                )}
-              </>
-            )}
+          <section className="settings-card">
+            <SettingsRow label={tx('桌寵')} now={petNow({ pet, petDesk, petTalk })} to={{ name: 'settings', page: 'pet' }} />
           </section>
 
           <section className="settings-card">

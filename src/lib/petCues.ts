@@ -99,6 +99,20 @@ const PLACE_LIST: Place[] = [
   { id: 'game', away: AWAY },
 ];
 
+/** Those it knows, as people call them (PLACE_LIST has them as the system does). */
+export const KNOWN_APPS: [PlaceId, string][] = [
+  ['social', 'Instagram, Facebook, X, Threads'],
+  ['messages', 'Signal, WhatsApp, Telegram'],
+  ['discord', 'Discord'],
+  ['maps', tx('Google 地圖, Waze')],
+  ['gallery', tx('Google 相簿、手機內建相簿、Windows 相片')],
+  ['notes', 'Anytype, Notion, Obsidian, Evernote, OneNote, Word, Google Keep, Google Docs, Samsung Notes, 純純寫作, Joplin, Logseq, Clip Studio Paint, ibis Paint, Krita, Photoshop, Canva, Figma…'],
+  ['daylio', 'Daylio'],
+  ['progressbar', 'Progressbar95'],
+  ['fenix', 'Fenix'],
+  ['game', tx('手機上標示為遊戲的 App；電腦上用 Steam、Epic、GOG、Xbox 等安裝的遊戲')],
+];
+
 /** Everything it says by itself, to someone whose space has this name. */
 export function cuesOf(name: string): Cues {
   const open = (place: Cue['place'], lines: string[], more: Partial<Cue> = {}): Cue => ({ id: `${place}:0`, place, after: 0, chance: 1, rest: 0, lines, ...more });

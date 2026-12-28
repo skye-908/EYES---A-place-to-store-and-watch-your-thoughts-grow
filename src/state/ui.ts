@@ -10,7 +10,8 @@ export type EmojiStyle = 'pixel' | 'standard';
 /** 標題底色: a band behind 標題 1's text (a marker stroke, or the whole line), or none. */
 export type HeadingMark = 'marker' | 'band' | 'off';
 
-export type MotionStyle = 'smooth' | 'terminal';
+export const motionStyleOf = (kept: string | null): MotionStyle => (kept === 'terminal' || kept === 'hud' ? kept : 'smooth');
+export type MotionStyle = 'smooth' | 'terminal' | 'hud';
 
 interface UIState {
   spaceId: string | null;
@@ -26,7 +27,7 @@ interface UIState {
   smartFill: boolean;
   /** Interface animations (also off when the system asks for reduced motion). */
   motion: boolean;
-  /** How they look: 俐落流暢 or 終端機 (styles/motion.css). */
+  /** How they look: 俐落流暢, 終端機 or 未來科技 (styles/motion.css). */
   motionStyle: MotionStyle;
   setMotionStyle: (s: MotionStyle) => void;
   /** 桌寵 (Pet.tsx). */
@@ -94,7 +95,7 @@ export const useUI = create<UIState>((set) => ({
   font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
   smartFill: stored('eyes.smartFill') !== 'off',
   motion: stored('eyes.motion') !== 'off',
-  motionStyle: stored('eyes.motionStyle') === 'terminal' ? 'terminal' : 'smooth',
+  motionStyle: motionStyleOf(stored('eyes.motionStyle')),
   setMotionStyle: (s) => {
     save('eyes.motionStyle', s);
     document.documentElement.dataset.motionStyle = s;

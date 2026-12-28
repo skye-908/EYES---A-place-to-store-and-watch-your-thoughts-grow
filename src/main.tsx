@@ -4,7 +4,7 @@ import App from './App';
 import { isTauri } from './lib/platform';
 import { backButton } from './state/router';
 import { hasPhonePet, leaveToPhone } from './lib/phonePet';
-import { useUI } from './state/ui';
+import { motionStyleOf, useUI } from './state/ui';
 // LXGW WenKai Mono TC, bundled so it works offline (only the weights the app uses).
 import '@fontsource/lxgw-wenkai-mono-tc/400.css';
 import '@fontsource/lxgw-wenkai-mono-tc/700.css';
@@ -35,7 +35,7 @@ watchLeaving();
 try {
   document.documentElement.dataset.font = localStorage.getItem('eyes.font') === 'system' ? 'system' : 'wenkai';
   document.documentElement.dataset.motion = localStorage.getItem('eyes.motion') === 'off' ? 'off' : 'auto';
-  document.documentElement.dataset.motionStyle = localStorage.getItem('eyes.motionStyle') === 'terminal' ? 'terminal' : 'smooth';
+  document.documentElement.dataset.motionStyle = motionStyleOf(localStorage.getItem('eyes.motionStyle'));
   document.documentElement.dataset.headingPanels = localStorage.getItem('eyes.headingPanels') === 'off' ? 'off' : 'on';
   const mark = localStorage.getItem('eyes.headingMark');
   document.documentElement.dataset.headingMark = mark === 'band' || mark === 'off' ? mark : 'marker';

@@ -84,6 +84,81 @@ test("終端機 animations are chosen in 設定 and kept; off, nothing is animat
   await expect(page.locator(".arrive")).toHaveCount(0);
 });
 
+test("未來科技: in through the eye; the page's name is decoded and ends as it is; menus and dialogs still work", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("eyes.motionStyle", "hud");
+    localStorage.setItem("eyes.startScreen", "on");
+  });
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(page.locator(".splash.title")).toBeVisible();
+  await expect(html).toHaveAttribute("data-motion-style", "hud");
+  await page.locator(".splash.title").click();
+  await expect(html).toHaveAttribute("data-launch", "");
+  await expect(page.locator(".splash")).toHaveCount(0);
+  await expect(html).not.toHaveAttribute("data-launch", "");
+  await expect(page.locator(".home-greet")).toHaveText(/，\s*我的空間$/);
+  // Noted as it changes: other letters first, then what it says.
+  await page.evaluate(() => {
+    const w = window as unknown as { read: Set<string> };
+    w.read = new Set();
+    new MutationObserver(() =>
+      w.read.add(document.querySelector(".page-title")?.textContent ?? ""),
+    ).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+  if ((await page.locator(".sidebar").count()) === 0)
+    await page.getByRole("button", { name: "側欄" }).last().click();
+  await page.locator(".sidebar").getByRole("button", { name: "設定" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { read: Set<string> }).read.size,
+      ),
+    )
+    .toBeGreaterThan(2);
+  await expect(page.locator(".page-title")).toHaveText("設定");
+  await expect(page.locator(".crumb.current")).toHaveText("設定");
+  await page.keyboard.press("Control+k");
+  await expect(page.locator(".palette")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".palette-layer")).toHaveCount(0);
+  // (No other start: that would show the title screen again.)
+  await page.evaluate(() => (location.hash = "#/"));
+  await page
+    .locator(".home-body .home-row")
+    .filter({ hasText: "我的任務" })
+    .first()
+    .click();
+  await expect(page.locator(".title-input")).toHaveText("我的任務");
+  expect(await nav(page)).toBe("open");
+});
+
+test("桌寵 has its settings a level down; back goes up", async ({ page }) => {
+  await page.goto("/#/settings");
+  await page.locator(".settings-row", { hasText: "桌寵" }).click();
+  await expect(page).toHaveURL(/#\/settings\/pet$/);
+  await expect(page.getByLabel("顯示桌寵")).toBeVisible();
+  // (Not for a browser: nothing to sort there.)
+  await page.goto("/#/settings/pet/apps");
+  await expect(page).toHaveURL(/#\/settings\/pet$/);
+  await page.locator(".settings-up").click();
+  await expect(page).toHaveURL(/#\/settings$/);
+  // A tab that began there: up to 設定.
+  await page.goto("about:blank");
+  await page.goto("/#/settings/pet");
+  await expect(page.locator(".settings-up")).toBeVisible();
+  await page.evaluate(() =>
+    (window as unknown as { __eyesBack: () => void }).__eyesBack(),
+  );
+  await expect(page).toHaveURL(/#\/settings$/);
+});
+
 test("a part of the sidebar folds, and the open page is marked in it", async ({
   page,
 }) => {

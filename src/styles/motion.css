@@ -1,5 +1,5 @@
-/* The interface's moves, in the two styles of 設定 › 動畫 (html[data-motion-style]):
-   smooth (俐落流暢) and terminal (終端機). Everything here is short, and stops with
+/* The interface's moves, in the three styles of 設定 › 動畫 (html[data-motion-style]):
+   smooth (俐落流暢), terminal (終端機) and hud (未來科技, together near the end). Everything here is short, and stops with
    介面動畫 off or when the system asks for reduced motion (end of the file). */
 
 :root {
@@ -63,40 +63,40 @@
   animation: arrive 0.36s var(--ease-out) backwards;
   animation-delay: calc(var(--n, 12) * 32ms);
 }
-.arrive :nth-child(1) {
+:is(.arrive, [data-launch] .page-area) :nth-child(1) {
   --n: 0;
 }
-.arrive :nth-child(2) {
+:is(.arrive, [data-launch] .page-area) :nth-child(2) {
   --n: 1;
 }
-.arrive :nth-child(3) {
+:is(.arrive, [data-launch] .page-area) :nth-child(3) {
   --n: 2;
 }
-.arrive :nth-child(4) {
+:is(.arrive, [data-launch] .page-area) :nth-child(4) {
   --n: 3;
 }
-.arrive :nth-child(5) {
+:is(.arrive, [data-launch] .page-area) :nth-child(5) {
   --n: 4;
 }
-.arrive :nth-child(6) {
+:is(.arrive, [data-launch] .page-area) :nth-child(6) {
   --n: 5;
 }
-.arrive :nth-child(7) {
+:is(.arrive, [data-launch] .page-area) :nth-child(7) {
   --n: 6;
 }
-.arrive :nth-child(8) {
+:is(.arrive, [data-launch] .page-area) :nth-child(8) {
   --n: 7;
 }
-.arrive :nth-child(9) {
+:is(.arrive, [data-launch] .page-area) :nth-child(9) {
   --n: 8;
 }
-.arrive :nth-child(10) {
+:is(.arrive, [data-launch] .page-area) :nth-child(10) {
   --n: 9;
 }
-.arrive :nth-child(11) {
+:is(.arrive, [data-launch] .page-area) :nth-child(11) {
   --n: 10;
 }
-.arrive :nth-child(12) {
+:is(.arrive, [data-launch] .page-area) :nth-child(12) {
   --n: 11;
 }
 @keyframes arrive {
@@ -738,6 +738,578 @@
 @keyframes cursor {
   to {
     opacity: 0;
+  }
+}
+
+/* ---- 未來科技: a game's interface. It is gone into through the eye; a blade of light
+   changes the page; what opens is a line first, then a window with its corners locked. */
+[data-motion-style="hud"] {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-page: 0.46s;
+  /* Eight strokes, two for each corner. */
+  --corner: linear-gradient(var(--mark), var(--mark));
+  --corners:
+    var(--corner), var(--corner), var(--corner), var(--corner), var(--corner),
+    var(--corner), var(--corner), var(--corner);
+  --mark: var(--solid-edge);
+}
+[data-theme="dark"][data-motion-style="hud"],
+[data-theme="glitch"][data-motion-style="hud"] {
+  --mark: var(--solid);
+}
+
+/* The page: a slanted blade goes over it, the new one behind its edge. */
+[data-motion-style="hud"] .main {
+  background: var(--bg);
+}
+[data-motion-style="hud"]::view-transition-group(page) {
+  overflow: clip;
+  background: linear-gradient(90deg, var(--solid), var(--solid-2) 160%);
+}
+[data-motion-style="hud"]::view-transition-old(page) {
+  animation: blade-old var(--t-page) cubic-bezier(0.45, 0, 0.1, 1) both;
+}
+[data-motion-style="hud"]::view-transition-new(page) {
+  animation: blade-new var(--t-page) cubic-bezier(0.45, 0, 0.1, 1) both;
+}
+[data-motion-style="hud"][data-nav="back"]::view-transition-old(page) {
+  animation-name: blade-old-back;
+}
+[data-motion-style="hud"][data-nav="back"]::view-transition-new(page) {
+  animation-name: blade-new-back;
+}
+@keyframes blade-old {
+  from {
+    clip-path: polygon(0 0, calc(100% + 120px) 0, 100% 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, -12px 0, -132px 100%, 0 100%);
+  }
+}
+@keyframes blade-new {
+  from {
+    clip-path: polygon(
+      calc(100% + 132px) 0,
+      calc(100% + 140px) 0,
+      calc(100% + 140px) 100%,
+      calc(100% + 12px) 100%
+    );
+    transform: translateX(26px);
+  }
+  to {
+    clip-path: polygon(
+      0 0,
+      calc(100% + 140px) 0,
+      calc(100% + 140px) 100%,
+      -120px 100%
+    );
+    transform: none;
+  }
+}
+@keyframes blade-old-back {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, -120px 100%);
+  }
+  to {
+    clip-path: polygon(
+      calc(100% + 132px) 0,
+      calc(100% + 132px) 0,
+      calc(100% + 12px) 100%,
+      calc(100% + 12px) 100%
+    );
+  }
+}
+@keyframes blade-new-back {
+  from {
+    clip-path: polygon(-140px 0, -12px 0, -132px 100%, -140px 100%);
+    transform: translateX(-26px);
+  }
+  to {
+    clip-path: polygon(-140px 0, calc(100% + 120px) 0, 100% 100%, -140px 100%);
+    transform: none;
+  }
+}
+/* What is opened grows with a bright edge. (Its page behind dims as in 俐落流暢.) */
+[data-motion-style="hud"]:is(
+    [data-nav="open"],
+    [data-nav="close"]
+  )::view-transition-group(page) {
+  background: none;
+}
+[data-motion-style="hud"][data-nav="open"]::view-transition-old(page),
+[data-motion-style="hud"][data-nav="close"]::view-transition-new(page) {
+  animation: page-dim var(--t-page) ease-out both;
+}
+[data-motion-style="hud"][data-nav="open"]::view-transition-old(page) {
+  animation-direction: reverse;
+}
+[data-motion-style="hud"]:is(
+    [data-nav="open"],
+    [data-nav="close"]
+  )::view-transition-image-pair(opened) {
+  animation: opened-edge var(--t-page) ease-in both;
+}
+@keyframes opened-edge {
+  0%,
+  60% {
+    box-shadow:
+      0 0 0 2px var(--solid),
+      0 0 26px 2px var(--solid);
+  }
+}
+[data-motion-style="hud"]::view-transition-group(opened) {
+  overflow: visible;
+}
+
+/* Lists are put together from the middle out, each with a flash at its edge. */
+[data-motion-style="hud"] .arrive .home-body .block-row,
+[data-motion-style="hud"] .home.arrive > :not(.home-body),
+[data-motion-style="hud"]
+  .view-body.arrive
+  :is(.card, .list-row, .kanban-col, tbody tr),
+[data-motion-style="hud"] .settings.arrive > .settings-card,
+[data-motion-style="hud"] .type-grid.arrive > .type-card,
+[data-motion-style="hud"] .tasks-body.arrive :is(.task-shelf, .task-card),
+[data-motion-style="hud"] .activity-days.arrive > .activity-list,
+[data-motion-style="hud"]
+  :is(.bin-list, .shared-list).arrive
+  :is(.home-row, .shared-item),
+[data-motion-style="hud"][data-launch] .home-body .block-row,
+[data-motion-style="hud"][data-launch] .home > :not(.home-body) {
+  animation: assemble 0.5s var(--ease-out) backwards;
+  animation-delay: calc(var(--n, 12) * 38ms + var(--wait, 0ms));
+}
+@keyframes assemble {
+  from {
+    opacity: 0;
+    clip-path: inset(0 46% round 12px);
+    transform: translateY(14px) scale(0.97);
+    box-shadow: 0 0 0 1px var(--solid);
+  }
+  45% {
+    opacity: 1;
+    box-shadow: 0 0 0 1px var(--solid);
+  }
+  to {
+    clip-path: inset(0 round 12px);
+  }
+}
+
+/* Menus and dialogs: a line, then the window. */
+[data-motion-style="hud"] .popover {
+  animation: line-open 0.3s var(--ease-out);
+}
+[data-motion-style="hud"] .popover.up {
+  animation-name: line-open-up;
+}
+[data-motion-style="hud"] .toast {
+  animation: line-window 0.42s var(--ease-out);
+}
+[data-motion-style="hud"] :is(.modal, .palette) {
+  position: relative;
+  animation: line-window 0.42s var(--ease-out);
+}
+@keyframes line-open {
+  from {
+    clip-path: inset(
+      0 calc(100% - var(--from, 50%)) calc(100% - 2px) var(--from, 50%)
+    );
+    border-top-color: var(--mark);
+  }
+  35% {
+    clip-path: inset(0 0 calc(100% - 2px) 0);
+    border-top-color: var(--mark);
+  }
+  to {
+    clip-path: inset(-30px);
+  }
+}
+@keyframes line-open-up {
+  from {
+    clip-path: inset(
+      calc(100% - 2px) calc(100% - var(--from, 50%)) 0 var(--from, 50%)
+    );
+    border-bottom-color: var(--mark);
+  }
+  35% {
+    clip-path: inset(calc(100% - 2px) 0 0 0);
+    border-bottom-color: var(--mark);
+  }
+  to {
+    clip-path: inset(-30px);
+  }
+}
+@keyframes line-window {
+  from {
+    clip-path: inset(calc(50% - 1px) 50%);
+  }
+  35% {
+    clip-path: inset(calc(50% - 1px) 0);
+  }
+  to {
+    clip-path: inset(-30px);
+  }
+}
+/* The corners go out with the window's edge, stay a moment, and fade. */
+[data-motion-style="hud"] :is(.modal, .palette)::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  background-image: var(--corners);
+  background-repeat: no-repeat;
+  background-position:
+    0 0,
+    0 0,
+    100% 0,
+    100% 0,
+    0 100%,
+    0 100%,
+    100% 100%,
+    100% 100%;
+  background-size:
+    18px 2px,
+    2px 18px,
+    18px 2px,
+    2px 18px,
+    18px 2px,
+    2px 18px,
+    18px 2px,
+    2px 18px;
+  animation: lock 0.95s var(--ease-out);
+}
+@keyframes lock {
+  from {
+    opacity: 1;
+    inset: 48% 40%;
+  }
+  45% {
+    opacity: 1;
+    inset: 7px;
+  }
+  60% {
+    opacity: 0.3;
+  }
+  75% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    inset: 7px;
+  }
+}
+/* A menu's lines come in one after another. */
+[data-motion-style="hud"]
+  :is(.popover > .menu, .popover > .menu > div)
+  > .menu-item {
+  animation: menu-line 0.28s var(--ease-out) 0.2s backwards;
+}
+[data-motion-style="hud"] .menu-item:nth-child(1) {
+  animation-delay: 0.05s;
+}
+[data-motion-style="hud"] .menu-item:nth-child(2) {
+  animation-delay: 0.075s;
+}
+[data-motion-style="hud"] .menu-item:nth-child(3) {
+  animation-delay: 0.1s;
+}
+[data-motion-style="hud"] .menu-item:nth-child(4) {
+  animation-delay: 0.125s;
+}
+[data-motion-style="hud"] .menu-item:nth-child(5) {
+  animation-delay: 0.15s;
+}
+[data-motion-style="hud"] .menu-item:nth-child(6) {
+  animation-delay: 0.175s;
+}
+@keyframes menu-line {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+/* The drawers' far edge is slanted as they come. */
+[data-motion-style="hud"] :is(.sidebar, .browse-panel) {
+  animation-name: slant-left;
+}
+@keyframes slant-left {
+  from {
+    transform: translateX(-100%);
+    clip-path: polygon(0 0, 100% 0, 60% 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+}
+[data-motion-style="hud"] .pop-layer.leaving > .popover {
+  animation-name: line-open;
+}
+[data-motion-style="hud"] .pop-layer.leaving > .popover.up {
+  animation-name: line-open-up;
+}
+[data-motion-style="hud"] .modal-layer.leaving > :is(.modal, .palette),
+[data-motion-style="hud"] .toast.leaving {
+  animation-name: line-window;
+}
+[data-motion-style="hud"] .leaving *,
+[data-motion-style="hud"] .leaving ::after {
+  animation-delay: 0s !important;
+}
+[data-motion-style="hud"] .leaving .menu-item,
+[data-motion-style="hud"] .leaving > :is(.modal, .palette)::after {
+  animation: none;
+}
+
+/* Where the pointer is, the corners lock on; what is pressed sends out a ring. */
+@media (hover: hover) {
+  [data-motion-style="hud"]
+    :is(
+      .card,
+      .type-card,
+      .quick-btn,
+      .tile-card,
+      .kanban-card,
+      .theme-choice
+    ) {
+    background-image: var(--corners);
+    background-repeat: no-repeat;
+    background-position:
+      5px 5px,
+      5px 5px,
+      calc(100% - 5px) 5px,
+      calc(100% - 5px) 5px,
+      5px calc(100% - 5px),
+      5px calc(100% - 5px),
+      calc(100% - 5px) calc(100% - 5px),
+      calc(100% - 5px) calc(100% - 5px);
+    background-size: 0 0;
+    transition:
+      transform 0.25s var(--ease-out),
+      box-shadow 0.25s,
+      border-color 0.15s,
+      background-size 0.25s var(--ease-out);
+  }
+  [data-motion-style="hud"]
+    :is(
+      .card,
+      .type-card,
+      .quick-btn,
+      .tile-card,
+      .kanban-card,
+      .theme-choice
+    ):hover {
+    background-image: var(--corners);
+    background-size:
+      12px 2px,
+      2px 12px,
+      12px 2px,
+      2px 12px,
+      12px 2px,
+      2px 12px,
+      12px 2px,
+      2px 12px;
+  }
+  [data-motion-style="hud"]
+    :is(.menu-item, .side-action, .widget-link, .palette-item):hover {
+    box-shadow: inset 3px 0 0 var(--mark);
+  }
+}
+[data-motion-style="hud"]
+  :is(.btn, .icon-btn, .chip, .quick-btn, .mobile-nav button):not(
+    :focus-visible
+  ) {
+  outline: 2px solid transparent;
+  outline-offset: 9px;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    border-color 0.15s,
+    transform 0.2s var(--ease-out),
+    outline-color 0.45s ease-out,
+    outline-offset 0.45s var(--ease-out);
+}
+[data-motion-style="hud"]
+  :is(.btn, .icon-btn, .chip, .quick-btn, .mobile-nav button):active:not(
+    :disabled
+  ) {
+  outline-color: var(--mark);
+  outline-offset: 0;
+  transition-duration: 0s;
+}
+[data-motion-style="hud"] .side-ink {
+  box-shadow: inset 3px 0 0 var(--mark);
+}
+
+/* Another theme: the same blade, over the whole screen. */
+[data-motion-style="hud"][data-nav="theme"]::view-transition-group(root) {
+  overflow: clip;
+  background: var(--solid);
+}
+[data-motion-style="hud"][data-nav="theme"]::view-transition-old(root) {
+  animation: blade-old 0.65s cubic-bezier(0.45, 0, 0.1, 1) both;
+}
+[data-motion-style="hud"][data-nav="theme"]::view-transition-new(root) {
+  animation: blade-new 0.65s cubic-bezier(0.45, 0, 0.1, 1) both;
+}
+
+/* The loading screen: two rings turn around the eye, the bar is made of cells. */
+[data-motion-style="hud"] .splash-art {
+  position: relative;
+}
+[data-motion-style="hud"] .splash-art::before,
+[data-motion-style="hud"] .splash-art::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  animation: turn 7s linear var(--since, 0s) infinite;
+}
+/* (Their middle is the eye's: 46% wide, 252/300 as high.) */
+[data-motion-style="hud"] .splash-art::before {
+  left: 14%;
+  width: 72%;
+  margin-top: -16.7%;
+  background: conic-gradient(
+    var(--splash-mark) 0 62deg,
+    transparent 0 90deg,
+    var(--splash-mark) 0 200deg,
+    transparent 0 236deg,
+    var(--splash-mark) 0 250deg,
+    transparent 0
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 3px),
+    #000 calc(100% - 2px)
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 3px),
+    #000 calc(100% - 2px)
+  );
+}
+[data-motion-style="hud"] .splash-art::after {
+  left: 9%;
+  width: 82%;
+  margin-top: -21.7%;
+  opacity: 0.45;
+  background: repeating-conic-gradient(
+    var(--splash-mark) 0 1deg,
+    transparent 0 6deg
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 7px),
+    #000 calc(100% - 6px)
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 7px),
+    #000 calc(100% - 6px)
+  );
+  animation-duration: 16s;
+  animation-direction: reverse;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+[data-motion-style="hud"] .splash-bar {
+  margin-top: 26%;
+  border-radius: 0;
+  -webkit-mask: repeating-linear-gradient(
+    90deg,
+    #000 0 9px,
+    transparent 0 12px
+  );
+  mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 0 12px);
+}
+[data-motion-style="hud"] .splash-bar > span {
+  border-radius: 0;
+}
+/* Going in: the eye opens from its middle, with a bright rim, and what is behind is seen through it. */
+@property --iris {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+[data-motion-style="hud"][data-launch] .splash.overlay.fade {
+  --hole: circle at var(--eye-x, 50%) var(--eye-y, 45%);
+  opacity: 1;
+  transition: none;
+  background:
+    radial-gradient(
+      var(--hole),
+      var(--splash-mark) calc(var(--iris) + 4px),
+      transparent calc(var(--iris) + 5px) calc(var(--iris) + 13px),
+      var(--splash-mark) calc(var(--iris) + 14px) calc(var(--iris) + 15px),
+      transparent calc(var(--iris) + 16px)
+    ),
+    var(--bg);
+  -webkit-mask: radial-gradient(
+    var(--hole),
+    transparent var(--iris),
+    #000 calc(var(--iris) + 1px)
+  );
+  mask: radial-gradient(
+    var(--hole),
+    transparent var(--iris),
+    #000 calc(var(--iris) + 1px)
+  );
+  animation: iris 0.85s cubic-bezier(0.7, 0, 0.5, 1) 0.2s both;
+}
+[data-theme="dark"][data-motion-style="hud"][data-launch] .splash.overlay.fade {
+  --bg: #172e12;
+}
+@keyframes iris {
+  to {
+    --iris: 125vmax;
+  }
+}
+[data-launch] .splash.fade .splash-eye {
+  animation: eye-near 0.65s cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+[data-launch] .splash.fade .splash-art::before,
+[data-launch] .splash.fade .splash-art::after {
+  animation: ring-near 0.55s cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+@keyframes eye-near {
+  to {
+    transform: scale(3.4);
+  }
+}
+@keyframes ring-near {
+  to {
+    transform: scale(4) rotate(120deg);
+    opacity: 0;
+  }
+}
+[data-launch] .splash.fade :is(.splash-bar, .splash-text, .splash-start) {
+  animation: opened-out 0.2s ease-in both;
+}
+/* …where the interface is put together: its sides come in, then the page. */
+[data-motion-style="hud"][data-launch] {
+  --wait: 0.55s;
+}
+[data-motion-style="hud"][data-launch] .sidebar {
+  animation: slant-left 0.7s var(--ease-out) 0.5s backwards;
+}
+[data-motion-style="hud"][data-launch] :is(.tab-strip, .topbar) {
+  animation: from-above 0.6s var(--ease-out) 0.6s backwards;
+}
+[data-motion-style="hud"][data-launch] .mobile-nav {
+  animation: from-below 0.6s var(--ease-out) 0.6s backwards;
+}
+[data-motion-style="hud"][data-launch] .pet {
+  animation: arrive-cell 0.5s var(--ease-out) 1.1s backwards;
+}
+@keyframes from-above {
+  from {
+    transform: translateY(-100%);
   }
 }
 

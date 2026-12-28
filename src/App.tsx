@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { cleanTemplateCopies, ensureFirstSpace, relinkTemplates } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
-import { backButton, navigate, openObject, useRoute } from './state/router';
+import { backButton, comingBack, navigate, openObject, routeHash, useRoute } from './state/router';
 import { parentOf } from './lib/parent';
 import { useUI } from './state/ui';
 import { Sidebar } from './components/Sidebar';
@@ -21,6 +21,7 @@ import { ActivityPage } from './components/Activity';
 import { TaskDialogHost, TasksPage } from './components/Tasks';
 import { TaskWidgetSync } from './components/TaskWidget';
 import { UpdateHost } from './components/Update';
+import { PetAppsSettings, PetSettings } from './components/PetSettings';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
 import { Icon } from './components/common';
@@ -33,6 +34,7 @@ import { startAutoSync } from './sync/controller';
 import { DialogHost } from './components/dialogs';
 import { TemplateSheet } from './components/TemplateSheet';
 import { createWithTemplate } from './components/newObject';
+import { decode, launch } from './components/motion';
 import { lang, tx } from './i18n';
 import { useLooks } from './state/looks';
 
@@ -74,7 +76,8 @@ export default function App() {
 /** The loading screen's logo, bar and words (also in index.html, shown before the code loads). */
 function SplashArt({ welcome }: { welcome?: string }) {
   return (
-    <div className="splash-art">
+    // (--since: what turns around the eye goes on from where index.html's was.)
+    <div className="splash-art" style={{ '--since': `-${Math.round(performance.now())}ms` } as CSSProperties}>
       <div className="splash-eye" />
       <div className="splash-bar">
         {/* Continues the bar index.html started: its animation counts from the page load. */}
@@ -105,6 +108,7 @@ function SplashArt({ welcome }: { welcome?: string }) {
  */
 function SplashOut() {
   const space = useSpace();
+  const overlay = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<'show' | 'title' | 'fade' | 'gone'>(() => (splashShown ? 'gone' : 'show'));
   const skipTitle = (() => {
     try {
@@ -123,7 +127,7 @@ function SplashOut() {
   }, []);
   useEffect(() => {
     if (phase === 'fade') {
-      const b = setTimeout(() => setPhase('gone'), 350);
+      const b = setTimeout(() => setPhase('gone'), launch(overlay.current));
       return () => clearTimeout(b);
     }
     if (phase !== 'title') return;
@@ -138,6 +142,7 @@ function SplashOut() {
   const title = phase === 'title' || (phase === 'fade' && !skipTitle);
   return (
     <div
+      ref={overlay}
       className={`splash overlay ${title ? 'title' : ''} ${phase === 'fade' ? 'fade' : ''}`}
       aria-hidden={title ? undefined : true}
       role={title ? 'button' : undefined}
@@ -229,6 +234,12 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [space.space.id, openSearch, setSidebar]);
 
+  // 未來科技: the page's name is decoded.
+  const where = routeHash(route);
+  useEffect(() => {
+    if (!comingBack()) decode();
+  }, [where]);
+
   // The active tab follows every navigation (links, back button, search…).
   useEffect(() => {
     const follow = () => useTabs.getState().follow(location.hash);
@@ -293,7 +304,7 @@ function Shell() {
       page = <Bin />;
       break;
     case 'settings':
-      page = <Settings />;
+      page = route.page === 'pet' ? <PetSettings /> : route.page ? <PetAppsSettings /> : <Settings />;
       break;
     case 'continue':
       page = <ContinueEditing />;

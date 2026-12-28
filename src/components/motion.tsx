@@ -1,6 +1,6 @@
 // The moves the interface makes that CSS alone cannot: the mark under the chosen
-// tab, lists arriving, and rows going to their new places. How they look (俐落流暢 or
-// 終端機) is in styles/motion.css; 介面動畫 off, or the system asking for reduced
+// tab, lists arriving, and rows going to their new places. How they look (俐落流暢,
+// 終端機 or 未來科技) is in styles/motion.css; 介面動畫 off, or the system asking for reduced
 // motion, stops them all.
 import {
   Component,
@@ -19,11 +19,14 @@ export const motionOn = (): boolean =>
   root().dataset.motion !== "off" &&
   !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const terminal = () => root().dataset.motionStyle === "terminal";
+const hud = () => root().dataset.motionStyle === "hud";
 /** Going to a new place, in the chosen style. */
 const travel = (ms = 300): KeyframeAnimationOptions =>
   terminal()
     ? { duration: Math.min(ms, 260), easing: "steps(6)" }
-    : { duration: ms, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+    : hud()
+      ? { duration: ms * 1.15, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+      : { duration: ms, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 
 /** How long a list takes to arrive (its last row included); then its class is taken off, so later rows do not wait. */
 const ARRIVE_MS = 1000;
@@ -389,3 +392,70 @@ export function watchLeaving(): void {
     }
   }).observe(document.body, { childList: true, subtree: true });
 }
+
+/** What the loading screen takes to go. 未來科技: its eye opens, one goes in through it, and the interface is put together behind (motion.css, `[data-launch]`). */
+export function launch(splash: HTMLElement | null): number {
+  if (!hud() || !motionOn() || !splash) return 350;
+  const eye = splash.querySelector(".splash-eye")?.getBoundingClientRect();
+  if (eye) {
+    splash.style.setProperty("--eye-x", `${eye.left + eye.width / 2}px`);
+    splash.style.setProperty("--eye-y", `${eye.top + eye.height / 2}px`);
+  }
+  const el = root();
+  el.dataset.launch = "";
+  setTimeout(() => delete el.dataset.launch, 2000);
+  setTimeout(decode, 480);
+  return 1050;
+}
+
+const HAN = "觀測世界線記錄連接解析同步展開軌跡座標";
+const LATIN = "01<>/=+*#%ABCDEFXYZ";
+const scrambled = (ch: string): string => {
+  const from = /[\u3400-\u9fff]/.test(ch)
+    ? HAN
+    : /[a-z0-9]/i.test(ch)
+      ? LATIN
+      : "";
+  return from ? from[Math.floor(Math.random() * from.length)] : ch;
+};
+/** 未來科技: the page's name (never one being written) is made out letter by letter. */
+export function decode(): void {
+  if (!hud() || !motionOn()) return;
+  const parts: { node: Text; real: string; shown: string }[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>(
+    ".page-area :is(.home-greet, .page-title, .crumb.current)",
+  )) {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text)
+      if (
+        n.data.trim() &&
+        !decoding.has(n) &&
+        !n.parentElement!.closest(".obj-icon, .emo, svg, [contenteditable]")
+      )
+        parts.push({ node: n, real: n.data, shown: n.data });
+  }
+  if (!parts.length) return;
+  parts.forEach((p) => decoding.add(p.node));
+  const began = performance.now();
+  let last = 0;
+  const step = (now: number) => {
+    const t = Math.min(1, (now - began) / 520);
+    if (now - last > 38 || t === 1) {
+      last = now;
+      for (const p of parts) {
+        // Changed by the app meanwhile: it is left as it is.
+        if (p.node.data !== p.shown) continue;
+        const clear = Math.floor(p.real.length * t);
+        p.shown =
+          p.real.slice(0, clear) +
+          [...p.real.slice(clear)].map(scrambled).join("");
+        p.node.data = p.shown;
+      }
+    }
+    if (t < 1) requestAnimationFrame(step);
+    else parts.forEach((p) => decoding.delete(p.node));
+  };
+  step(began);
+}
+/** Being made out now: what they really say is known to that one only. */
+const decoding = new WeakSet<Text>();

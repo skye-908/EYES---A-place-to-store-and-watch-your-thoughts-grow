@@ -7576,6 +7576,55 @@ button.pet-say-text span {
 [data-motion='off'] .pet-say {
   animation: none;
 }
+/* Settings a level down. */
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% + 20px);
+  margin: -6px -10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.settings-row:hover {
+  background: var(--hover);
+}
+.settings-row > .grow {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.settings-row > svg {
+  flex: none;
+  color: var(--text-2);
+}
+p + .settings-row {
+  margin-top: 6px;
+}
+.settings-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: 12px 0 -20px -6px;
+  padding: 0 10px 0 6px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.settings-up:hover {
+  background: var(--hover);
+}
+.known-apps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.known-apps dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
 .pet-apps {
   display: grid;
   gap: 8px;
