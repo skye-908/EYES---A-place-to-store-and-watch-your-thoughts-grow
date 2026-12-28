@@ -22,12 +22,13 @@ import { htmlToText } from '../../lib/sanitize';
 import { useSpace } from '../../state/space';
 import { openObject } from '../../state/router';
 import { useUI } from '../../state/ui';
-import { Emo, Icon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName } from '../common';
+import { Emo, Icon, MenuIcon, MenuList, ObjIcon, Popover, Tag, Cover, usePopover, type IconName } from '../common';
 import { Arrive, Reflow, TabInk, useGradual } from '../motion';
 import { openProps } from '../ObjectOpen';
 import { openInNewTab } from '../../state/tabs';
 import { FORMAT_ICON, IconOnlyKeys, ValueEditor, ValueView } from '../RelationValue';
 import { isDone } from '../../lib/tasks';
+import { openWordColors } from '../WordColors';
 import { tx } from '../../i18n';
 
 /** Opening an object from a view remembers the view's objects, for previous / next on its page. */
@@ -495,6 +496,17 @@ function ViewSettings({
             </span>
           </label>
           <NewObjectSettings view={view} obj={obj} patch={patch} onClose={onClose} />
+          <button
+            className="menu-item"
+            onClick={() => {
+              onClose();
+              openWordColors({ set: obj.id });
+            }}
+          >
+            <MenuIcon icon="🎨" />
+            <span className="grow">{tx('變色文字…')}</span>
+            {obj.wordColors && <span className="hint">{Object.keys(obj.wordColors).length}</span>}
+          </button>
           {store.views.length > 1 && (
             <button
               className="menu-item danger"

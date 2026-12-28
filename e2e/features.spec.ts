@@ -705,7 +705,7 @@ test('text colour and background: the selection bar on computers, the toolbar on
     await bar.getByRole('button', { name: '文字顏色' }).click();
     await page.getByRole('group', { name: '文字顏色' }).getByRole('button', { name: '文字紅' }).click();
   } else {
-    await page.locator('.format-bar').getByTitle('文字顏色與背景').click();
+    await page.locator('.format-bar').getByTitle('文字顏色').click();
     await page.locator('.fmt-palette').getByRole('button', { name: '文字紅' }).click();
   }
   await expect(page.locator('.editor [data-color="red"]')).toHaveText('紅色的字');

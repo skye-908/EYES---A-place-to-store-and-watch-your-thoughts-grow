@@ -15,6 +15,7 @@ import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
 import { VersionHistoryHost } from './components/VersionHistory';
 import { WordCountHost } from './components/WordCount';
+import { WordColorsHost } from './components/WordColors';
 import { ContinueEditing } from './components/EditTodos';
 import { SharedPage, ShareReceiver } from './components/Shared';
 import { ActivityPage } from './components/Activity';
@@ -362,6 +363,7 @@ function Shell() {
       <TemplateSheet />
       <VersionHistoryHost />
       <WordCountHost />
+      <WordColorsHost />
       <PdfImportHost />
       <ReminderScheduler />
       <ShareReceiver />

@@ -939,6 +939,7 @@ export function Settings() {
                   ['Ctrl B / I / U', tx('粗體 / 斜體 / 底線')],
                   ['Ctrl Shift S', tx('刪除線')],
                   ['Ctrl E', tx('行內程式碼')],
+                  ['Ctrl F2', tx('全域編輯（選取的字詞）')],
                   ['Tab / Shift Tab', tx('縮排 / 取消縮排')],
                   ['# ␣  - ␣  [] ␣  > ␣', tx('Markdown 快捷')],
                 ].map(([k, v]) => (

@@ -35,6 +35,7 @@ import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
 import { openWordCount } from './WordCount';
+import { openWordColors } from './WordColors';
 import { TemplateBar } from './TemplateBar';
 import { TaskBar } from './Tasks';
 import { getValue } from '../lib/query';
@@ -478,6 +479,7 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
       },
     },
     { label: tx('字數…'), icon: 'words', onClick: () => openWordCount(obj.id) },
+    ...(obj.isTemplate ? [] : [{ label: tx('變色文字…'), icon: '🎨', onClick: () => openWordColors(obj.items || obj.setOf ? { set: obj.id } : { page: obj.id }) }]),
     { label: tx('版本記錄…'), icon: 'restore', onClick: () => openVersionHistory(obj.id) },
     {
       label: tx('匯出 Markdown'),

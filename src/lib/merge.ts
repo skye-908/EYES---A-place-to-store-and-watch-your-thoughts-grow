@@ -4,6 +4,7 @@
 //   "<field>"      top-level fields (name, blocks, cover, setOf, items, activeViewId…)
 //   "rel.<key>"    one relation value
 //   "later.<id>"   one 稍後回來 mark on some words, or its removal
+//   "word.<word>"  one 變色文字 and its colour, or its removal
 //   "view.<id>"    one view (its type, filters, sorts, columns, grouping) or its removal
 //   "views"        the order of the views
 // Merging keeps, for each of these, the side that changed it last. So a filter
@@ -14,7 +15,13 @@ import type { EyesObject, View } from '../db/schema';
 export type Clock = Record<string, number>;
 
 /** Fields that are derived, per-device or bookkeeping, never merged by clock. */
-const SKIP = new Set(['id', 'clock', 'relations', 'later', 'views', 'links', 'updatedAt', 'lastOpenedAt', 'createdAt', 'device', 'deletedAt']);
+const SKIP = new Set(['id', 'clock', 'relations', 'later', 'wordColors', 'views', 'links', 'updatedAt', 'lastOpenedAt', 'createdAt', 'device', 'deletedAt']);
+
+/** Fields that hold things by name, merged one by one: the field, and what its clock entries begin with. */
+const BY_KEY = [
+  ['later', 'later'],
+  ['wordColors', 'word'],
+] as const;
 
 /** JSON with sorted object keys, so equal data always compares equal. */
 export function stable(v: unknown): string {
@@ -38,7 +45,10 @@ export function stampChanges(cur: EyesObject, next: EyesObject, t: number): Cloc
   const relKeys = new Set([...Object.keys(cur.relations ?? {}), ...Object.keys(next.relations ?? {})]);
   for (const k of relKeys) if (!same(cur.relations?.[k], next.relations?.[k])) clock[`rel.${k}`] = t;
 
-  for (const k of new Set([...Object.keys(cur.later ?? {}), ...Object.keys(next.later ?? {})])) if (!same(cur.later?.[k], next.later?.[k])) clock[`later.${k}`] = t;
+  for (const [field, name] of BY_KEY) {
+    const [a, b] = [cur[field] ?? {}, next[field] ?? {}] as Record<string, unknown>[];
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[k], b[k])) clock[`${name}.${k}`] = t;
+  }
 
   const before = new Map((cur.views ?? []).map((v) => [v.id, v]));
   const after = new Map((next.views ?? []).map((v) => [v.id, v]));
@@ -94,17 +104,18 @@ export function mergeObject(local: EyesObject, incoming: EyesObject, preferIncom
   }
   out.relations = relations;
 
-  // 稍後回來 marks, one by one.
-  const later: NonNullable<EyesObject['later']> = {};
-  for (const k of new Set([...Object.keys(local.later ?? {}), ...Object.keys(incoming.later ?? {})])) {
-    const key = `later.${k}`;
-    const a = local.later?.[k];
-    const b = incoming.later?.[k];
-    const v = pick(a, when(local, key), b, when(incoming, key), preferIncoming) === 'a' ? a : b;
-    if (v !== undefined) later[k] = v;
+  // 稍後回來 marks and 變色文字, one by one.
+  for (const [field, name] of BY_KEY) {
+    const [mine, theirs] = [local[field] ?? {}, incoming[field] ?? {}] as Record<string, unknown>[];
+    const kept: Record<string, unknown> = {};
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+      const key = `${name}.${k}`;
+      const v = pick(mine[k], when(local, key), theirs[k], when(incoming, key), preferIncoming) === 'a' ? mine[k] : theirs[k];
+      if (v !== undefined) kept[k] = v;
+    }
+    if (Object.keys(kept).length) out[field] = kept;
+    else delete out[field];
   }
-  if (Object.keys(later).length) out.later = later;
-  else delete out.later;
 
   // Views, one by one (a newer removal beats an older edit and vice versa).
   if (local.views || incoming.views) {

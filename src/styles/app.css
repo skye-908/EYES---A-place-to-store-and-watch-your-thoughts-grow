@@ -2026,12 +2026,57 @@ button.crumb:hover {
   position: fixed;
   z-index: 50;
   display: flex;
+  align-items: center;
   gap: 1px;
   padding: 3px;
-  border-radius: 8px;
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 10px;
+  /* (The page's own colours: the colours chosen from look as they will in the text.) */
+  background: var(--panel);
+  color: var(--text);
   box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.fmt-group {
+  position: relative;
+  display: flex;
+}
+.fmt-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line-strong, var(--line));
+}
+.fmt-btn.type-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+}
+.type-btn svg {
+  rotate: 90deg;
+}
+.fmt-btn.more-btn {
+  display: grid;
+  place-items: center;
+}
+.fmt-btn.on {
+  background: var(--hover);
+}
+/* The colour the words have (or would lose), as a line under the letter or behind it. */
+.fmt-ink {
+  display: inline-block;
+  min-width: 20px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--tc, inherit);
+  border-bottom: 3px solid var(--tc, var(--c-red));
+}
+.fmt-ink.bg {
+  color: inherit;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 4px;
+  background: var(--tbg, var(--c-yellow-bg, color-mix(in srgb, var(--c-yellow) 30%, transparent)));
 }
 .fmt-btn {
   min-width: 30px;
@@ -3214,21 +3259,29 @@ button.home-row:hover {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.fmt-btn.color {
-  font-weight: 700;
-  text-decoration: underline 2px var(--c-orange);
-}
 .fmt-palette {
   position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  padding: 6px;
-  border-radius: 8px;
+  top: calc(100% + 8px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 4px 6px 6px;
+  border-radius: 10px;
   background: var(--panel);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong, var(--line));
   box-shadow: var(--shadow);
-  width: 260px;
+}
+/* Over the bar, clear of the words. */
+.fmt-palette.up {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+.fmt-palette .swatches {
+  flex-wrap: nowrap;
+}
+.fmt-palette .swatch {
+  width: 26px;
+  height: 26px;
 }
 
 /* ---------------------------------------------------------------- columns */
@@ -6451,6 +6504,93 @@ html:not(.font-ready) .splash-text {
   color: var(--accent);
   text-decoration: underline dotted;
   text-underline-offset: 3px;
+}
+/* 變色文字: a word with a colour in the collection the page is in (see WordColors). */
+:is(.editable, .editable *)::highlight(eyes-word-grey) { color: var(--c-grey); }
+:is(.editable, .editable *)::highlight(eyes-word-yellow) { color: var(--c-yellow); }
+:is(.editable, .editable *)::highlight(eyes-word-orange) { color: var(--c-orange); }
+:is(.editable, .editable *)::highlight(eyes-word-red) { color: var(--c-red); }
+:is(.editable, .editable *)::highlight(eyes-word-pink) { color: var(--c-pink); }
+:is(.editable, .editable *)::highlight(eyes-word-purple) { color: var(--c-purple); }
+:is(.editable, .editable *)::highlight(eyes-word-blue) { color: var(--c-blue); }
+:is(.editable, .editable *)::highlight(eyes-word-ice) { color: var(--c-ice); }
+:is(.editable, .editable *)::highlight(eyes-word-teal) { color: var(--c-teal); }
+:is(.editable, .editable *)::highlight(eyes-word-lime) { color: var(--c-lime); }
+/* 全域編輯: every one of the words being changed. */
+:is(.editable, .editable *)::highlight(eyes-edit-all) {
+  background-color: color-mix(in srgb, var(--solid) 45%, transparent);
+}
+.edit-all {
+  position: fixed;
+  z-index: 60;
+  top: calc(var(--safe-top, 0px) + 96px);
+  right: 20px;
+  width: min(400px, calc(100vw - 16px));
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+.edit-all-head,
+.edit-all-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.edit-all-head {
+  font-weight: 600;
+}
+.edit-all-count {
+  flex: none;
+  color: var(--accent);
+}
+.edit-all-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.edit-all-row .btn {
+  flex: none;
+}
+/* Phones: along the bottom, on the keyboard. */
+@media (max-width: 719px) {
+  .edit-all {
+    top: auto;
+    bottom: calc(max(var(--safe-bottom, 0px), var(--kbd-h, 0px)) + 8px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+}
+.word-colors {
+  display: grid;
+  gap: 12px;
+}
+.word-colors p {
+  margin: 0;
+}
+.word-color-new {
+  display: grid;
+  gap: 8px;
+}
+.word-color-new .swatch {
+  width: 28px;
+  height: 28px;
+}
+.word-color-new .swatch:disabled {
+  opacity: 0.4;
+}
+.word-color-list {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.word-color-list .rel-option-row {
+  grid-template-columns: minmax(0, 1fr) minmax(96px, auto) auto;
+}
+.word-color {
+  font-weight: 600;
 }
 /* 自動連結: a word linked to its main page (a tap goes there). */
 .smart {

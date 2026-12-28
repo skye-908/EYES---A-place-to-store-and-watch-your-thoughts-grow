@@ -310,6 +310,8 @@ export interface EyesObject {
   name: string;
   /** 自動連結 words not linked on this page (在此頁取消連結). */
   smartOff?: string[];
+  /** 變色文字 (sets and collections): words shown in a colour, in it and in the pages it holds. */
+  wordColors?: Record<string, OptionColor>;
   /** 稍後回來 on some words: what is to be done, by the id their span carries (data-later). One whose words are gone is not listed. */
   later?: Record<string, EditTodo>;
   icon: string;

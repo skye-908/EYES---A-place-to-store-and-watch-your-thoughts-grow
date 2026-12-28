@@ -61,6 +61,10 @@ import { EditTodosSection, FOCUS_BLOCK_KEY, FOCUS_MARK_KEY, MAX_PINNED } from '.
 import { ensureNotifyPermission, localInput } from '../Reminders';
 import { clipFor, cloneBlock, copyBlocks, readBlockClip } from './blockClipboard';
 import { headingText, parseSmart, smartHits, type SmartHit } from '../../lib/smartLinks';
+import { MAX_WORD } from '../../lib/pageWords';
+import { openWordColors, useWordColors } from '../WordColors';
+import { EditAll, editAll, pickedWord } from './EditAll';
+import { FormatBar, paintSelection } from './FormatBar';
 import { holdWorks } from '../../lib/platform';
 import { tx } from '../../i18n';
 
@@ -190,6 +194,9 @@ function BlockList({
   const stylePop = usePopover();
   const morePop = usePopover();
   selectedRef.current = selected;
+  /** 轉換為, from the bar over selected text. */
+  const turnPop = usePopover();
+  const [turnId, setTurnId] = useState<string | null>(null);
   const iconPop = usePopover();
   const [iconBlockId, setIconBlockId] = useState<string | null>(null);
   const [relPick, setRelPick] = useState<{ anchor: Anchor; pick: (key: string) => void } | null>(null);
@@ -660,6 +667,14 @@ function BlockList({
       if (mod && e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         document.execCommand('strikeThrough');
+        return;
+      }
+      // As in a code editor (both of its shortcuts).
+      if (mod && ((e.key === 'F2' && !e.shiftKey) || (e.shiftKey && e.key.toLowerCase() === 'l'))) {
+        e.preventDefault();
+        const range = selectedRange();
+        if (range) editEverywhere(range);
+        else showToast(tx('先選取要修改的字詞'));
         return;
       }
       if (mod && e.key.toLowerCase() === 'e') {
@@ -1303,6 +1318,28 @@ function BlockList({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nested, smartWords]);
+  useWordColors(rootRef, editorObj, !!nested);
+
+  /** 全域編輯 on the selected words: all of them on this page. */
+  const editEverywhere = (range: Range) => {
+    const picked = pickedWord(range);
+    if (picked && editorObj) editAll(editorObj.id, picked);
+    else showToast(tx('先選取要修改的字詞'));
+  };
+  /** 變色文字 on the selected words: their colour in the collection this page is in. */
+  const canColour = !!editorObj && !editorObj.isHome && !editorObj.isTemplate;
+  const colourWords = (range: Range) => {
+    const word = pickedWord(range)?.word;
+    if (!word || !editorObj) return showToast(tx('先選取要變色的字詞'));
+    if (word.length > MAX_WORD || /\n/.test(word)) return void appAlert(tx('變色的字詞要在一行裡，最多 {0} 個字。', MAX_WORD));
+    openWordColors({ page: editorObj.id, word });
+  };
+  /** What is selected now, if anything is. */
+  const selectedRange = (): Range | null => {
+    const sel = window.getSelection();
+    return sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
+  };
+
   /** The linked word at a point on the screen (a tap), if any. */
   const smartWordAt = (x: number, y: number): string | null => {
     for (const { range, word } of smartRanges.current)
@@ -1820,6 +1857,11 @@ function BlockList({
       else items.push({ label: b.editTodo ? tx('修改稍後回來...') : tx('稍後回來...'), icon: '🔖', onClick: () => void editTodoDialog(b) });
       if (b.editTodo) items.push({ label: tx('移除稍後回來'), icon: 'close', onClick: () => patchBlock(b.id, { editTodo: undefined }) });
     }
+    if (menuSmart && !menuSmart.range.collapsed) {
+      const { range } = menuSmart;
+      items.push({ label: tx('全域編輯'), icon: 'edit', onClick: () => editEverywhere(range) });
+      if (canColour && b.type !== 'code') items.push({ label: tx('變色文字…'), icon: '🎨', onClick: () => colourWords(range) });
+    }
     if (items.length) items.push('sep');
     if (TEXTLIKE.includes(b.type)) {
       for (const it of SLASH_ITEMS.filter((x) => x.type && x.type !== 'divider')) {
@@ -2035,6 +2077,14 @@ function BlockList({
           {STYLABLE.includes(menuBlock.type) && <BlockStyle block={menuBlock} patch={(p) => patchBlock(menuBlock.id, p)} />}
         </Popover>
       )}
+      {turnPop.anchor && turnId && (
+        <Popover anchor={turnPop.anchor} onClose={turnPop.close} width={200}>
+          <MenuList
+            items={SLASH_ITEMS.filter((x) => x.type && x.type !== 'divider').map((it) => ({ label: it.label, icon: it.icon, checked: blocks.find((b) => b.id === turnId)?.type === it.type, onClick: () => turnInto(turnId, it.type!) }))}
+            onClose={turnPop.close}
+          />
+        </Popover>
+      )}
       {relPick && (
         <Popover anchor={relPick.anchor} onClose={() => setRelPick(null)} width={260}>
           <div className="menu-header">{tx('在頁面中顯示的屬性')}</div>
@@ -2168,8 +2218,31 @@ function BlockList({
           </div>,
           document.body,
         )}
+      {!nested && editorObj && <EditAll root={rootRef} blocks={blocksRef} commit={commit} obj={editorObj} />}
       <FormatBar
         root={rootRef}
+        blockOf={(id) => blocksRef.current.find((b) => b.id === id)}
+        onTurn={(from, id) => {
+          setTurnId(id);
+          turnPop.open({ currentTarget: from });
+        }}
+        onMenu={(from, id) => {
+          setMenuBlockId(id);
+          setMenuSmart(smartSelection(elOf(id)));
+          blockMenu.open({ currentTarget: from });
+        }}
+        onEditAll={() => {
+          const range = selectedRange();
+          if (range) editEverywhere(range);
+        }}
+        onWordColor={
+          canColour
+            ? () => {
+                const range = selectedRange();
+                if (range) colourWords(range);
+              }
+            : undefined
+        }
         onSmart={() => void smartLink()}
         onLater={
           editorObj && !editorObj.isHome && !editorObj.isTemplate
@@ -2815,36 +2888,6 @@ function SlashMenu({
 
 // ---------------------------------------------------------------- format bar
 
-/** Colour the selected text (or its background); false when nothing is selected. */
-function paintSelection(attr: 'data-color' | 'data-bg', c: OptionColor | null): boolean {
-  const sel = window.getSelection();
-  if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
-  const range = sel.getRangeAt(0);
-  const host = (range.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range.commonAncestorContainer.parentElement)?.closest<HTMLElement>('.editable');
-  if (!host) return false;
-  const frag = range.extractContents();
-  // Drop the same attribute inside the selection, then wrap it once.
-  frag.querySelectorAll(`[${attr}]`).forEach((n) => n.removeAttribute(attr));
-  let node: Node = frag;
-  if (c) {
-    const span = document.createElement('span');
-    span.setAttribute(attr, c);
-    span.appendChild(frag);
-    node = span;
-  }
-  const last = node.nodeType === 11 ? node.lastChild : node;
-  range.insertNode(node);
-  if (last) {
-    const r = document.createRange();
-    r.setStartAfter(last);
-    r.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(r);
-  }
-  host.dispatchEvent(new Event('input', { bubbles: true }));
-  return true;
-}
-
 /** The bookmark beside a block with something to come back to: straight to it, or, with marked words, their menu. */
 function LaterMark({ block: b, later, onBlock, onUnblock, onEdit, onRemove }: { block: Block; later: EyesObject['later']; onBlock: () => void; onUnblock: () => void; onEdit: (id: string) => void; onRemove: (id: string) => void }) {
   const pop = usePopover();
@@ -2870,97 +2913,6 @@ function LaterMark({ block: b, later, onBlock, onUnblock, onEdit, onRemove }: { 
         </Popover>
       )}
     </>
-  );
-}
-
-function FormatBar({ root, onSmart, onLater }: { root: React.RefObject<HTMLDivElement | null>; onSmart: () => void; onLater?: () => void }) {
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  useEffect(() => {
-    if (!pos) setPaletteOpen(false);
-  }, [pos]);
-  useEffect(() => {
-    const onSel = () => {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return setPos(null);
-      const r = sel.getRangeAt(0);
-      const host = (r.commonAncestorContainer.nodeType === 1 ? (r.commonAncestorContainer as Element) : r.commonAncestorContainer.parentElement)?.closest('.editable');
-      if (!host || host.closest('.editor') !== root.current || host.classList.contains('b-code')) return setPos(null);
-      const rect = r.getBoundingClientRect();
-      setPos({ x: rect.left + rect.width / 2, y: rect.top });
-    };
-    document.addEventListener('selectionchange', onSel);
-    return () => document.removeEventListener('selectionchange', onSel);
-  }, [root]);
-  if (!pos) return null;
-  const run = (cmd: string, arg?: string) => document.execCommand(cmd, false, arg);
-  const paint = (attr: 'data-color' | 'data-bg', c: OptionColor | null) => {
-    paintSelection(attr, c);
-    setPaletteOpen(false);
-  };
-  const btn = (label: React.ReactNode, title: string, fn: () => void, cls = '') => (
-    <button
-      className={`fmt-btn ${cls}`}
-      title={title}
-      aria-label={title}
-      onMouseDown={(e) => {
-        e.preventDefault();
-        fn();
-      }}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <div className="format-bar" style={{ left: Math.max(8, Math.min(pos.x - 140, window.innerWidth - 288)), top: Math.max(8, pos.y - 46) }}>
-      {btn('B', tx('粗體 Ctrl+B'), () => run('bold'), 'b')}
-      {btn('I', tx('斜體 Ctrl+I'), () => run('italic'), 'i')}
-      {btn('U', tx('底線 Ctrl+U'), () => run('underline'), 'u')}
-      {btn('S', tx('刪除線 Ctrl+Shift+S'), () => run('strikeThrough'), 's')}
-      {btn('</>', tx('行內程式碼 Ctrl+E'), () => {
-        const sel = window.getSelection();
-        if (!sel) return;
-        const text = sel.toString();
-        run('insertHTML', `<code>${escapeHtml(text)}</code>`);
-      })}
-      {btn('🔗', tx('連結'), () => {
-        // The dialog takes the focus: keep the selection and put it back for the link.
-        const sel = window.getSelection();
-        const range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
-        const host = (range?.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range?.commonAncestorContainer.parentElement)?.closest<HTMLElement>('.editable');
-        void appPrompt(tx('連結網址'), 'https://').then((url) => {
-          if (!url || !/^(https?:|mailto:|tel:)/.test(url) || !range || !host) return;
-          host.focus();
-          const s = window.getSelection();
-          s?.removeAllRanges();
-          s?.addRange(range);
-          run('createLink', url);
-          host.dispatchEvent(new Event('input', { bubbles: true }));
-        });
-      })}
-      {btn('⇢', tx('自動連結：前往這個字的主頁面'), onSmart, 'smart-btn')}
-      {onLater && btn(<Emo e="🔖" />, tx('稍後回來：標記選取的文字'), onLater, 'later-btn')}
-      {btn('A', tx('文字顏色與背景'), () => setPaletteOpen((v) => !v), 'color')}
-      {btn('✕', tx('清除格式'), () => run('removeFormat'))}
-      {paletteOpen && (
-        <div className="fmt-palette" onMouseDown={(e) => e.preventDefault()}>
-          <div className="swatches">
-            <button className="swatch none" title={tx('預設文字顏色')} aria-label={tx('預設文字顏色')} onClick={() => paint('data-color', null)} />
-            {OPTION_COLORS.map((c) => (
-              <button key={c} className={`swatch fg c-${c}`} title={COLOR_NAME[c]} aria-label={tx('文字{0}', COLOR_NAME[c])} onClick={() => paint('data-color', c)}>
-                A
-              </button>
-            ))}
-          </div>
-          <div className="swatches">
-            <button className="swatch none" title={tx('無背景')} aria-label={tx('無背景')} onClick={() => paint('data-bg', null)} />
-            {OPTION_COLORS.map((c) => (
-              <button key={c} className={`swatch bg c-${c}`} title={COLOR_NAME[c]} aria-label={tx('背景{0}', COLOR_NAME[c])} onClick={() => paint('data-bg', c)} />
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
   );
 }
 
