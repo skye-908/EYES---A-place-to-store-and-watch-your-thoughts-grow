@@ -243,6 +243,18 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [space.space.id, openSearch, setSidebar]);
 
+  // Ctrl Shift PageUp / PageDown puts the open tab one place on.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && e.shiftKey) || (e.key !== 'PageUp' && e.key !== 'PageDown')) return;
+      e.preventDefault();
+      const { tabs, activeId, move } = useTabs.getState();
+      move(activeId, tabs.findIndex((t) => t.id === activeId) + (e.key === 'PageUp' ? -1 : 1));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // 未來科技: the page's name is decoded.
   const where = routeHash(route);
   useEffect(() => {

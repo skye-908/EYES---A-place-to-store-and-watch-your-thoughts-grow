@@ -12,6 +12,7 @@ import { SLASH_ITEMS } from './editor/blockTypes';
 import { BlockEditor } from './editor/BlockEditor';
 import { exportBackup, importBackup, parseBackup } from '../db/backup';
 import { getMeta, requestPersistence } from '../db/db';
+import { deskApp, setZoom, toggleFull, useView, zoomStep, ZOOM_MAX, ZOOM_MIN } from '../lib/view';
 import { openBinaryFiles, openTextFile, saveTextFile, isTauri } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
@@ -601,6 +602,33 @@ function CustomFontRow() {
   );
 }
 
+/** Computer: how large everything is, and the whole screen. */
+function ViewSettings() {
+  const { zoom, full } = useView();
+  return (
+    <>
+      <h3 className="settings-sub">{tx('縮放與全螢幕')}</h3>
+      <div className="window-settings">
+        <div className="zoom-steps" role="group" aria-label={tx('縮放')}>
+          <button className="icon-btn" aria-label={tx('縮小')} disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(zoomStep(zoom, -1))}>
+            <Icon name="minus" size={15} />
+          </button>
+          <button className="zoom-now" title={tx('回到 100%')} onClick={() => setZoom(100)}>
+            {zoom}%
+          </button>
+          <button className="icon-btn" aria-label={tx('放大')} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(zoomStep(zoom, 1))}>
+            <Icon name="plus" size={15} />
+          </button>
+        </div>
+        <button className="btn small" aria-pressed={full} onClick={() => void toggleFull()}>
+          <Icon name={full ? 'shrink' : 'expand'} size={14} /> {full ? tx('離開全螢幕') : tx('全螢幕')}
+        </button>
+      </div>
+      <p className="muted small">{tx('也可以按住 Ctrl 轉動滾輪，或按 Ctrl 加 +、-、0 縮放；按 F11 進入或離開全螢幕。縮放比例會記住。')}</p>
+    </>
+  );
+}
+
 export function Settings() {
   const space = useSpace();
   const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, petDesk, petTalk, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
@@ -838,6 +866,7 @@ export function Settings() {
               <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> {tx('介面動畫')}
             </label>
             <p className="muted small">{tx('頁面切換、對話框、按鈕與新區塊的動畫。關閉後仍保留所選風格的樣式。系統設定為「減少動態效果」時會自動關閉。')}</p>
+            {deskApp() && <ViewSettings />}
           </section>
 
           <section className="settings-card">

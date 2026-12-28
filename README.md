@@ -19,7 +19,7 @@ requirement. Backups can be exported and **merged** between devices.
 | **Sets & collections** | Sets query objects by type; collections hold a hand-picked ordered list. Views: **table, list, gallery, kanban** with filters, sorts, visible fields, kanban grouping and drag between columns |
 | **Templates** | Save any object as a template; a type's default template fills new objects |
 | **Navigation** | Sidebar with configurable widgets (favourites, recent, sets, collections, a type, an object tree), search palette (`Ctrl K`) that also creates objects, backlinks, the pages gone through (top bar, computer), back / forward |
-| **Tabs** | Open pages in tabs: Ctrl/⌘-click or middle-click on desktop, long-press → 在新分頁開啟 on phones. The tab button in the top bar opens a right-hand drawer to switch instantly; each tab keeps its scroll position, and tabs are restored on restart: 首頁 opens in a tab of its own, the page that was open keeps its tab. Words typed right before the app is closed or loaded again are kept too (`src/db/unwritten.ts`) |
+| **Tabs** | Open pages in tabs: Ctrl/⌘-click or middle-click on desktop, long-press → 在新分頁開啟 on phones. The tab button in the top bar opens a right-hand drawer to switch instantly; tabs are put in order by dragging them (hold first with a finger); each tab keeps its scroll position, and tabs are restored on restart: 首頁 opens in a tab of its own, the page that was open keeps its tab. Words typed right before the app is closed or loaded again are kept too (`src/db/unwritten.ts`) |
 | **Graph** | Force-directed graph of all links: pan, zoom, pinch, drag, focus neighbours |
 | **Spaces** | Several independent spaces, each with its own types, relations and widgets |
 | **Import from Anytype** | Settings → 從 Anytype 匯入: reads an Any-Block **JSON** export (.zip or its .json files) into its own space on this device — pages, blocks (marks, mentions, colours, tables, columns, files, LaTeX, Mermaid, embeds, bookmarks), types, relations and options, relation blocks (fields shown in the page body), sets and collections with their views, each inline set's own views and filters, the sidebar widgets and each type's default template. Ids follow Anytype's, so importing a newer export updates the same objects. A preview lists what could not be matched exactly (calendar views, "or" filters, relative dates…) |
@@ -213,6 +213,9 @@ direction to bring both devices up to date. Transfer the file however you like
 | `Ctrl J` | Ask the companion |
 | `Ctrl N` | New page |
 | `Ctrl \` | Toggle sidebar |
+| `F11` | Full screen and back (Windows app) |
+| `Ctrl +` / `-` / `0`, `Ctrl` wheel | Zoom in / out / back to 100% (Windows app) |
+| `Ctrl Shift PageUp` / `PageDown` | Move the open tab |
 | `/` | Block menu |
 | `@` | Mention an object |
 | `Ctrl B` / `I` / `U` | Bold / italic / underline |

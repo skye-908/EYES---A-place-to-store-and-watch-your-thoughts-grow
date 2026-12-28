@@ -13,12 +13,14 @@ import './styles/motion.css';
 import './styles/writing.css';
 import { watchLeaving } from './components/motion';
 import { watchCaret } from './components/writingCaret';
+import { watchView } from './lib/view';
 import { initNativeInsets } from './lib/insets';
 import { HAS_FONT_KEY, loadCustomFont } from './lib/customFont';
 
 initNativeInsets();
 watchLeaving();
 watchCaret();
+watchView();
 // The loading screen's words wait for the chosen font (英文字體), so they do not
 // change font as it arrives; with no font chosen they show at once.
 {

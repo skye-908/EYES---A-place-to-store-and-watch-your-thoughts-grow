@@ -57,6 +57,8 @@ interface TabsState {
   switchTo: (id: string) => void;
   close: (id: string) => void;
   closeOthers: (id: string) => void;
+  /** Put a tab at another place among them (`to`: how many come before it). */
+  move: (id: string, to: number) => void;
 }
 
 /**
@@ -74,6 +76,15 @@ export function openedAt(saved: Tab[], activeId: string, current: string): { tab
   const tabs = saved.filter((t) => t === was || t.hash !== was.hash);
   tabs.splice(tabs.indexOf(was) + 1, 0, now);
   return { tabs, activeId: now.id };
+}
+
+/** The tabs with one put at another place (`to`: how many come before it). */
+export function movedTab(tabs: Tab[], id: string, to: number): Tab[] {
+  const tab = tabs.find((t) => t.id === id);
+  if (!tab) return tabs;
+  const rest = tabs.filter((t) => t !== tab);
+  rest.splice(Math.max(0, Math.min(rest.length, to)), 0, tab);
+  return rest;
 }
 
 const KEY = 'eyes.tabs';
@@ -195,6 +206,10 @@ export const useTabs = create<TabsState>((set, get) => {
       const wasActive = get().activeId === id;
       update(tabs, id);
       if (!wasActive) go(tabs[0].hash, tabs[0].scroll);
+    },
+    move: (id, to) => {
+      const { tabs, activeId } = get();
+      update(movedTab(tabs, id, to), activeId);
     },
   };
 });

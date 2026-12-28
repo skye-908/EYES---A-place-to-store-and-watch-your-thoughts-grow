@@ -387,3 +387,129 @@ test('words typed right before the app is loaded again are in the page after it'
   await expect(page.locator('.title-input')).toHaveText('月光港口');
   expect(await page.evaluate(() => localStorage.getItem('eyes.unwritten'))).toBeNull();
 });
+
+const fourTabs = async (page: Page) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const tabs = ['#/', '#/graph', '#/tasks', '#/bin'].map((hash, i) => ({ id: `t${i}`, hash, scroll: 0 }));
+    localStorage.setItem('eyes.tabs', JSON.stringify({ tabs, activeId: 't0' }));
+  });
+  await page.reload();
+  await expect(page.locator('.home')).toBeVisible();
+  await expect(page.locator('.splash')).toHaveCount(0);
+};
+const savedTabs = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('eyes.tabs')!).tabs.map((t: { hash: string }) => t.hash));
+
+test('tabs are put in order by dragging them, and stay so', async ({ page }, info) => {
+  await fourTabs(page);
+  if (!isMobile(page)) {
+    const tab = (name: string) => page.locator('.strip-tab').filter({ hasText: name });
+    const from = (await tab('首頁').boundingBox())!;
+    const to = (await tab('任務').boundingBox())!;
+    await page.mouse.move(from.x + 60, from.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 90, to.y + 40, { steps: 8 });
+    await expect(page.locator('.strip-tab.dragging')).toHaveCount(1);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: info.outputPath('drag.png') });
+    await page.mouse.up();
+    await expect(page.locator('.strip-tab')).toHaveText([/關係圖/, /任務/, /首頁/, /垃圾桶/]);
+    expect(await savedTabs(page)).toEqual(['#/graph', '#/tasks', '#/', '#/bin']);
+    // Dragging another does not open it; Esc lets it go back; a plain click still opens.
+    const bin = (await tab('垃圾桶').boundingBox())!;
+    await page.mouse.move(bin.x + 60, bin.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 5, from.y + 15, { steps: 8 });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    expect(await savedTabs(page)).toEqual(['#/graph', '#/tasks', '#/', '#/bin']);
+    await expect(page.locator('.home')).toBeVisible();
+    await page.keyboard.press('Control+Shift+PageUp');
+    expect(await savedTabs(page)).toEqual(['#/graph', '#/', '#/tasks', '#/bin']);
+    await tab('垃圾桶').locator('.strip-tab-main').click();
+    await expect(tab('垃圾桶')).toHaveClass(/active/);
+    return;
+  }
+  await page.getByRole('button', { name: '分頁（4）' }).click();
+  const row = (name: string) => page.locator('.tab-row').filter({ hasText: name });
+  await expect(row('垃圾桶')).toBeVisible();
+  await page.waitForTimeout(400);
+  const cdp = await page.context().newCDPSession(page);
+  const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const a = (await row('垃圾桶').boundingBox())!;
+  const b = (await row('關係圖').boundingBox())!;
+  const x = a.x + 80;
+  // A swipe moves nothing.
+  await finger('touchStart', x, a.y + 20);
+  await finger('touchMove', x, a.y - 20);
+  await finger('touchMove', x, b.y);
+  await finger('touchEnd');
+  expect(await savedTabs(page)).toEqual(['#/', '#/graph', '#/tasks', '#/bin']);
+  // Held, it goes along.
+  await finger('touchStart', x, a.y + 20);
+  await page.waitForTimeout(400);
+  await expect(page.locator('.tab-row.dragging')).toHaveCount(1);
+  for (let i = 1; i <= 8; i++) await finger('touchMove', x, a.y + 20 + ((b.y + 10 - a.y - 20) * i) / 8);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: info.outputPath('drag.png') });
+  await finger('touchEnd');
+  await expect(page.locator('.tab-row')).toHaveText([/首頁/, /垃圾桶/, /關係圖/, /任務/]);
+  expect(await savedTabs(page)).toEqual(['#/', '#/bin', '#/graph', '#/tasks']);
+  await expect(page.locator('.tabs-panel')).toBeVisible();
+  await row('任務').locator('.tab-main').click();
+  await expect(page.locator('.tabs-panel')).toHaveCount(0);
+  await expect(page.locator('.tasks-page')).toBeVisible();
+});
+
+test('computer app: full screen and zoom', async ({ page }, info) => {
+  test.skip(isMobile(page), 'computers only');
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.zooms = [];
+    w.isFull = false;
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+    w.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      transformCallback: () => 1,
+      unregisterCallback: () => undefined,
+      invoke: async (cmd: string, args: any) => {
+        if (cmd === 'plugin:window|is_fullscreen') return w.isFull;
+        if (cmd === 'plugin:window|set_fullscreen') return void (w.isFull = args.value);
+        if (cmd === 'plugin:webview|set_webview_zoom') return void w.zooms.push(args.value);
+        return null;
+      },
+    };
+  });
+  await boot(page);
+  const zoomed = () => page.evaluate(() => (window as any).zooms.at(-1));
+  await page.keyboard.press('F11');
+  await expect.poll(() => page.evaluate(() => (window as any).isFull)).toBe(true);
+  await expect(page.locator('.toast')).toContainText('F11');
+  await page.getByRole('button', { name: '離開全螢幕' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).isFull)).toBe(false);
+  await expect(page.getByRole('button', { name: '全螢幕', exact: true })).toBeVisible();
+
+  await page.keyboard.press('Control+=');
+  await expect.poll(zoomed).toBe(1.1);
+  await page.mouse.move(700, 400);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -50);
+  await page.keyboard.up('Control');
+  await expect.poll(zoomed).toBe(1.15);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(100);
+  expect(await zoomed()).toBe(1.15);
+  // Remembered, and put back at the next start.
+  await page.goto('/#/settings');
+  await page.reload();
+  await expect.poll(zoomed).toBe(1.15);
+  const box = page.locator('.window-settings');
+  await box.scrollIntoViewIfNeeded();
+  await expect(box.locator('.zoom-now')).toHaveText('115%');
+  await box.screenshot({ path: info.outputPath('zoom.png') });
+  await box.getByRole('button', { name: '縮小' }).click();
+  await expect.poll(zoomed).toBe(1.1);
+  await page.keyboard.press('Control+0');
+  await expect.poll(zoomed).toBe(1);
+});

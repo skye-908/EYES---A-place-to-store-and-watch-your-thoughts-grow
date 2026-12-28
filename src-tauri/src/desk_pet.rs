@@ -288,6 +288,11 @@ mod system {
             if w.is_null() {
                 return None;
             }
+            // EYES in full screen: the pet stays, as over its window.
+            let mut id = 0u32;
+            if GetWindowThreadProcessId(w, &mut id) != 0 && id == std::process::id() {
+                return None;
+            }
             // The desktop itself is as large.
             let mut name = [0u16; 32];
             let n = GetClassNameW(w, name.as_mut_ptr(), name.len() as i32).max(0) as usize;

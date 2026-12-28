@@ -7843,3 +7843,56 @@ html.desk,
 [data-motion='off'] .phone-pet {
   animation: none;
 }
+
+/* ---- 分頁拖曳排序、全螢幕、縮放 */
+[data-tab] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.sorting [data-tab] {
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sorting [data-tab].dragging {
+  transition: none;
+  position: relative;
+  z-index: 2;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow);
+  cursor: grabbing;
+}
+.sorting [data-tab].dragging button {
+  cursor: grabbing;
+}
+[data-motion-style='terminal'] .sorting [data-tab]:not(.dragging) {
+  transition: transform 0.12s steps(3);
+}
+.tab-strip-full {
+  position: sticky;
+  right: 0;
+  margin: 0 0 4px auto;
+  flex: none;
+  background: var(--side);
+  box-shadow: -6px 0 6px var(--side);
+}
+.window-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.zoom-steps {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.zoom-now {
+  min-width: 56px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  align-self: stretch;
+}
+.zoom-now:hover {
+  background: var(--hover);
+}

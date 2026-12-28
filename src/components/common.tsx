@@ -116,6 +116,9 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
 export type IconName = keyof typeof ICONS;
 const ICONS = {
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  expand: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  shrink: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
   search: (
     <>
       <circle cx="11" cy="11" r="7" />
