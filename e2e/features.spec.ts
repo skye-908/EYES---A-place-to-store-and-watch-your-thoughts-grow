@@ -4048,6 +4048,10 @@ test('桌寵 speaks by itself in EYES: opened, asleep, poked, left alone, a task
   await expect(art).toBeVisible();
   await page.clock.runFor(5000);
   await expect(says).toContainText(/世界線觀察模式，啟動。|老大，你又來搞事了嗎？|歡迎回來資料庫地獄。/);
+  // By itself: nothing to press in it, and a press elsewhere leaves it.
+  await expect(says.getByRole('button')).toHaveCount(0);
+  await page.mouse.click(2, 2);
+  await expect(says).toHaveCount(1);
   await page.clock.runFor(11_000);
   await expect(says).toHaveCount(0);
   // Its eye closes, and it talks in its sleep.
@@ -4058,6 +4062,10 @@ test('桌寵 speaks by itself in EYES: opened, asleep, poked, left alone, a task
   await expect(says).toContainText(/我才沒有偷睡|閉目養神/);
   await expect(page.locator('.pet-panel')).toHaveCount(0);
   await expect(art).not.toHaveClass(/sleep/);
+  // Pressed for that: the way to ask it, and a press elsewhere shuts it.
+  await expect(says.getByRole('button', { name: '詢問 EYE-WIT' })).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(says).toHaveCount(0);
   // Awake, a tap asks it.
   await page.clock.runFor(11_000);
   await page.locator('.pet').click();
@@ -4264,8 +4272,13 @@ test('桌寵 on the desktop: asked in its own window, what it finds opens in the
   await pet.evaluate(() => ((window as any).locked = false));
   await expect(says).toContainText(/回來了嗎？|有什麼新的靈感呢？|走吧，世界線還沒結束呢。/);
   await expect.poll(async () => (await calls('desk_pet_open')).at(-1).focus).toBe(false);
+  await expect(says.getByRole('button', { name: '詢問 EYE-WIT' })).toHaveCount(0);
+  // Pressed while it says that by itself: asked, as when it is quiet.
   await pet.locator('.pet').click();
   await expect(says).toHaveCount(0);
+  await expect(pet.locator('.pet-panel')).toBeVisible();
+  await pet.locator('.pet').click();
+  await expect(pet.locator('.pet-panel')).toHaveCount(0);
   // Nothing touched for five minutes: it drifts, until something is.
   expect(await calls('desk_pet_float')).toEqual([]);
   await pet.evaluate(() => ((window as any).idle = 301));
@@ -4355,7 +4368,19 @@ test('桌寵 on the desktop speaks of the app in front, and to itself', async ({
   // From the app; and nothing touched for five minutes: adrift.
   await pet.evaluate(() => (window as any).say('desk-say', '任務完成了，還不錯呢。'));
   await expect(says).toContainText('任務完成了，還不錯呢。');
-  await hush();
+  await expect(says.getByRole('button')).toHaveCount(0);
+  // What it says by itself stays when something else is pressed; what a press opened does not.
+  await pet.waitForTimeout(400);
+  await pet.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await pet.waitForTimeout(300);
+  await expect(says).toContainText('任務完成了，還不錯呢。');
+  // Pressed while it speaks: it answers, in place of that.
+  await pet.locator('.pet').click();
+  await expect(says).not.toContainText('任務完成了，還不錯呢。');
+  await expect(says.getByRole('button', { name: '詢問 EYE-WIT' })).toBeVisible();
+  await pet.waitForTimeout(400);
+  await pet.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(says).toHaveCount(0);
   await pet.evaluate(() => ((window as any).idle = 301));
   await expect(says).toContainText(/忘記鎖屏了啊，我的空間。|WEEEEEEEEE|我巡視一下業務。|Zzz|夢到了/, { timeout: 12_000 });
 });

@@ -440,9 +440,9 @@ class EyesPetProbe(ctx: Context, private val told: (Boolean) -> Unit) : View(ctx
   }
 }
 
-/** What it says, in a bubble with its corner towards the pet, and the way to ask it. */
+/** What it says, in a bubble with its corner towards the pet; and the way to ask it, when it was tapped. */
 @SuppressLint("ViewConstructor")
-class EyesPetBubble(ctx: Context, text: Bitmap, ask: Bitmap, colors: JSONObject?, said: String, askWord: String, onText: (() -> Unit)?, onAsk: () -> Unit) : LinearLayout(ctx) {
+class EyesPetBubble(ctx: Context, text: Bitmap, ask: Bitmap?, colors: JSONObject?, said: String, askWord: String, onText: (() -> Unit)?, onAsk: () -> Unit) : LinearLayout(ctx) {
   private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
   private fun shape(fill: Int, line: Int, round: Int) = GradientDrawable().apply { setColor(fill); cornerRadius = dp(round).toFloat(); if (line != 0) setStroke(maxOf(1, dp(1)), line) }
 
@@ -456,7 +456,7 @@ class EyesPetBubble(ctx: Context, text: Bitmap, ask: Bitmap, colors: JSONObject?
       contentDescription = said
       if (onText != null) setOnClickListener { onText() }
     }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-    addView(FrameLayout(ctx).apply {
+    if (ask != null) addView(FrameLayout(ctx).apply {
       background = shape(EyesWidget.parse(colors?.optString("accent"), 0xFF54A724.toInt()), 0, 10)
       setPadding(dp(14), dp(8), dp(14), dp(8))
       contentDescription = askWord
@@ -755,6 +755,7 @@ class EyesPetService : Service() {
     adrift = null
     val (x, y) = home(p)
     move(x, y)
+    if (roused) calm.run()
   }
 
   // ---- what it does by itself
@@ -894,7 +895,9 @@ class EyesPetService : Service() {
     val v = eye ?: return@Runnable
     v.run(calling)
     v.feel("idle")
-    if (!calling || bubble != null) return@Runnable
+    // (It says what it has to say first.)
+    roused = bubble != null
+    if (!calling || roused) return@Runnable
     val from = adrift
     val p = at
     if (from != null && p != null) {
@@ -917,14 +920,20 @@ class EyesPetService : Service() {
   // ---- what it says
 
   private var bubble: EyesPetBubble? = null
+  /** It is there because the pet was tapped: a touch shuts it. What it says by itself stays its time. */
+  private var byTap = false
   private var hushed = -1000L
   private val quiet = Runnable {
     hush()
     calm.run()
   }
 
-  /** The end of what it said to itself: it goes on resting. */
-  private val done = Runnable { hush() }
+  /** The end of what it said to itself: it goes on resting, unless something was touched meanwhile. */
+  private val done = Runnable {
+    hush()
+    if (roused) calm.run()
+  }
+  private var roused = false
 
   /** Beside the pet: over it, or under where there is no room; its end at the pet's. */
   private fun beside(p: WindowManager.LayoutParams, l: WindowManager.LayoutParams): WindowManager.LayoutParams {
@@ -949,8 +958,8 @@ class EyesPetService : Service() {
     hide()
   }
 
-  /** `soft`: to itself, it goes on resting; `above`: also over what fills the screen. */
-  private fun say(what: EyesSays.Say, soft: Boolean = false, above: Boolean = false) {
+  /** `soft`: to itself, it goes on resting; `above`: also over what fills the screen; `tap`: it was tapped. */
+  private fun say(what: EyesSays.Say, soft: Boolean = false, above: Boolean = false, tap: Boolean = false) {
     val p = at ?: return
     if (held || what.text.isEmpty()) return
     hush()
@@ -964,16 +973,19 @@ class EyesPetService : Service() {
     val b = EyesPetBubble(
       this,
       EyesArt.text(this, if (what.to == null) what.text else "${what.text} ›", 15f, ink, most.toInt(), 6, false, false, letters),
-      EyesArt.text(this, word, 14f, EyesWidget.parse(c?.optString("on"), Color.WHITE), 200, 1, false, false, letters),
+      if (!tap) null else EyesArt.text(this, word, 14f, EyesWidget.parse(c?.optString("on"), Color.WHITE), 200, 1, false, false, letters),
       c, what.text, word,
       what.to?.let { to -> { quiet.run(); open(to) } },
     ) { quiet.run(); ask() }
     b.measure(View.MeasureSpec.makeMeasureSpec(w - dp(16), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST))
-    val l = beside(p, layout(b.measuredWidth, b.measuredHeight, if (above) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH))
+    val l = beside(p, layout(b.measuredWidth, b.measuredHeight, if (above) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else if (tap) WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else 0))
     // (More solid than this, and the phone does not let a touch through to the app under it.)
     if (above) l.alpha = THROUGH
-    if (!above) b.setOnTouchListener { _, e ->
-      if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) quiet.run()
+    if (tap) b.setOnTouchListener { _, e ->
+      if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+        hushed = SystemClock.uptimeMillis()
+        quiet.run()
+      }
       false
     }
     try {
@@ -982,6 +994,8 @@ class EyesPetService : Service() {
       return peek(false)
     }
     bubble = b
+    byTap = tap
+    roused = false
     if (!soft) calm.run()
     talk.postDelayed(if (soft) done else quiet, if (above) PEEK_MS else SAY_MS)
   }
@@ -989,7 +1003,6 @@ class EyesPetService : Service() {
   private fun hush() {
     val b = bubble ?: return
     bubble = null
-    hushed = SystemClock.uptimeMillis()
     talk.removeCallbacks(quiet)
     talk.removeCallbacks(done)
     drop(b)
@@ -1079,24 +1092,27 @@ class EyesPetService : Service() {
   private fun tapped() {
     if (wasAsleep && talks) {
       calm.run()
-      EyesSays.line(says?.optJSONObject("cues")?.optJSONArray("wake"))?.let { return say(EyesSays.Say(it, null)) }
+      EyesSays.line(says?.optJSONObject("cues")?.optJSONArray("wake"))?.let { return say(EyesSays.Say(it, null), tap = true) }
     }
     if (wasAsleep || SystemClock.uptimeMillis() - hushed < 500) return calm.run()
     val what = if (EyesPet.inside(this)) null else says?.let { EyesSays.pick(it, EyesPet.ticksLeft(this)) }
-    if (what != null) say(what) else ask()
+    if (what != null) say(what, tap = true) else ask()
   }
 
   private fun touch(v: View, e: MotionEvent): Boolean {
     val p = at ?: return false
     if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-      if (!held && bubble == null) calm.run()
+      if (!held && (bubble == null || !byTap)) calm.run()
       return false
     }
     when (e.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         main.removeCallbacksAndMessages(null)
         wasAsleep = eye?.mood == "sleep"
-        if (bubble != null) hush()
+        if (bubble != null && byTap) {
+          hushed = SystemClock.uptimeMillis()
+          hush()
+        }
         eye?.feel("idle")
         downX = e.rawX
         downY = e.rawY
@@ -1143,6 +1159,7 @@ class EyesPetService : Service() {
   }
 
   private fun ask() {
+    hush()
     main.removeCallbacksAndMessages(null)
     eye?.feel("think")
     main.postDelayed(calm, 4000)

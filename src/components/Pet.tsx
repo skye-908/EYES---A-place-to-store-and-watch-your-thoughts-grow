@@ -32,16 +32,18 @@ interface PetState {
   spaceId: string;
   /** What it says by itself, here in the app. */
   said: string;
+  /** It was pressed for that: a press anywhere shuts it. What it says by itself stays its time. */
+  poked: boolean;
   setOpen: (open: boolean) => void;
 }
-export const usePet = create<PetState>((set) => ({ open: false, turns: [], spaceId: '', said: '', setOpen: (open) => set({ open, said: '' }) }));
+export const usePet = create<PetState>((set) => ({ open: false, turns: [], spaceId: '', said: '', poked: false, setOpen: (open) => set({ open, said: '' }) }));
 const standsOut = () => useUI.getState().petDesk && (hasDesk() || hasPhonePet());
 /** Have it say something, wherever it is; false when there is no pet. */
 export function petSay(text: string): boolean {
   if (!useUI.getState().pet) return false;
   if (standsOut() && hasPhonePet()) sayOnPhone(text);
   else if (standsOut()) sayOnDesk(text);
-  else usePet.setState({ said: text });
+  else usePet.setState({ said: text, poked: false });
   return true;
 }
 let lastSaid = '';
@@ -117,6 +119,16 @@ function PetOn() {
   const r = room();
   const home = { x: r.left + spot.x * r.w, y: r.top + spot.y * r.h };
   const at = drag ?? { x: home.x + walk.dx, y: home.y };
+
+  const poked = usePet((s) => s.poked);
+  useEffect(() => {
+    if (!said || !poked) return;
+    const shut = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.('.pet, .pet-say')) usePet.setState({ said: '' });
+    };
+    window.addEventListener('pointerdown', shut, true);
+    return () => window.removeEventListener('pointerdown', shut, true);
+  }, [said, poked]);
 
   // A short stroll near its place now and then.
   useEffect(() => {
@@ -201,8 +213,10 @@ function PetOn() {
           press.current = null;
           if (moved) return;
           // Poked with its eye closed.
-          if (woken && talks && !open) petSayOne(cues.wake);
-          else setOpen(!open);
+          if (woken && talks && !open) {
+            petSayOne(cues.wake);
+            usePet.setState({ poked: true });
+          } else setOpen(!open);
         }}
       >
         <PetArt mood={mood} look={look} width={W} />
@@ -210,7 +224,7 @@ function PetOn() {
       {said && !open && (
         <SayBubble
           say={{ text: said }}
-          ask={() => setOpen(true)}
+          ask={poked ? () => setOpen(true) : undefined}
           close={() => usePet.setState({ said: '' })}
           style={{
             ...(at.x + W / 2 > window.innerWidth / 2 ? { right: clamp(window.innerWidth - at.x - W, 10, window.innerWidth) } : { left: clamp(at.x, 10, window.innerWidth) }),

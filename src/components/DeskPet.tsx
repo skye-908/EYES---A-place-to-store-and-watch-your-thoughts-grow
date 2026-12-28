@@ -23,12 +23,14 @@ interface Room {
   left: boolean;
   height: number;
 }
-/** `soft`: said to itself, it goes on resting; `over`: over what fills the screen, too. */
+/** `soft`: said to itself, it goes on resting; `over`: over what fills the screen, too;
+ * `tap`: it was pressed, so a press elsewhere shuts it. What it says by itself stays its time. */
 interface Talk {
   kind: 'tap' | 'back' | 'line';
   text?: string;
   soft?: boolean;
   over?: boolean;
+  tap?: boolean;
 }
 /** (As desk_pet.rs begins.) */
 const SHUT: Room = { above: true, left: false, height: 0 };
@@ -64,13 +66,13 @@ export function DeskPet() {
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   /** It says something by itself: after a tap, when the screen is unlocked, or this line. */
   const [say, setSay] = useState<Talk | null>(null);
-  const shows = open ? 'ask' : (say?.kind ?? null);
+  const shows = open ? 'ask' : say?.tap ? 'tap' : (say?.kind ?? null);
   const talks = useUI((s) => s.petTalk);
   const name = useLiveQuery(async () => (spaceId ? (await db.spaces.get(spaceId))?.name : ''), [spaceId]);
   const cues = useMemo(() => (name === undefined ? null : cuesOf(short(name))), [name]);
   const last = useRef('');
   /** One of these, another than last time. */
-  const speak = useCallback((lines: string[], more: { soft?: boolean; over?: boolean } = {}) => setSay({ kind: 'line', text: (last.current = oneOf(lines, last.current)), ...more }), []);
+  const speak = useCallback((lines: string[], more: Pick<Talk, 'soft' | 'over' | 'tap'> = {}) => setSay({ kind: 'line', text: (last.current = oneOf(lines, last.current)), ...more }), []);
   const [adrift, setAdrift] = useState(false);
   /** Something fills the screen (a video, a game): it is not in the way. */
   const [full, setFull] = useState(false);
@@ -117,12 +119,12 @@ export function DeskPet() {
       on = false;
     };
   }, [shows]);
-  // A press anywhere else shuts it.
+  // A press anywhere else shuts what a press opened.
   useEffect(() => {
     const shut = () => {
       if (!wide) return;
       setOpen(false);
-      setSay(null);
+      setSay((s) => (s?.tap ? null : s));
     };
     window.addEventListener('blur', shut);
     return () => window.removeEventListener('blur', shut);
@@ -308,6 +310,10 @@ export function DeskPet() {
     void desk('go', { to: { ...to, spaceId: useUI.getState().spaceId } });
   }, [setOpen]);
   const go = useCallback((id: string, blockId?: string) => show({ id, blockId }), [show]);
+  const ask = () => {
+    setSay(null);
+    setOpen(true);
+  };
   /** EYES was in front when it was pressed. */
   const inside = useRef<Promise<boolean>>(Promise.resolve(false));
   const poked = useRef(false);
@@ -355,11 +361,15 @@ export function DeskPet() {
           press.current = null;
           if (moved) return;
           // Poked with its eye closed.
-          if (poked.current && talks && cues && !open) speak(cues.wake);
-          else if (shows) {
+          if (poked.current && talks && cues && !open) speak(cues.wake, { tap: true });
+          else if (open || say?.tap) {
             setOpen(false);
             setSay(null);
-          } else void inside.current.then((yes) => (yes ? setOpen(true) : setSay({ kind: 'tap' })));
+          } else void inside.current.then((yes) => {
+            // (In place of what it was saying by itself.)
+            setSay(yes ? null : { kind: 'tap', tap: true });
+            if (yes) setOpen(true);
+          });
         }}
       >
         <PetArt mood={mood} look={look} width={PET_W} />
@@ -369,10 +379,7 @@ export function DeskPet() {
           say={{ text: say.text ?? '' }}
           ms={say.over ? PEEK_MS : SAY_MS}
           close={() => setSay(null)}
-          ask={() => {
-            setSay(null);
-            setOpen(true);
-          }}
+          ask={say.tap ? ask : undefined}
         />
       )}
       {wide && say && say.kind !== 'line' && !open && spaceId && (
@@ -381,10 +388,7 @@ export function DeskPet() {
             back={say.kind === 'back'}
             go={show}
             close={() => setSay(null)}
-            ask={() => {
-              setSay(null);
-              setOpen(true);
-            }}
+            ask={say.tap ? ask : undefined}
           />
         </SpaceProvider>
       )}

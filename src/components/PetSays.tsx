@@ -1,4 +1,4 @@
-// The 桌寵's speech bubble: what it says by itself, and the way to ask it.
+// The 桌寵's speech bubble: what it says, and the way to ask it when it was pressed.
 import { useEffect, useMemo, useState } from 'react';
 import { tx } from '../i18n';
 import { pickBack, pickSay, saysOf, type Say, type SayGo, type Says } from '../lib/petSays';
@@ -19,14 +19,14 @@ export function useSays(): Says {
 
 let last = '';
 /** Something about the space that is open; `back`: the screen was just unlocked. */
-export function OwnSay({ back, ...rest }: { back?: boolean; ask: () => void; go: (to: SayGo) => void; close: () => void }) {
+export function OwnSay({ back, ...rest }: { back?: boolean; ask?: () => void; go: (to: SayGo) => void; close: () => void }) {
   const says = useSays();
   const [say] = useState(() => (back ? pickBack(says, Math.random, last) : pickSay(says, Date.now(), Math.random, last)));
   last = say.text;
   return <SayBubble say={say} {...rest} />;
 }
 
-export function SayBubble({ say, ask, go, close, style, ms = SAY_MS }: { say: Say; ms?: number; ask: () => void; go?: (to: SayGo) => void; close: () => void; style?: React.CSSProperties }) {
+export function SayBubble({ say, ask, go, close, style, ms = SAY_MS }: { say: Say; ms?: number; ask?: () => void; go?: (to: SayGo) => void; close: () => void; style?: React.CSSProperties }) {
   useEffect(() => {
     const t = setTimeout(close, ms);
     return () => clearTimeout(t);
@@ -42,9 +42,11 @@ export function SayBubble({ say, ask, go, close, style, ms = SAY_MS }: { say: Sa
       ) : (
         <p className="pet-say-text">{say.text}</p>
       )}
-      <button className="btn small primary" onClick={ask}>
-        {tx('詢問 EYE-WIT')}
-      </button>
+      {ask && (
+        <button className="btn small primary" onClick={ask}>
+          {tx('詢問 EYE-WIT')}
+        </button>
+      )}
     </section>
   );
 }
