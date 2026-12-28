@@ -913,7 +913,7 @@ dependencies = [
 
 [[package]]
 name = "eyes"
-version = "0.3.50"
+version = "0.3.51"
 dependencies = [
  "keyring",
  "serde",
