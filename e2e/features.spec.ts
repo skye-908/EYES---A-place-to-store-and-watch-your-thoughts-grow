@@ -499,6 +499,15 @@ test('properties: a type gets one from the page panel; its format and options ar
   await ed.getByLabel('屬性名稱').fill('今日心情');
   await ed.getByLabel('屬性名稱').press('Enter');
   await expect(page.getByRole('button', { name: '編輯屬性 今日心情' })).toBeVisible();
+  // 建立副本: next to it in the type, with its options, and ready to be given its name.
+  await ed.or(page.getByLabel('編輯屬性 今日心情')).getByRole('button', { name: '建立副本' }).click();
+  const copy = page.locator('.rel-editor[aria-label="編輯屬性 今日心情 副本"]');
+  await expect(copy.getByLabel('選項名稱 開心')).toBeVisible();
+  await expect(copy.getByLabel('屬性名稱')).toBeFocused();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dup-${test.info().project.name}.png` });
+  await page.keyboard.type('昨日心情');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.rel-table .rel-name-btn').filter({ hasText: '日心情' })).toHaveText([/今日心情/, /昨日心情/]);
 });
 
 test('資料庫 › 屬性: properties are filtered by format, by type and by name', async ({ page }) => {

@@ -79,6 +79,57 @@ describe('spaces and objects', () => {
     expect(a.key).toBe('心情');
     expect(b.key).not.toBe(a.key);
   });
+
+  it('duplicates a property: everything it is set to, next to the original, and a property of its own', async () => {
+    const space = await repo.createSpace('S', '⭐');
+    const tid = typeId(space.id, 'note');
+    const mood = await repo.createRelation(space.id, '心情', 'select');
+    const last = await repo.createRelation(space.id, '最後', 'text');
+    const good = await repo.addOption(mood.id, '開心', 'lime');
+    await repo.updateType(tid, { relationKeys: [mood.key, last.key] });
+    const obj = await repo.createObject(space.id, tid);
+    await repo.updateObject(obj.id, { relations: { [mood.key]: good.id } });
+
+    const copy = (await repo.duplicateRelation(mood.id, { typeId: tid, objId: obj.id }))!;
+    expect(copy).toMatchObject({ name: '心情 副本', format: 'select' });
+    expect(copy.options).toMatchObject([{ label: '開心', color: 'lime' }]);
+    expect(copy.options[0].id).not.toBe(good.id);
+    expect((await db.types.get(tid))!.relationKeys).toEqual([mood.key, copy.key, last.key]);
+    // On the type, so not on the page as well; and what the page has filled in stays with the original.
+    const after = (await db.objects.get(obj.id))!;
+    expect(after.extraRelationKeys).toEqual([]);
+    expect(after.relations[copy.key]).toBeUndefined();
+    expect(after.relations[mood.key]).toBe(good.id);
+    // Each its own options from here on.
+    await repo.addOption(copy.id, '難過');
+    expect((await db.relations.get(mood.id))!.options).toHaveLength(1);
+
+    // Another copy, and one made after a copy was deleted: never the key of an earlier one.
+    const second = (await repo.duplicateRelation(mood.id))!;
+    expect(second.name).toBe('心情 副本 2');
+    await repo.deleteRelation(copy.id);
+    const third = (await repo.duplicateRelation(mood.id))!;
+    expect(third.name).toBe('心情 副本');
+    expect(third.key).not.toBe(copy.key);
+  });
+
+  it('duplicates a property of one page only onto that page; an app property as one of your own', async () => {
+    const space = await repo.createSpace('S', '⭐');
+    const tid = typeId(space.id, 'note');
+    const hp = await repo.createRelation(space.id, '體力', 'progress');
+    await repo.updateRelation(hp.id, { min: 5, max: 20, progressStyle: 'cells', decimals: 1 });
+    const obj = await repo.createObject(space.id, tid);
+    await repo.addRelationToObject(obj.id, hp.key);
+    const keys = (await db.types.get(tid))!.relationKeys;
+    const copy = (await repo.duplicateRelation(hp.id, { typeId: tid, objId: obj.id }))!;
+    expect(copy).toMatchObject({ min: 5, max: 20, progressStyle: 'cells', decimals: 1 });
+    expect((await db.objects.get(obj.id))!.extraRelationKeys).toEqual([hp.key, copy.key]);
+    expect((await db.types.get(tid))!.relationKeys).toEqual(keys);
+    const own = (await db.relations.where('spaceId').equals(space.id).toArray()).find((r) => r.system && !r.readonly)!;
+    expect((await repo.duplicateRelation(own.id))!.system).toBeUndefined();
+    const computed = (await db.relations.where('spaceId').equals(space.id).toArray()).find((r) => r.readonly)!;
+    expect(await repo.duplicateRelation(computed.id)).toBeNull();
+  });
 });
 
 describe('views', () => {

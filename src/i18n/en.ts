@@ -210,6 +210,7 @@ export const EN: Record<string, string> = {
   "從純純寫作匯入…": "Import from Pure Writer…",
   "另存為範本": "Save as template",
   "{0} 範本": "{0} template",
+  "已建立「{0}」": "Created “{0}”",
   "已建立範本": "Template created",
   "從垃圾桶還原": "Restore from the bin",
   "移到垃圾桶": "Move to the bin",

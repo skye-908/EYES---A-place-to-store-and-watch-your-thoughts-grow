@@ -3,17 +3,22 @@
 import { useState } from 'react';
 import type { RelationFormat } from '../db/schema';
 import { OPTION_COLORS } from '../db/schema';
-import { addOption, deleteRelation, updateRelation } from '../db/repo';
+import { addOption, deleteRelation, duplicateRelation, updateRelation } from '../db/repo';
 import { useSpace } from '../state/space';
+import { useUI } from '../state/ui';
 import { Select } from './Select';
 import { Icon, Tag } from './common';
 import { appConfirm } from './dialogs';
 import { COLOR_NAMES, FORMAT_ICON, FORMAT_LABEL, ProgressRangeEditor } from './RelationValue';
 import { tx } from '../i18n';
 
-export function RelationEditor({ relKey, onClose }: { relKey: string; onClose: () => void }) {
+export function RelationEditor({ relKey, typeId, objId, onClose }: { relKey: string; /** Where it was opened: a copy goes there too. */ typeId?: string; objId?: string; onClose: () => void }) {
   const space = useSpace();
-  const rel = space.relations.get(relKey);
+  const showToast = useUI((x) => x.showToast);
+  // A copy made here is what is edited next (the original until it is there).
+  const [copyKey, setCopyKey] = useState<string | null>(null);
+  const copied = copyKey ? space.relations.get(copyKey) : undefined;
+  const rel = copied ?? space.relations.get(relKey);
   const [newOpt, setNewOpt] = useState('');
   if (!rel) return <div className="menu-empty">{tx('這個屬性已刪除')}</div>;
   const uses = space.typeList.filter((t) => t.relationKeys.includes(rel.key));
@@ -37,7 +42,9 @@ export function RelationEditor({ relKey, onClose }: { relKey: string; onClose: (
       <label className="field">
         <span>{tx('屬性名稱')}</span>
         <input
-          key={rel.name}
+          key={`${rel.key}:${rel.name}`}
+          autoFocus={!!copied}
+          onFocus={(e) => copied && e.target.select()}
           className="input"
           defaultValue={rel.name}
           aria-label={tx('屬性名稱')}
@@ -141,6 +148,17 @@ export function RelationEditor({ relKey, onClose }: { relKey: string; onClose: (
       )}
 
       <p className="muted small">{uses.length ? tx('用在類型：{0}', uses.map((t) => t.name).join('、')) : tx('沒有類型使用（只加在個別物件上）')}</p>
+      <button
+        className="menu-item"
+        onClick={async () => {
+          const copy = await duplicateRelation(rel.id, { typeId, objId });
+          if (!copy) return;
+          setCopyKey(copy.key);
+          showToast(tx('已建立「{0}」', copy.name));
+        }}
+      >
+        <Icon name="copy" /> {tx('建立副本')}
+      </button>
       {!rel.system && (
         <button
           className="menu-item danger"

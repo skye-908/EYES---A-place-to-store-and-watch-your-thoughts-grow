@@ -684,6 +684,30 @@ export async function updateRelation(id: Id, patch: Partial<Relation>): Promise<
   await db.relations.update(id, { ...patch, updatedAt: now() });
 }
 
+/**
+ * A copy of a property: its format, options and range under a name of its own, with nothing
+ * filled in. It goes right after the original where that is: on the type, or on the page alone.
+ */
+export async function duplicateRelation(id: Id, on: { typeId?: Id; objId?: Id } = {}): Promise<Relation | null> {
+  const rel = await db.relations.get(id);
+  if (!rel || rel.readonly) return null;
+  const names = new Set([...(await relationMap(rel.spaceId)).values()].map((r) => r.name));
+  const first = tx('{0} 副本', rel.name);
+  let name = first;
+  for (let n = 2; names.has(name); n++) name = `${first} ${n}`;
+  // (Not a key made from the name: a deleted copy may have had it, and its values are still in the pages.)
+  const key = `${rel.key}_${newId().slice(-8)}`;
+  const t = now();
+  const copy: Relation = { ...rel, id: relId(rel.spaceId, key), key, name, options: rel.options.map((o) => ({ ...o, id: newId('opt') })), createdAt: t, updatedAt: t };
+  delete copy.system;
+  await db.relations.put(copy);
+  const after = (keys: string[]) => keys.flatMap((k) => (k === rel.key ? [k, key] : [k]));
+  const type = on.typeId ? await db.types.get(on.typeId) : undefined;
+  if (type?.relationKeys.includes(rel.key)) await updateType(type.id, { relationKeys: after(type.relationKeys) });
+  else if (on.objId) await updateObject(on.objId, (o) => ({ extraRelationKeys: o.extraRelationKeys.includes(rel.key) ? after(o.extraRelationKeys) : [...o.extraRelationKeys, key] }));
+  return copy;
+}
+
 export async function deleteRelation(id: Id): Promise<void> {
   const rel = await db.relations.get(id);
   if (!rel || rel.system) return;

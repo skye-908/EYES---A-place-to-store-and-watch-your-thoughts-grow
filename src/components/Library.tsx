@@ -424,7 +424,7 @@ export function TypePage({ id }: { id: string }) {
       )}
       {editPop.anchor && editKey && (
         <Popover anchor={editPop.anchor} onClose={editPop.close} width={340}>
-          <RelationEditor relKey={editKey} onClose={editPop.close} />
+          <RelationEditor relKey={editKey} typeId={type.id} onClose={editPop.close} />
         </Popover>
       )}
       {relPop.anchor && (
