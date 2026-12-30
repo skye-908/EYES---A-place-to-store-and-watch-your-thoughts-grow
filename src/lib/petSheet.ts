@@ -14,7 +14,7 @@ const IRIS: Record<ThemeName, { hue: number; spread: number; deep: number; sat: 
   dark: null,
   light: { hue: 160, spread: 1.1, deep: 0, sat: 1, light: 1 },
   glitch: { hue: 196, spread: 0.5, deep: 60, sat: 1.05, light: 1.12 },
-  random: { hue: 32, spread: 0.45, deep: -30, sat: 1.15, light: 1.08 },
+  random: { hue: 34, spread: 0.45, deep: -30, sat: 1.2, light: 1.16 },
   mint: { hue: 162, spread: 0.4, deep: 0, sat: 0.62, light: 1.35 },
 };
 

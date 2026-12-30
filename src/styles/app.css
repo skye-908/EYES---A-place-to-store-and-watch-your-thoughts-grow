@@ -211,15 +211,15 @@
   --color-text-secondary: #b5b5b5;
   --color-text-tertiary: #8c8c8c;
   --color-shape-secondary: #3d3d3d;
-  --color-shape-highlight-dark: rgba(255, 147, 38, 0.16);
+  --color-shape-highlight-dark: rgba(255, 161, 47, 0.2);
   --color-shape-highlight-medium: rgba(255, 255, 255, 0.08);
-  --color-control-accent: #ff9326;
+  --color-control-accent: #ffa12f;
   --color-control-inactive: #595959;
   --color-control-bg: #2e2e2e;
   --color-bg-primary: #1e1e1e;
   --color-bg-secondary: #262626;
   --color-system-accent-25: #5c4200;
-  --color-system-selection: rgba(255, 147, 38, 0.24);
+  --color-system-selection: rgba(255, 161, 47, 0.28);
   --color-red: #ff7f66;
   --color-pink: #f77fc2;
   --color-purple: #cf95ec;
@@ -227,18 +227,18 @@
   --color-ice: #5cc0f5;
 
   --on-solid: #2b1400;
-  --meter: linear-gradient(to right, #ff9326, #ffcc26);
+  --meter: linear-gradient(to right, #ffa12f, #ffcc26);
   --solid-2: #ffcc26;
   --on-solid-2: #2e1f00;
   --note: #ffcc26;
   --bar-2: #ffcc26;
-  --marker: #a65a12;
+  --marker: #bd6c18;
   --on-cat: #1e1e1e;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23331700' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 /* (The browser's own is blue.) */
 [data-theme='random'] ::selection {
-  background: rgba(255, 147, 38, 0.42);
+  background: rgba(255, 161, 47, 0.46);
 }
 
 /* 漠視: a pale, cool page with one mint; the mint is a surface, its deep shade
@@ -4377,8 +4377,8 @@ figure:hover .file-caption.empty {
   --splash-start: #4ad2ff;
 }
 [data-theme='random'] .splash {
-  --splash-mark: #ff9326;
-  --splash-bar: linear-gradient(to right, #ff9326, #ffcc26);
+  --splash-mark: #ffa12f;
+  --splash-bar: linear-gradient(to right, #ffa12f, #ffcc26);
   --splash-track: rgba(255, 204, 38, 0.16);
   --splash-start: #ffcc26;
 }
