@@ -1,5 +1,6 @@
 import { doneChange, isDidKey, isDone } from '../lib/tasks';
 import { newId, now } from '../lib/id';
+import { emptyMap, mapFields } from '../lib/map';
 import { computeLinks } from '../lib/query';
 import { stable, stampChanges } from '../lib/merge';
 import { dayKey, textLength, readChars } from '../lib/activity';
@@ -225,7 +226,7 @@ async function writeObject(id: Id, change: Parameters<typeof updateObject>[1], a
     const t = now();
     const next: EyesObject = { ...cur, ...patch, updatedAt: t, device: dev };
     next.clock = stampChanges(cur, next, t);
-    if (patch.blocks || patch.relations || patch.items) next.links = computeLinks(next, await relationMap(cur.spaceId));
+    if (patch.blocks || patch.relations || patch.items || 'mapPoints' in patch) next.links = computeLinks(next, await relationMap(cur.spaceId));
     await db.objects.put(next);
     return { cur, next, patch };
   });
@@ -233,10 +234,11 @@ async function writeObject(id: Id, change: Parameters<typeof updateObject>[1], a
   if (!done) return;
   const { cur, next, patch } = done;
   // 版本記錄: the page as it was before this edit (at most every 10 minutes).
-  if (!cur.isHome && (patch.blocks || patch.name !== undefined || patch.icon !== undefined || patch.relations) && versionSig(cur) !== versionSig(next)) {
+  const onMap = 'mapRows' in patch || 'mapPoints' in patch || 'mapNotes' in patch || 'mapSize' in patch;
+  if (!cur.isHome && (patch.blocks || patch.name !== undefined || patch.icon !== undefined || patch.relations || onMap) && versionSig(cur) !== versionSig(next)) {
     await saveVersion(cur, 'edit').catch(() => false);
   }
-  if (!cur.isHome && (patch.blocks || (patch.name !== undefined && patch.name !== cur.name))) {
+  if (!cur.isHome && (patch.blocks || onMap || (patch.name !== undefined && patch.name !== cur.name))) {
     noteActivity(cur, patch.blocks ? Math.max(0, textLength(patch.blocks) - textLength(cur.blocks)) : 0);
   }
   if (cur.isTemplate && next.isTemplate && next.syncTemplate !== false && (patch.blocks || patch.relations || patch.extraRelationKeys || patch.featuredKeys || 'icon' in patch || 'cover' in patch)) {
@@ -510,6 +512,10 @@ function tombstone(o: EyesObject, t: number): EyesObject {
     relations: {},
     links: [],
     items: o.items ? [] : undefined,
+    mapSize: undefined,
+    mapRows: undefined,
+    mapPoints: undefined,
+    mapNotes: undefined,
     deletedAt: t,
     updatedAt: t,
   };
@@ -526,14 +532,14 @@ export async function deleteForever(ids: Id[]): Promise<void> {
   });
 }
 
-export async function duplicateObject(id: Id): Promise<EyesObject | undefined> {
+export async function duplicateObject(id: Id, name?: string): Promise<EyesObject | undefined> {
   const cur = await db.objects.get(id);
   if (!cur) return;
   const t = now();
   const copy: EyesObject = {
     ...structuredClone(cur),
     id: newId('obj'),
-    name: cur.name ? tx('{0} 副本', cur.name) : '',
+    name: name ?? (cur.name ? tx('{0} 副本', cur.name) : ''),
     blocks: cur.blocks.map((b) => ({ ...b, id: newId('b') })),
     views: cur.views?.map((v) => ({ ...v, id: newId('view') })),
     relations: Object.fromEntries(Object.entries(structuredClone(cur.relations)).filter(([k]) => !isDidKey(k))),
@@ -543,6 +549,8 @@ export async function duplicateObject(id: Id): Promise<EyesObject | undefined> {
     lastOpenedAt: t,
   };
   if (copy.views) copy.activeViewId = copy.views[0]?.id;
+  // (Doors from a map to itself stay in the copy.)
+  for (const p of Object.values(copy.mapPoints ?? {})) if (p.to?.map === id) p.to.map = copy.id;
   await db.objects.add(copy);
   return copy;
 }
@@ -561,6 +569,7 @@ export async function changeType(id: Id, typeIdValue: Id): Promise<void> {
     patch.views = obj.views ?? [defaultView('list')];
     patch.activeViewId = patch.views[0].id;
   }
+  if (type.layout === 'map' && !obj.mapSize) Object.assign(patch, mapFields(emptyMap()));
   await updateObject(id, patch);
 }
 

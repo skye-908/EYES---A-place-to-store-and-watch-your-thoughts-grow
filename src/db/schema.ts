@@ -24,7 +24,7 @@ export interface Space {
 }
 
 /** How an object page is laid out. */
-export type Layout = 'basic' | 'note' | 'todo' | 'profile' | 'set' | 'collection';
+export type Layout = 'basic' | 'note' | 'todo' | 'profile' | 'set' | 'collection' | 'map';
 
 export interface ObjectType {
   id: Id;
@@ -218,6 +218,8 @@ export interface PageVersion {
   icon: string;
   blocks: Block[];
   relations: Record<string, RelationValue>;
+  /** A map as it was. */
+  map?: Pick<EyesObject, 'mapSize' | 'mapRows' | 'mapPoints' | 'mapNotes'>;
   /** The content's signature, so the same state is not kept twice in a row. */
   sig: string;
 }
@@ -303,6 +305,29 @@ export interface View {
   newTemplateId?: Id;
 }
 
+/** 地圖: something on a cell of a map. */
+export interface MapPoint {
+  kind: 'npc' | 'item' | 'note' | 'exit';
+  x: number;
+  y: number;
+  name: string;
+  text: string;
+  /** The page it opens. */
+  targetId?: Id;
+  /** `exit`: the map it leads to, and where in it: at the exit that leads back, or (one way) on a cell. */
+  to?: { map: Id; point?: Id; x?: number; y?: number };
+  /** `exit`: what it takes to go through, in words. */
+  cond?: string;
+}
+
+/** 地圖: 待修改, something to change at a cell. */
+export interface MapNote {
+  x: number;
+  y: number;
+  text: string;
+  at: number;
+}
+
 export interface EyesObject {
   id: Id;
   spaceId: Id;
@@ -329,6 +354,11 @@ export interface EyesObject {
   items?: Id[];
   views?: View[];
   activeViewId?: Id;
+  /** Map layout: its cells, row by row (by row number; see lib/map), what is on them, and what is to be changed. */
+  mapSize?: { w: number; h: number };
+  mapRows?: Record<string, string>;
+  mapPoints?: Record<Id, MapPoint>;
+  mapNotes?: Record<Id, MapNote>;
   isFavorite: boolean;
   isArchived: boolean;
   isTemplate?: boolean;

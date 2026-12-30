@@ -5,6 +5,7 @@ import type { Block, EyesObject, Filter, ObjectType, OptionColor, Relation, Rela
 import { typeId } from '../db/seed';
 import { NO_SOURCE } from './anytype';
 import { APP_BLOCKS, Counts, extension, runsOf, type Exported, type SpaceData } from './exportData';
+import { withMapText } from './map';
 import { hashOf } from './notionFormat';
 import { tx } from '../i18n';
 
@@ -13,7 +14,7 @@ type J = any;
 
 const FORMAT: Record<Relation['format'], number> = { text: 0, number: 2, select: 3, date: 4, checkbox: 6, url: 7, email: 8, phone: 9, tag: 11, object: 100, progress: 2 };
 const FORMAT_NAME: Record<number, string> = { 0: 'longtext', 1: 'shorttext', 2: 'number', 3: 'status', 4: 'date', 6: 'checkbox', 7: 'url', 8: 'email', 9: 'phone', 11: 'tag', 100: 'object' };
-const LAYOUT: Record<ObjectType['layout'], number> = { basic: 0, profile: 1, todo: 2, set: 3, note: 9, collection: 14 };
+const LAYOUT: Record<ObjectType['layout'], number> = { basic: 0, profile: 1, todo: 2, set: 3, note: 9, collection: 14, map: 0 };
 const BUNDLED_TYPE: Record<string, string> = { page: 'page', note: 'note', task: 'task', person: 'human', bookmark: 'bookmark', set: 'set', collection: 'collection' };
 /** EYES's own properties under Anytype's names (its "priority" is a number, so ours is a property of its own). */
 const BUNDLED_REL: Record<string, string> = {
@@ -56,7 +57,8 @@ export function exportAnytype(data: SpaceData, now = Date.now()): Exported {
   const outFiles: Exported['files'] = [];
   const spaceId = `eyes.${hashOf(space.id)}`;
   // (A home page with nothing but the app's own blocks is not a page there.)
-  const objects = data.objects.filter((o) => !o.isHome || o.blocks.some((b) => !APP_BLOCKS.has(b.type) && (b.type !== 'text' || b.text)));
+  const nameById = new Map(data.objects.map((o) => [o.id, o.name]));
+  const objects = data.objects.filter((o) => !o.isHome || o.blocks.some((b) => !APP_BLOCKS.has(b.type) && (b.type !== 'text' || b.text))).map((o) => withMapText(o, (id) => nameById.get(id)));
   const ids = new Map<string, string>(objects.map((o) => [o.id, back(o.id)]));
   const oid = (id: string | undefined): string | undefined => (id ? ids.get(id) : undefined);
 
@@ -406,6 +408,8 @@ export function exportAnytype(data: SpaceData, now = Date.now()): Exported {
 
   // ---- types
   for (const t of data.types) {
+    // (Anytype has no maps: the type goes only where there are some.)
+    if (t.system && t.layout === 'map' && !objects.some((o) => o.typeId === t.id)) continue;
     const key = typeKey(t);
     const tpl = data.objects.find((o) => o.isTemplate && o.typeId === t.id && o.relations.__defaultTemplate);
     snapshot('types', `type-${key}`, 'STType', ['ot-objectType'], {
@@ -419,7 +423,7 @@ export function exportAnytype(data: SpaceData, now = Date.now()): Exported {
       recommendedRelations: t.relationKeys.flatMap((k) => (anyKey(k) ? [`rel-${anyKey(k)}`] : [])),
       createdDate: sec(t.createdAt),
       lastModifiedDate: sec(t.updatedAt),
-      ...(t.system ? { sourceObject: `_ot${key}` } : {}),
+      ...(t.system && t.layout !== 'map' ? { sourceObject: `_ot${key}` } : {}),
       ...(tpl ? { defaultTemplateId: oid(tpl.id) } : {}),
     }, undefined, { key });
   }

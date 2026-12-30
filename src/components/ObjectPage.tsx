@@ -487,7 +487,7 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
         try {
           const ids = allBlocks(obj.blocks).flatMap((b) => (b.fileId ? [b.fileId] : []));
           const files = new Map((await db.files.bulkGet(ids)).flatMap((f) => (f ? [[f.id, f.name] as const] : [])));
-          const md = `# ${title}\n\n${blocksToMarkdown(obj.blocks, (id) => ctx.objects.get(id)?.name || tx('未命名'), (id) => files.get(id))}\n`;
+          const md = `# ${title}\n\n${blocksToMarkdown(withMapText(obj, (id) => ctx.objects.get(id)?.name).blocks, (id) => ctx.objects.get(id)?.name || tx('未命名'), (id) => files.get(id))}\n`;
           if (await saveTextFile(`${safeFileName(title)}.md`, md, 'md')) ui.showToast(tx('已匯出'));
         } catch (e) {
           void appAlert(tx('匯出失敗：{0}', e instanceof Error ? e.message : String(e)));

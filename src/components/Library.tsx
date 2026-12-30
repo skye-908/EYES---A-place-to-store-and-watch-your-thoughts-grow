@@ -22,6 +22,7 @@ const LAYOUT_LABEL: Record<Layout, string> = {
   profile: tx('人物（圓形頭像）'),
   set: tx('集合查詢'),
   collection: tx('收藏集'),
+  map: tx('地圖'),
 };
 
 export function Library({ tab }: { tab: 'types' | 'relations' }) {
@@ -233,7 +234,7 @@ export function TypePage({ id }: { id: string }) {
   const objects = space.all.filter((o) => o.typeId === type.id && !o.isArchived && !o.isTemplate).sort((a, b) => b.updatedAt - a.updatedAt);
   const templates = space.all.filter((o) => o.typeId === type.id && o.isTemplate && !o.isArchived);
   const rels = type.relationKeys.map((k) => space.relations.get(k)).filter((r): r is Relation => !!r);
-  const fixedLayout = type.layout === 'set' || type.layout === 'collection';
+  const fixedLayout = type.layout === 'set' || type.layout === 'collection' || type.layout === 'map';
 
   const move = (i: number, d: -1 | 1) => {
     const keys = [...type.relationKeys];
@@ -277,7 +278,7 @@ export function TypePage({ id }: { id: string }) {
                     value={type.layout}
                     disabled={fixedLayout}
                     options={(Object.keys(LAYOUT_LABEL) as Layout[])
-                      .filter((l) => fixedLayout || (l !== 'set' && l !== 'collection'))
+                      .filter((l) => fixedLayout || (l !== 'set' && l !== 'collection' && l !== 'map'))
                       .map((l) => ({ value: l, label: LAYOUT_LABEL[l] }))}
                     onChange={(l) => void updateType(type.id, { layout: l })}
                   />

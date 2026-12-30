@@ -1,4 +1,5 @@
 import { newId, now } from '../lib/id';
+import { emptyMap, mapFields } from '../lib/map';
 import type { Block, EyesObject, ObjectType, Relation, RelationFormat, SelectOption, Space, View, Widget } from './schema';
 import { tx } from '../i18n';
 
@@ -69,6 +70,7 @@ export const SYSTEM_TYPES: TypeSeed[] = [
   { key: 'bookmark', name: tx('書籤'), pluralName: tx('書籤'), icon: '🔖', layout: 'basic', relationKeys: ['url', 'tag'] },
   { key: 'set', name: tx('集合查詢'), pluralName: tx('集合查詢'), icon: '🔎', layout: 'set', relationKeys: [] },
   { key: 'collection', name: tx('收藏集'), pluralName: tx('收藏集'), icon: '🗂️', layout: 'collection', relationKeys: [] },
+  { key: 'map', name: tx('地圖'), pluralName: tx('地圖'), icon: '🗺️', layout: 'map', relationKeys: ['tag'] },
 ];
 
 export function buildRelations(spaceId: string, t: number): Relation[] {
@@ -143,6 +145,8 @@ export function blankObject(spaceId: string, type: ObjectType, t = now()): EyesO
     base.blocks = [];
   } else if (type.layout === 'todo') {
     base.relations.done = false;
+  } else if (type.layout === 'map') {
+    Object.assign(base, mapFields(emptyMap()));
   }
   return base;
 }

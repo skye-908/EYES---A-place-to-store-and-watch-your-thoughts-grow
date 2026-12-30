@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ensureMapType } from './db/maps';
 import { cleanTemplateCopies, ensureFirstSpace, relinkTemplates, restoreUnwritten } from './db/repo';
 import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
@@ -219,6 +220,7 @@ function Shell() {
   // Then copies of template blocks made by an old template-sync bug go (once per space).
   useEffect(() => {
     void (async () => {
+      await ensureMapType(space.space.id).catch(() => undefined);
       await relinkTemplates(space.space.id).catch(() => 0);
       const r = await cleanTemplateCopies(space.space.id).catch(() => ({ pages: 0, blocks: 0 }));
       if (r.pages) useUI.getState().showToast(tx('已清理 {0} 個頁面裡重複的範本區塊（共 {1} 個，可在版本記錄還原）', r.pages, r.blocks));

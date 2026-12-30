@@ -8,6 +8,7 @@ import { db } from '../db/db';
 import { updateObject } from '../db/repo';
 import { listVersions, saveVersion } from '../db/versions';
 import { allBlocks, blockPlain } from '../lib/blocks';
+import { mapText, readMap } from '../lib/map';
 import { appConfirm } from './dialogs';
 import { Modal, formatDate, relativeTime } from './common';
 import { useUI } from '../state/ui';
@@ -49,7 +50,7 @@ function VersionHistory({ objectId, onClose }: { objectId: string; onClose: () =
     const cur = await db.objects.get(objectId);
     if (!cur) return;
     await saveVersion(cur, 'restore');
-    await updateObject(objectId, { name: ver.name, icon: ver.icon, blocks: structuredClone(ver.blocks), relations: { ...cur.relations, ...ver.relations } });
+    await updateObject(objectId, { name: ver.name, icon: ver.icon, blocks: structuredClone(ver.blocks), relations: { ...cur.relations, ...ver.relations }, ...ver.map });
     showToast(tx('已還原到 {0} 的版本', when));
     onClose();
   };
@@ -84,6 +85,7 @@ function VersionHistory({ objectId, onClose }: { objectId: string; onClose: () =
                     {tx('還原此版本')}
                   </button>
                 </div>
+                {v.map && <pre className="vb vb-code vb-map">{mapText(readMap(v.map))}</pre>}
                 <VersionBlocks blocks={v.blocks} />
               </div>
             )}

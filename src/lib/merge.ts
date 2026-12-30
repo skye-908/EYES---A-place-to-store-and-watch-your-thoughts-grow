@@ -5,6 +5,7 @@
 //   "rel.<key>"    one relation value
 //   "later.<id>"   one 稍後回來 mark on some words, or its removal
 //   "word.<word>"  one 變色文字 and its colour, or its removal
+//   "row.<y>"      one row of a map, "pt.<id>" a point on it, "fix.<id>" a 待修改 (each or its removal)
 //   "view.<id>"    one view (its type, filters, sorts, columns, grouping) or its removal
 //   "views"        the order of the views
 // Merging keeps, for each of these, the side that changed it last. So a filter
@@ -15,12 +16,15 @@ import type { EyesObject, View } from '../db/schema';
 export type Clock = Record<string, number>;
 
 /** Fields that are derived, per-device or bookkeeping, never merged by clock. */
-const SKIP = new Set(['id', 'clock', 'relations', 'later', 'wordColors', 'views', 'links', 'updatedAt', 'lastOpenedAt', 'createdAt', 'device', 'deletedAt']);
+const SKIP = new Set(['id', 'clock', 'relations', 'later', 'wordColors', 'mapRows', 'mapPoints', 'mapNotes', 'views', 'links', 'updatedAt', 'lastOpenedAt', 'createdAt', 'device', 'deletedAt']);
 
 /** Fields that hold things by name, merged one by one: the field, and what its clock entries begin with. */
 const BY_KEY = [
   ['later', 'later'],
   ['wordColors', 'word'],
+  ['mapRows', 'row'],
+  ['mapPoints', 'pt'],
+  ['mapNotes', 'fix'],
 ] as const;
 
 /** JSON with sorted object keys, so equal data always compares equal. */
@@ -47,7 +51,11 @@ export function stampChanges(cur: EyesObject, next: EyesObject, t: number): Cloc
 
   for (const [field, name] of BY_KEY) {
     const [a, b] = [cur[field] ?? {}, next[field] ?? {}] as Record<string, unknown>[];
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[k], b[k])) clock[`${name}.${k}`] = t;
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[k], b[k])) {
+      clock[`${name}.${k}`] = t;
+      // (Versions of EYES from before maps merge these whole.)
+      if (field.startsWith('map')) clock[field] = t;
+    }
   }
 
   const before = new Map((cur.views ?? []).map((v) => [v.id, v]));
@@ -104,7 +112,7 @@ export function mergeObject(local: EyesObject, incoming: EyesObject, preferIncom
   }
   out.relations = relations;
 
-  // 稍後回來 marks and 變色文字, one by one.
+  // 稍後回來 marks, 變色文字 and what makes up a map, one by one.
   for (const [field, name] of BY_KEY) {
     const [mine, theirs] = [local[field] ?? {}, incoming[field] ?? {}] as Record<string, unknown>[];
     const kept: Record<string, unknown> = {};

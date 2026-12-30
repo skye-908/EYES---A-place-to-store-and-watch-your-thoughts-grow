@@ -280,13 +280,18 @@ export function computeLinks(obj: EyesObject, relations: Map<string, Relation>):
     for (const id of Array.isArray(v) ? v : [String(v)]) out.add(id);
   }
   if (obj.items) obj.items.forEach((id) => out.add(id));
+  for (const p of Object.values(obj.mapPoints ?? {})) {
+    if (p.targetId) out.add(p.targetId);
+    if (p.to) out.add(p.to.map);
+  }
   out.delete(obj.id);
   return [...out];
 }
 
 /** Searchable plain text of an object. */
 export function objectText(obj: EyesObject): string {
-  return [obj.name, obj.description, ...allBlocks(obj.blocks).map(blockPlain)].join('\n');
+  const onMap = [...Object.values(obj.mapPoints ?? {}).flatMap((p) => [p.name, p.text, p.cond ?? '']), ...Object.values(obj.mapNotes ?? {}).map((n) => n.text)].filter(Boolean);
+  return [obj.name, obj.description, ...onMap, ...allBlocks(obj.blocks).map(blockPlain)].join('\n');
 }
 
 // Kept for as long as the object is: a change makes a new one.

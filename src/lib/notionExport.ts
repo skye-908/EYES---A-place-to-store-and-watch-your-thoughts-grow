@@ -6,6 +6,7 @@ import type { Block, EyesObject, ObjectType, RelationValue } from '../db/schema'
 import { NO_SOURCE } from './anytype';
 import { applyView, sourceObjects, type QueryContext } from './query';
 import { APP_BLOCKS, Counts, extension, plainName, runsOf, type Exported, type SpaceData } from './exportData';
+import { withMapText } from './map';
 import { hashOf } from './notionFormat';
 import { tx } from '../i18n';
 
@@ -41,7 +42,8 @@ export function exportNotion(data: SpaceData): Exported {
   const { types, relations } = data;
   const typeById = new Map(types.map((t) => [t.id, t]));
   const relByKey = new Map(relations.map((r) => [r.key, r]));
-  const objects = data.objects.filter((o) => !o.isTemplate);
+  const names = new Map(data.objects.map((o) => [o.id, o.name]));
+  const objects = data.objects.filter((o) => !o.isTemplate).map((o) => withMapText(o, (id) => names.get(id)));
   const byId = new Map(objects.map((o) => [o.id, o]));
   const fileById = new Map(data.files.map((f) => [f.id, f]));
   const ctx: QueryContext = { types: typeById, relations: relByKey, objects: byId };
