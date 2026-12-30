@@ -3858,7 +3858,7 @@ test('the five themes: picked in the settings, and kept', async ({ page }) => {
   for (const [name, colour] of [
     ['EYES終端', 'rgb(28, 47, 21)'],
     ['故障訊號', 'rgb(14, 19, 38)'],
-    ['隨機變數', 'rgb(51, 24, 6)'],
+    ['隨機變數', 'rgb(30, 30, 30)'],
     ['漠視', 'rgb(243, 250, 247)'],
     ['白天世界', 'rgb(240, 255, 217)'],
   ]) {

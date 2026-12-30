@@ -204,46 +204,41 @@
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%2310201c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-/* 隨機變數: a page of dark orange, as deep as EYES終端's. Orange is what is pressed,
-   yellow what is counted, and blue, the odd one out, the ＋, links and the mark behind 標題 1. */
+/* 隨機變數: a dark grey page. Orange is what is pressed or read as a link, yellow what
+   is counted; nothing else in it has a colour. */
 [data-theme='random'] {
-  --color-text-primary: #ffe9d2;
-  --color-text-secondary: #e3bd98;
-  --color-text-tertiary: #bd9470;
-  --color-shape-secondary: #6b3b14;
-  --color-shape-highlight-dark: rgba(255, 150, 45, 0.2);
-  --color-shape-highlight-medium: rgba(255, 175, 90, 0.13);
+  --color-text-primary: #ececec;
+  --color-text-secondary: #b5b5b5;
+  --color-text-tertiary: #8c8c8c;
+  --color-shape-secondary: #3d3d3d;
+  --color-shape-highlight-dark: rgba(255, 147, 38, 0.16);
+  --color-shape-highlight-medium: rgba(255, 255, 255, 0.08);
   --color-control-accent: #ff9326;
-  --color-control-inactive: #8a5626;
-  --color-control-bg: #542c0d;
-  --color-bg-primary: #331806;
-  --color-bg-secondary: #3f1f09;
-  --color-system-accent-25: #694500;
-  --color-system-selection: rgba(255, 150, 40, 0.28);
-  --color-red: #ffa08a;
-  --color-pink: #ff8fcb;
-  --color-purple: #dba6f7;
-  --color-blue: #a9b6ff;
-  --color-ice: #26b7ff;
+  --color-control-inactive: #595959;
+  --color-control-bg: #2e2e2e;
+  --color-bg-primary: #1e1e1e;
+  --color-bg-secondary: #262626;
+  --color-system-accent-25: #5c4200;
+  --color-system-selection: rgba(255, 147, 38, 0.24);
+  --color-red: #ff7f66;
+  --color-pink: #f77fc2;
+  --color-purple: #cf95ec;
+  --color-blue: #98a7ff;
+  --color-ice: #5cc0f5;
 
-  --on-solid: #331700;
+  --on-solid: #2b1400;
   --meter: linear-gradient(to right, #ff9326, #ffcc26);
-  --fab: #26b7ff;
-  --on-fab: #06263a;
   --solid-2: #ffcc26;
-  --on-solid-2: #331d00;
+  --on-solid-2: #2e1f00;
   --note: #ffcc26;
-  --link: #6accff;
-  --link-soft: rgba(4, 34, 56, 0.55);
-  --drop: rgba(38, 183, 255, 0.3);
   --bar-2: #ffcc26;
-  --marker: #0f70ac;
-  --on-cat: #2b1300;
+  --marker: #a65a12;
+  --on-cat: #1e1e1e;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23331700' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --c-grey-bg: #66482f;
-  --c-yellow-bg: #665400;
-  --c-orange-bg: #8a4a08;
-  --c-red-bg: #8c3320;
+}
+/* (The browser's own is blue.) */
+[data-theme='random'] ::selection {
+  background: rgba(255, 147, 38, 0.42);
 }
 
 /* 漠視: a pale, cool page with one mint; the mint is a surface, its deep shade
@@ -1890,14 +1885,14 @@ button.crumb:hover {
   color: var(--c-red);
 }
 .editable a {
-  color: var(--link, var(--accent));
+  color: var(--accent);
 }
 .editable [data-mention] {
   display: inline;
   padding: 0 3px;
   border-radius: 4px;
-  color: var(--link, var(--accent));
-  background: var(--link-soft, var(--accent-soft));
+  color: var(--accent);
+  background: var(--accent-soft);
   cursor: pointer;
   font-weight: 500;
 }
@@ -4383,7 +4378,7 @@ figure:hover .file-caption.empty {
 }
 [data-theme='random'] .splash {
   --splash-mark: #ff9326;
-  --splash-bar: linear-gradient(to right, #ff9326, #ffcc26 60%, #26b7ff);
+  --splash-bar: linear-gradient(to right, #ff9326, #ffcc26);
   --splash-track: rgba(255, 204, 38, 0.16);
   --splash-start: #ffcc26;
 }
@@ -7499,10 +7494,6 @@ html:not(.font-ready) .splash-text {
 }
 .theme-sample i:nth-child(3) {
   background: var(--solid-2);
-}
-/* (Its three colours.) */
-.theme-sample [data-theme='random'] i:nth-child(1) {
-  background: var(--fab);
 }
 .theme-sample > span:not(:only-child) {
   gap: 3px;

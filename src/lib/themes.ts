@@ -7,7 +7,7 @@ export const THEMES: Record<ThemeName, { dark: boolean; bar: string }> = {
   light: { dark: false, bar: '#f0ffd9' },
   dark: { dark: true, bar: '#1c2f15' },
   glitch: { dark: true, bar: '#0e1326' },
-  random: { dark: true, bar: '#331806' },
+  random: { dark: true, bar: '#1e1e1e' },
   mint: { dark: false, bar: '#f3faf7' },
 };
 
