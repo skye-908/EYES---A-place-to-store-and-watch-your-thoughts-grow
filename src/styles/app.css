@@ -204,23 +204,22 @@
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%2310201c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-/* 隨機變數: a burnt-orange page. Orange is what is pressed, yellow what is counted, and
-   blue, the odd one out, the ＋, links and the mark behind 標題 1. (What lies on the page is
-   darker than it, so that the page can be as orange as its text allows.) */
+/* 隨機變數: a page of dark orange, as deep as EYES終端's. Orange is what is pressed,
+   yellow what is counted, and blue, the odd one out, the ＋, links and the mark behind 標題 1. */
 [data-theme='random'] {
   --color-text-primary: #ffe9d2;
-  --color-text-secondary: #eec7a0;
-  --color-text-tertiary: #d0a47b;
-  --color-shape-secondary: #8a4512;
-  --color-shape-highlight-dark: rgba(255, 170, 60, 0.24);
-  --color-shape-highlight-medium: rgba(255, 190, 110, 0.15);
+  --color-text-secondary: #e3bd98;
+  --color-text-tertiary: #bd9470;
+  --color-shape-secondary: #6b3b14;
+  --color-shape-highlight-dark: rgba(255, 150, 45, 0.2);
+  --color-shape-highlight-medium: rgba(255, 175, 90, 0.13);
   --color-control-accent: #ff9326;
-  --color-control-inactive: #a8642a;
-  --color-control-bg: #5a2604;
-  --color-bg-primary: #6f3004;
-  --color-bg-secondary: #4a1e02;
-  --color-system-accent-25: #7d5200;
-  --color-system-selection: rgba(255, 160, 40, 0.28);
+  --color-control-inactive: #8a5626;
+  --color-control-bg: #542c0d;
+  --color-bg-primary: #331806;
+  --color-bg-secondary: #3f1f09;
+  --color-system-accent-25: #694500;
+  --color-system-selection: rgba(255, 150, 40, 0.28);
   --color-red: #ffa08a;
   --color-pink: #ff8fcb;
   --color-purple: #dba6f7;
@@ -238,13 +237,13 @@
   --link-soft: rgba(4, 34, 56, 0.55);
   --drop: rgba(38, 183, 255, 0.3);
   --bar-2: #ffcc26;
-  --marker: #0f78b8;
+  --marker: #0f70ac;
   --on-cat: #2b1300;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23331700' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --c-grey-bg: #7a5638;
-  --c-yellow-bg: #786200;
-  --c-orange-bg: #a0540a;
-  --c-red-bg: #a03a24;
+  --c-grey-bg: #66482f;
+  --c-yellow-bg: #665400;
+  --c-orange-bg: #8a4a08;
+  --c-red-bg: #8c3320;
 }
 
 /* 漠視: a pale, cool page with one mint; the mint is a surface, its deep shade

@@ -10,7 +10,7 @@
   var en = v === 'en' || (v !== 'zh' && !/^zh\b/i.test(sys));
   document.documentElement.lang = en ? 'en' : 'zh-Hant';
 
-  var bars = { light: '#f0ffd9', dark: '#1c2f15', glitch: '#0e1326', random: '#6f3004', mint: '#f3faf7' };
+  var bars = { light: '#f0ffd9', dark: '#1c2f15', glitch: '#0e1326', random: '#331806', mint: '#f3faf7' };
   var theme = null;
   try {
     theme = localStorage.getItem('eyes.theme');
