@@ -25,7 +25,7 @@ export function SettingsRow({ label, now, to }: { label: string; now: string; to
   );
 }
 
-function SettingsPage({ title, up, upName, children }: { title: string; up: Route; upName: string; children: ReactNode }) {
+export function SettingsPage({ title, up, upName, children }: { title: string; up: Route; upName: string; children: ReactNode }) {
   const arriving = useArrive();
   return (
     <div className="main">

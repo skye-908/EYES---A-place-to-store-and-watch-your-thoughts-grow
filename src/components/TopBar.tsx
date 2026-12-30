@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { EyesObject } from '../db/schema';
 import { updateObject } from '../db/repo';
 import { useSpace } from '../state/space';
-import { backButton, navigate, parseHash, useRoute, routeHash } from '../state/router';
+import { backButton, navigate, openObject, parseHash, useRoute, routeHash } from '../state/router';
 import { norm, pathOf, stepPath, useTabs } from '../state/tabs';
 import { useUI } from '../state/ui';
 import { Emo, Icon, MenuList, ObjIcon, Popover, relativeTime, usePopover } from './common';
+import { createWithTemplate } from './newObject';
 import { ObjectMenuButton } from './ObjectPage';
 import { displayName } from './sets/SetView';
 import { TabsButton, pageLabel } from './TabsPanel';
@@ -79,6 +80,22 @@ function Path() {
   );
 }
 
+/** On a wide touch screen without the sidebar: what the phone has at the bottom (app.css shows it). */
+function TouchTools() {
+  const { space } = useSpace();
+  const openSearch = useUI((s) => s.openSearch);
+  return (
+    <span className="touch-wide">
+      <button className="icon-btn" aria-label={tx('搜尋')} onClick={openSearch}>
+        <Icon name="search" />
+      </button>
+      <button className="icon-btn" aria-label={tx('新增頁面')} onClick={() => void createWithTemplate(space.id, `${space.id}:type:page`, {}, undefined, true).then((o) => o && openObject(o.id))}>
+        <Icon name="plus" />
+      </button>
+    </span>
+  );
+}
+
 export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: string; children?: ReactNode }) {
   const space = useSpace();
   const { sidebarOpen, setSidebar, toggleRelations, relationsPanel } = useUI();
@@ -100,6 +117,7 @@ export function TopBar({ obj, title, children }: { obj?: EyesObject; title?: str
         <button className="icon-btn hide-mobile" aria-label={tx('下一頁')} onClick={() => history.forward()}>
           <Icon name="forward" />
         </button>
+        <TouchTools />
         <nav className="crumbs" aria-label={tx('路徑')}>
           <Path />
           {obj ? (

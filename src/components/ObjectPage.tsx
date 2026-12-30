@@ -6,7 +6,6 @@ import {
   createObject,
   deleteForever,
   duplicateObject,
-  importPureWriterBooks,
   pinToHome,
   setArchived,
   setAsDefaultTemplate,
@@ -30,7 +29,6 @@ import { RelationsPanel } from './RelationsPanel';
 import { ValueEditor } from './RelationValue';
 import { TopBar } from './TopBar';
 import { appAlert, appConfirm } from './dialogs';
-import { openBinaryFiles } from '../lib/platform';
 import { useBrowse } from '../state/browse';
 import { takeSwipeEntry, useSwipeNav } from './swipeNav';
 import { openVersionHistory } from './VersionHistory';
@@ -499,11 +497,6 @@ export function objectMenuItems(obj: EyesObject, ctx: ReturnType<typeof useSpace
   ];
   if (!obj.isTemplate && type && type.layout !== 'set' && type.layout !== 'collection') {
     items.push({
-      label: tx('從純純寫作匯入…'),
-      icon: 'restore',
-      onClick: () => void importPureWriterInto(obj, ui.showToast),
-    });
-    items.push({
       label: tx('另存為範本'),
       icon: 'template',
       onClick: async () => {
@@ -633,34 +626,4 @@ function SwipePage({ id, children }: { id: string; children: React.ReactNode }) 
       <div className={enter ? `swipe-in ${enter}` : undefined}>{children}</div>
     </div>
   );
-}
-
-/** 純純寫作 backup (.pwb) → books, volumes and documents as pages under `obj`. */
-async function importPureWriterInto(obj: EyesObject, toast: (t: string) => void): Promise<void> {
-  const [file] = await openBinaryFiles('any');
-  if (!file) return;
-  try {
-    toast(tx('正在讀取純純寫作備份…'));
-    const { readPureWriter, countOf } = await import('../lib/pureWriter');
-    const books = await readPureWriter(new Uint8Array(file.data));
-    const n = countOf(books);
-    if (!n.books) {
-      void appAlert(tx('這個備份裡沒有書。'));
-      return;
-    }
-    const ok = await appConfirm(
-      tx('把 {0} 本書、{1} 卷、{2} 篇文件匯入到「{3}」底下？每本書、每卷、每篇文件各是一個頁面；再匯入一次會更新同一批頁面，不會重複。', n.books, n.volumes, n.docs, obj.name || '未命名'),
-      { ok: tx('匯入') },
-    );
-    if (!ok) return;
-    let shown = -1;
-    const r = await importPureWriterBooks(obj.id, books, (done, total) => {
-      const pct = Math.floor((done / total) * 10) * 10;
-      if (pct !== shown && pct < 100) toast(tx('正在匯入… {0}%', pct));
-      shown = pct;
-    });
-    toast(tx('匯入完成：新增 {0}、更新 {1}、未變 {2}', r.added, r.updated, r.kept));
-  } catch (e) {
-    void appAlert(tx('匯入失敗：{0}', e instanceof Error ? e.message : String(e)));
-  }
 }

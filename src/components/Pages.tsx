@@ -10,14 +10,14 @@ import { newId } from '../lib/id';
 import { htmlToText } from '../lib/sanitize';
 import { SLASH_ITEMS } from './editor/blockTypes';
 import { BlockEditor } from './editor/BlockEditor';
-import { exportBackup, importBackup, parseBackup } from '../db/backup';
 import { getMeta, requestPersistence } from '../db/db';
 import { deskApp, setZoom, toggleFull, useView, zoomStep, ZOOM_MAX, ZOOM_MIN } from '../lib/view';
-import { openBinaryFiles, openTextFile, saveTextFile, isTauri } from '../lib/platform';
+import { canTurn, setTurns, turns } from '../lib/insets';
+import { hasQuick, keysText, useQuick } from '../lib/quick';
+import { openBinaryFiles, isTauri } from '../lib/platform';
 import { useSpace } from '../state/space';
 import { navigate, openObject } from '../state/router';
 import { useUI, type FontChoice, type Theme } from '../state/ui';
-import { AnytypeImportCard } from './AnytypeImport';
 import { SyncCard } from './SyncCard';
 import { UpdateCard } from './Update';
 import { ToolbarSettings } from './ToolbarSettings';
@@ -602,6 +602,27 @@ function CustomFontRow() {
   );
 }
 
+/** The Android app: turning with the phone. */
+function TurnSetting() {
+  const [on, setOn] = useState(turns);
+  return (
+    <>
+      <label className="check-line">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            setOn(e.target.checked);
+            setTurns(e.target.checked);
+          }}
+        />{' '}
+        {tx('一律跟著手機旋轉')}
+      </label>
+      <p className="muted small">{tx('手機的「自動旋轉」關閉時，EYES 也會跟著轉。不勾選則照手機的設定。橫放時會換成電腦版的排版，分頁列在上方。')}</p>
+    </>
+  );
+}
+
 /** Computer: how large everything is, and the whole screen. */
 function ViewSettings() {
   const { zoom, full } = useView();
@@ -631,12 +652,12 @@ function ViewSettings() {
 
 export function Settings() {
   const space = useSpace();
-  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, petDesk, petTalk, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, showToast, setSpace } = useUI();
+  const { theme, setTheme, font, setFont, smartFill, setSmartFill, motion, setMotion, motionStyle, setMotionStyle, pet, petDesk, petTalk, headingPanels, setHeadingPanels, headingMark, setHeadingMark, emojiStyle, setEmojiStyle, setSpace } = useUI();
+  const { on: quickOn, keys: quickKeys } = useQuick();
   const iconPop = usePopover();
   const arriving = useArrive();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>('');
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void navigator.storage?.persisted?.().then(setPersisted);
@@ -644,37 +665,6 @@ export function Settings() {
       if (e.usage != null) setUsage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`);
     });
   }, []);
-
-  const doExport = async (all: boolean, withFiles = true) => {
-    const stamp = formatDate(Date.now()).replace(/\//g, '-');
-    try {
-      showToast(tx('正在準備備份…'));
-      const data = await exportBackup(all ? undefined : space.space.id, withFiles);
-      let shown = -1;
-      const ok = await saveTextFile(`EYES-${all ? tx('全部') : space.space.name}${withFiles ? '' : tx('-不含圖片')}-${stamp}.json`, JSON.stringify(data), 'json', (done) => {
-        const pct = Math.floor(done * 10) * 10;
-        if (pct !== shown && pct < 100) showToast(tx('正在匯出備份… {0}%', pct));
-        shown = pct;
-      });
-      if (ok) showToast(tx('備份已匯出'));
-    } catch (e) {
-      void appAlert(tx('匯出失敗：{0}', e instanceof Error ? e.message : String(e)));
-    }
-  };
-
-  const doImport = async () => {
-    setBusy(true);
-    try {
-      const text = await openTextFile('json');
-      if (!text) return;
-      const stats = await importBackup(parseBackup(text));
-      showToast(tx('合併完成：新增 {0}、更新 {1}、略過 {2}', stats.added, stats.updated, stats.skipped));
-    } catch (e) {
-      void appAlert(tx('匯入失敗：{0}', e instanceof Error ? e.message : String(e)));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="main">
@@ -867,6 +857,7 @@ export function Settings() {
             </label>
             <p className="muted small">{tx('頁面切換、對話框、按鈕與新區塊的動畫。關閉後仍保留所選風格的樣式。系統設定為「減少動態效果」時會自動關閉。')}</p>
             {deskApp() && <ViewSettings />}
+            {canTurn() && <TurnSetting />}
           </section>
 
           <section className="settings-card">
@@ -881,6 +872,7 @@ export function Settings() {
             <p className="muted small">
               {tx('用同一個範本建立的頁面，在同一個標題下輸入開頭相似的內容時，會根據其他頁面已有、這一頁還沒有的句子提供建議。按 Tab 或點選填入，Esc 略過。')}
             </p>
+            {hasQuick() && <SettingsRow label={tx('快速記錄')} now={quickOn ? keysText(quickKeys) : tx('關閉')} to={{ name: 'settings', page: 'quick' }} />}
           </section>
 
           <section className="settings-card">
@@ -899,23 +891,7 @@ export function Settings() {
                 {tx('要求永久儲存')}
               </button>
             )}
-            <div className="row gap wrap">
-              <button className="btn" onClick={() => void doExport(false)}>
-                <Icon name="export" /> {tx('匯出此空間')}
-              </button>
-              <button className="btn" onClick={() => void doExport(false, false)} title={tx('只有文字和結構，檔案小；還原時不會動到已有的圖片')}>
-                <Icon name="export" /> {tx('匯出此空間（不含圖片）')}
-              </button>
-              <button className="btn" onClick={() => void doExport(true)}>
-                <Icon name="export" /> {tx('匯出全部')}
-              </button>
-              <button className="btn primary" disabled={busy} onClick={() => void doImport()}>
-                <Icon name="restore" /> {tx('匯入並合併…')}
-              </button>
-            </div>
-            <p className="muted small">
-              {tx('匯入會')}<b>{tx('合併')}</b>{tx('而不是覆蓋：每個物件保留最後修改的版本，刪除記錄也會同步。可以用這個方式在電腦與手機之間交換資料（例如透過隨身碟或雲端硬碟資料夾）。')}
-            </p>
+            <SettingsRow label={tx('匯入與匯出')} now={tx('備份、Notion、Anytype、純純寫作')} to={{ name: 'settings', page: 'transfer' }} />
           </section>
 
           <SyncCard />
@@ -924,8 +900,6 @@ export function Settings() {
 
           <ToolbarSettings />
 
-          <AnytypeImportCard />
-
           <section className="settings-card">
             <h2>{tx('快捷鍵')}</h2>
             <table className="shortcuts">
@@ -933,6 +907,7 @@ export function Settings() {
                 {[
                   ['Ctrl K', tx('搜尋 / 建立物件')],
                   ['Ctrl N', tx('新增頁面')],
+                  ...(hasQuick() && quickOn ? [[keysText(quickKeys), tx('快速記錄（在任何程式裡）')]] : []),
                   ['Ctrl \\', tx('開關側欄')],
                   ['/', tx('區塊選單')],
                   ['@', tx('提及物件')],

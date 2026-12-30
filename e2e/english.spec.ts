@@ -11,7 +11,9 @@ test('English: follows the system language; 繁體中文 in Settings switches ba
   await expect(page.getByText('Welcome to EYES').first()).toBeVisible();
   await page.goto('/#/settings');
   await expect(page.locator('.page-title')).toHaveText('Settings');
+  await page.getByRole('button', { name: /Import and export/ }).click();
   await expect(page.getByRole('button', { name: 'Export this space', exact: true })).toBeVisible();
+  await page.goto('/#/settings');
   const lang = page.getByRole('group', { name: '語言 / Language' });
   await expect(lang.getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true');
   await lang.getByRole('button', { name: '繁體中文' }).click();

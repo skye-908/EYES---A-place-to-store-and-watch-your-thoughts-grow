@@ -3,7 +3,7 @@ import type { EyesObject, Widget } from '../db/schema';
 import { addWidget, createSpace, moveWidget, removeWidget, updateWidget } from '../db/repo';
 import { useSpace } from '../state/space';
 import { navigate, openObject, useRoute } from '../state/router';
-import { isMobile, useUI } from '../state/ui';
+import { sidebarCovers, useUI } from '../state/ui';
 import { Emo, Icon, MenuList, ObjIcon, Popover, SpaceAvatar, textIcon, usePopover, type MenuItem } from './common';
 import { openProps } from './ObjectOpen';
 import { Fold, SideInk } from './motion';
@@ -25,7 +25,7 @@ export function Sidebar() {
 
   const go = (fn: () => void) => {
     fn();
-    if (isMobile()) setSidebar(false);
+    if (sidebarCovers()) setSidebar(false);
   };
 
   const createOfType = async (typeId: string) => {
@@ -262,7 +262,7 @@ function WidgetBox({ w, first, last, onNavigate }: { w: Widget; first: boolean; 
               <Icon name="chevron" size={12} />
             </button>
           )}
-          <button className="widget-link" aria-current={route.name === 'object' && route.id === o.id ? 'page' : undefined} {...openProps(o.id, () => isMobile() && useUI.getState().setSidebar(false))}>
+          <button className="widget-link" aria-current={route.name === 'object' && route.id === o.id ? 'page' : undefined} {...openProps(o.id, () => sidebarCovers() && useUI.getState().setSidebar(false))}>
             <ObjIcon obj={o} type={type} size={16} />
             <span className="ellipsis">{displayName(o, type?.layout)}</span>
           </button>

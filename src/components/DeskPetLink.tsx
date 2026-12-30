@@ -1,7 +1,8 @@
 // The app's side of the 桌寵 outside it (on the desktop, or over the phone's other apps):
-// brings it out and keeps its looks in step, and opens what it found.
+// brings it out and keeps its looks in step, and opens what it found. And of 快速記錄.
 import { useEffect, useMemo, useRef } from 'react';
 import { lang, tx } from '../i18n';
+import { applyQuick, useQuick } from '../lib/quick';
 import { desk, hasDesk, hear, type DeskGo, type DeskLooks } from '../lib/desk';
 import { petSheetData } from '../lib/petSheet';
 import { cueLines } from '../lib/petCues';
@@ -175,6 +176,8 @@ function PhoneSays({ talk }: { talk: { says: PhonePetWant['says']; letters?: Wid
 }
 
 function Link() {
+  const { on, keys, stay } = useQuick();
+  useEffect(() => void applyQuick({ on, keys, stay }), [on, keys, stay]);
   const out = useUI((s) => s.pet && s.petDesk);
   const { theme, emojiStyle, font, motion, petDrift, petTalk, petAware, petApps, spaceId } = useUI();
   useEffect(() => {

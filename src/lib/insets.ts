@@ -11,14 +11,16 @@
 
 type Bridge = { get?: () => string };
 
-/** The keyboard's height last time it was up: used before it reports this time. */
-const KBD_KEY = 'eyes.kbdH';
-let lastKbd = 0;
-try {
-  lastKbd = Number(localStorage.getItem(KBD_KEY)) || 0;
-} catch {
-  /* no storage */
-}
+/** The keyboard's height last time it was up, with the phone upright and on its side: used before it reports this time. */
+const KBD_KEYS = ['eyes.kbdH', 'eyes.kbdHWide'] as const;
+const side = () => ((window.screen?.orientation?.type ?? '').startsWith('landscape') ? 1 : 0);
+const lastKbds = KBD_KEYS.map((k) => {
+  try {
+    return Number(localStorage.getItem(k)) || 0;
+  } catch {
+    return 0; // no storage
+  }
+});
 
 /**
  * How much of the screen the on-screen keyboard takes once it is up (when it is not up yet:
@@ -26,16 +28,22 @@ try {
  */
 export function expectedKeyboard(): number {
   if (!window.matchMedia('(pointer: coarse)').matches) return 0;
-  return lastKbd || Math.round(Math.min(window.innerHeight * 0.45, 400));
+  return lastKbds[side()] || Math.round(Math.min(window.innerHeight * 0.45, 400));
 }
 
 export function initNativeInsets(): void {
   const w = window as unknown as { EyesInsets?: Bridge; __eyesInsets?: (csv: string) => void };
   let fullHeight = window.innerHeight;
+  let width = window.innerWidth;
   let kbd = 0;
   const apply = (csv: string) => {
     const [top, right, bottom, left, ime = 0] = csv.split(',').map((x) => Math.max(0, Number(x) || 0));
     const s = document.documentElement.style;
+    if (window.innerWidth !== width) {
+      // Turned: as tall as it is now (more, once the keyboard is down).
+      width = window.innerWidth;
+      fullHeight = window.innerHeight;
+    }
     if (!ime) fullHeight = Math.max(fullHeight, window.innerHeight);
     // What the keyboard covers, less what the WebView already gave up for it.
     const next = ime ? Math.max(0, Math.round(ime - (fullHeight - window.innerHeight))) : 0;
@@ -44,10 +52,11 @@ export function initNativeInsets(): void {
       s.setProperty('--kbd-h', `${kbd}px`);
       document.documentElement.classList.toggle('kbd-open', ime > 0);
       if (kbd) {
-        if (kbd !== lastKbd) {
-          lastKbd = kbd;
+        const turned = side();
+        if (kbd !== lastKbds[turned]) {
+          lastKbds[turned] = kbd;
           try {
-            localStorage.setItem(KBD_KEY, String(kbd));
+            localStorage.setItem(KBD_KEYS[turned], String(kbd));
           } catch {
             /* no storage */
           }
@@ -70,11 +79,13 @@ export function initNativeInsets(): void {
     }
   };
   read();
+  if (turns()) screenHost()?.turn?.(true);
   window.addEventListener('resize', read);
   // A field tapped while the keyboard is down: it is coming up, as tall as last time.
   // Scroll now, along with it, instead of once it has finished opening.
   document.addEventListener('focusin', () => {
-    if (!kbd && lastKbd && window.matchMedia('(pointer: coarse)').matches) setTimeout(() => revealFocused(lastKbd), 30);
+    const last = lastKbds[side()];
+    if (!kbd && last && window.matchMedia('(pointer: coarse)').matches) setTimeout(() => revealFocused(last), 30);
     else setTimeout(() => revealFocused(), 120);
   });
   // The first insets can arrive just after the page starts.
@@ -134,4 +145,27 @@ function quickScroll(box: HTMLElement, delta: number): void {
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+
+// ---- turning the page with the phone, also where the phone is told not to (Android's
+// 自動旋轉 off). MainActivity does it (scripts/android-insets.mjs).
+type Screen = { turn?: (on: boolean) => void };
+const screenHost = () => (window as unknown as { EyesScreen?: Screen }).EyesScreen;
+const TURN_KEY = 'eyes.turn';
+
+export const canTurn = (): boolean => !!screenHost();
+export const turns = (): boolean => {
+  try {
+    return localStorage.getItem(TURN_KEY) === 'on';
+  } catch {
+    return false;
+  }
+};
+export function setTurns(on: boolean): void {
+  try {
+    localStorage.setItem(TURN_KEY, on ? 'on' : 'off');
+  } catch {
+    /* no storage */
+  }
+  screenHost()?.turn?.(on);
 }

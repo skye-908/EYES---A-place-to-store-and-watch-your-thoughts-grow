@@ -1531,12 +1531,11 @@ test('a new page offers its templates at the top, those of other types too', asy
   await expect(bar).toHaveCount(0);
 });
 
-test('a 純純寫作 backup comes in under a page: books, volumes and documents as linked pages', async ({ page }) => {
-  await newPageTitled(page, '隨行寫作備份');
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: '更多', exact: true }).first().click();
+test('a 純純寫作 backup comes in from the settings: one page, with books, volumes and documents as linked pages', async ({ page }) => {
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: /匯入與匯出/ }).click();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('menuitem', { name: '從純純寫作匯入…' }).click();
+  await page.getByRole('button', { name: '選擇純純寫作備份檔…' }).click();
   await (await chooser).setFiles('tests/fixtures/pureWriter.pwb');
   // The trash, the deleted book, volume and document stay out.
   const confirm = page.getByRole('alertdialog');
@@ -1553,17 +1552,17 @@ test('a 純純寫作 backup comes in under a page: books, volumes and documents 
   await page.locator('.editor .link-card', { hasText: '第二章 霧' }).click();
   await expect(page.locator('.editor .editable')).toHaveText(['霧從海面升起。', '她數著燈光。']);
   // Importing again adds nothing.
-  await page.goBack();
-  await page.goBack();
-  await page.goBack();
-  await expect(page.locator('.title-input')).toHaveText('隨行寫作備份');
-  await page.getByRole('button', { name: '更多', exact: true }).first().click();
+  await page.goto('/#/settings/transfer');
   const again = page.waitForEvent('filechooser');
-  await page.getByRole('menuitem', { name: '從純純寫作匯入…' }).click();
+  await page.getByRole('button', { name: '選擇純純寫作備份檔…' }).click();
   await (await again).setFiles('tests/fixtures/pureWriter.pwb');
   await page.getByRole('alertdialog').getByRole('button', { name: '匯入' }).click();
   await expect(page.locator('.toast', { hasText: '新增 0' })).toBeVisible();
+  await expect(page.locator('.title-input')).toHaveText('純純寫作');
   await expect(page.locator('.editor .link-card')).toHaveCount(2);
+  // In the sidebar, as a tree.
+  if (isMobile(page)) await page.getByRole('button', { name: '側欄', exact: true }).click();
+  await expect(page.locator('.sidebar .widget').filter({ has: page.locator('.widget-title', { hasText: '純純寫作' }) })).toContainText('海上的燈塔');
 });
 
 test('phones: on a long page reached by a swipe, the 已選取 bar is on the screen', async ({ page }) => {

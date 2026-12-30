@@ -53,8 +53,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
-    // The app, and the 桌寵's window on the desktop.
-    rolldownOptions: { input: ['index.html', 'pet.html'] },
+    // The app, and on the desktop the windows of the 桌寵 and of 快速記錄.
+    rolldownOptions: { input: ['index.html', 'pet.html', 'quick.html'] },
   },
   test: {
     // (Read as they are by tests/styles.test.ts; empty otherwise.)

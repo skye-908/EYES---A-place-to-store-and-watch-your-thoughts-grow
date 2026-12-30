@@ -4,7 +4,8 @@
 // The app is drawn edge to edge (forced on Android 15), so the page sits
 // under the system bars, and Android's WebView reports env(safe-area-inset-*)
 // as 0. This adds to the generated MainActivity a listener that passes the
-// real insets, and the keyboard's height, to the page (read by src/lib/insets.ts).
+// real insets, and the keyboard's height, to the page (read by src/lib/insets.ts). And the
+// page can ask to be turned with the phone while the phone's own auto-rotate is off.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -35,6 +36,7 @@ if (src.includes('EyesInsets')) {
 }
 
 const imports = [
+  'android.content.pm.ActivityInfo',
   'android.webkit.JavascriptInterface',
   'android.webkit.WebView',
   'androidx.core.view.ViewCompat',
@@ -51,8 +53,19 @@ const members = `
     fun get(): String = eyesInsets
   }
 
+  // Turn with the phone even while its 自動旋轉 is off (src/lib/insets.ts: setTurns).
+  private inner class EyesScreenBridge {
+    @JavascriptInterface
+    fun turn(on: Boolean) {
+      runOnUiThread {
+        requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+      }
+    }
+  }
+
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    webView.addJavascriptInterface(EyesScreenBridge(), "EyesScreen")
     webView.addJavascriptInterface(EyesInsetsBridge(), "EyesInsets")
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())

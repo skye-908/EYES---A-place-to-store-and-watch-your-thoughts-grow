@@ -1087,6 +1087,26 @@ export async function importPureWriterBooks(
   return stats;
 }
 
+/**
+ * The whole backup under one page, which stands in the sidebar as a tree. Books that are in
+ * EYES already are updated where they are: under the page that leads to them, in its space.
+ */
+export async function importPureWriter(
+  spaceId: Id,
+  books: import('../lib/pureWriter').PwBook[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ page: EyesObject; added: number; updated: number; kept: number }> {
+  const ids = new Set(books.map((b) => `pw_${b.id}`));
+  const here = (await db.objects.bulkGet([...ids])).find((o) => o && !o.deletedAt && !o.isArchived);
+  const live = (await db.objects.where('spaceId').equals(here?.spaceId ?? spaceId).toArray()).filter((o) => !o.deletedAt && !o.isArchived && !o.isTemplate && !o.isHome);
+  const root = live.find((o) => !o.id.startsWith('pw_') && allBlocks(o.blocks).some((b) => b.type === 'link' && b.targetId && ids.has(b.targetId)));
+  const page = root ?? (await createObject(spaceId, typeId(spaceId, 'page'), { name: tx('純純寫作'), icon: '✍️' }));
+  const stats = await importPureWriterBooks(page.id, books, onProgress);
+  const widgets = await db.widgets.where('spaceId').equals(page.spaceId).toArray();
+  if (!widgets.some((w) => !w.deletedAt && w.targetId === page.id)) await addWidget(page.spaceId, 'object', page.id);
+  return { page, ...stats };
+}
+
 function paragraphsOfText(s: string): string[] {
   return s.split(/\r?\n/).filter((l) => l.trim());
 }

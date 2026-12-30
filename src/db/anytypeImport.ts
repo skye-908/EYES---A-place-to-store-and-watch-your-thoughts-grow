@@ -1,12 +1,13 @@
-// Read an Anytype export (zip, or its JSON files) and write it into a space.
+// Read an Anytype or Notion export (a zip, or its files) and write it into a space.
 // Unzipping, converting and writing run in a worker, so the page stays
 // responsive and large files never pass through it.
 import { convertAnytype, type Converted, type ImportReport, type ZipEntry } from '../lib/anytype';
 import { readExportSync } from '../lib/anytypeZip';
-import type { WorkerIn, WorkerOut } from '../lib/anytype.worker';
+import type { ImportSource, WorkerIn, WorkerOut } from '../lib/anytype.worker';
 import type { PickedFile } from '../lib/platform';
 import type { MergeStats } from './backup';
 import { writeConverted } from './anytypeWrite';
+import { readNotion } from './notionImport';
 import type { Space } from './schema';
 import { tx } from '../i18n';
 
@@ -27,11 +28,12 @@ export interface PreparedImport {
   cancel: () => void;
 }
 
-export async function prepareAnytypeImport(picked: PickedFile[], onProgress: OnImportProgress = () => {}): Promise<PreparedImport> {
+export async function prepareImport(source: ImportSource, picked: PickedFile[], onProgress: OnImportProgress = () => {}): Promise<PreparedImport> {
   const fallbackName = picked[0]?.name.replace(/\.zip$/i, '');
   if (typeof Worker === 'undefined') {
     const entries = readExportSync(picked, (d, t) => onProgress('unzip', d, t));
-    const c: Converted = convertAnytype(entries, { fallbackName, onProgress: (d, t) => onProgress('convert', d, t) });
+    const converting = (d: number, t: number) => onProgress('convert', d, t);
+    const c: Converted = source === 'notion' ? await readNotion(entries, converting) : convertAnytype(entries, { fallbackName, onProgress: converting });
     return {
       space: c.space,
       report: c.report,
@@ -56,7 +58,7 @@ export async function prepareAnytypeImport(picked: PickedFile[], onProgress: OnI
     });
   try {
     const files = picked.map((f) => ({ name: f.name, data: f.data }));
-    const ready = await ask({ type: 'prepare', files, fallbackName }, files.map((f) => f.data));
+    const ready = await ask({ type: 'prepare', source, files, fallbackName }, files.map((f) => f.data));
     if (ready.type !== 'ready') throw new Error(tx('匯入程序沒有回應'));
     return {
       space: ready.space,

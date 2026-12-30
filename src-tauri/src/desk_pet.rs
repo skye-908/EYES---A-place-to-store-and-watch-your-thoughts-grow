@@ -3,7 +3,7 @@
 //! what a page cannot do: where the window stands, the mouse outside it, its menu.
 //!
 //! While it is out, closing the main window only hides it: the pet stays, and it can open
-//! the app again. It ends from the pet's menu.
+//! the app again. It ends from the pet's menu. (The same for 快速記錄, see quick.rs.)
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -52,7 +52,7 @@ impl Default for Desk {
 }
 
 /// A rectangle of the screen (physical pixels): left, top, right, bottom.
-type Area = (i32, i32, i32, i32);
+pub type Area = (i32, i32, i32, i32);
 
 /// The nearest place for something of this size that is wholly in the area.
 fn within(area: Area, x: i32, y: i32, w: i32, h: i32) -> (i32, i32) {
@@ -64,7 +64,7 @@ fn has(area: Area, x: i32, y: i32) -> bool {
 }
 
 /// The screens, less the taskbar.
-fn screens(win: &WebviewWindow) -> Vec<(Area, f64)> {
+pub fn screens(win: &WebviewWindow) -> Vec<(Area, f64)> {
     let area = |m: &tauri::Monitor| {
         let r = m.work_area();
         (
@@ -79,7 +79,7 @@ fn screens(win: &WebviewWindow) -> Vec<(Area, f64)> {
 }
 
 /// The screen a point is on, else the nearest one's.
-fn screen_at(all: &[(Area, f64)], x: i32, y: i32) -> Option<(Area, f64)> {
+pub fn screen_at(all: &[(Area, f64)], x: i32, y: i32) -> Option<(Area, f64)> {
     all.iter().find(|(a, _)| has(*a, x, y)).or_else(|| {
         all.iter().min_by_key(|(a, _)| {
             let (nx, ny) = within(*a, x, y, 1, 1);
@@ -88,7 +88,7 @@ fn screen_at(all: &[(Area, f64)], x: i32, y: i32) -> Option<(Area, f64)> {
     }).copied()
 }
 
-fn err<E: std::fmt::Display>(e: E) -> String {
+pub fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 fn pet(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -663,6 +663,7 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             let _ = app.emit_to(PET, "desk-ask", ());
         }
         "desk-open" => show_main(app),
+        "quick-note" => crate::quick::open(app),
         // The app turns the setting off, and that puts it away.
         "desk-home" => {
             show_main(app);
@@ -692,10 +693,15 @@ pub fn on_window(window: &Window, event: &WindowEvent) {
         return;
     }
     match window.label() {
-        MAIN if app.get_webview_window(PET).is_some() => {
+        MAIN if app.get_webview_window(PET).is_some() || crate::quick::stays(app) => {
             api.prevent_close();
             let _ = window.hide();
             let _ = app.emit_to(MAIN, "desk-hidden", ());
+        }
+        MAIN => crate::quick::end(app),
+        crate::quick::QUICK => {
+            api.prevent_close();
+            crate::quick::close(app);
         }
         // (Alt F4 on it: it is put away from its menu or the settings.)
         PET => api.prevent_close(),

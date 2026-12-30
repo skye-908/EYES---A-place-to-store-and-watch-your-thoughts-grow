@@ -1,4 +1,4 @@
-// Unzip an Anytype export, reporting progress as the bytes are read.
+// Unzip an Anytype or Notion export, reporting progress as the bytes are read.
 import { Unzip, UnzipInflate } from 'fflate';
 import type { ZipEntry } from './anytype';
 import { tx } from '../i18n';
@@ -21,6 +21,17 @@ function concat(chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
+/** A name in UTF-8 whose zip does not say so (it was read a byte at a time). */
+export function trueName(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  if (!/[\x80-\xff]/.test(name) || /[^\x00-\xff]/.test(name)) return name;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(name, (c) => c.charCodeAt(0)));
+  } catch {
+    return name;
+  }
+}
+
 /** Unzip one archive; `onBytes` gets the number of compressed bytes read so far. */
 function unzipBytes(bytes: Uint8Array, name: string, onBytes: (n: number) => void): ZipEntry[] {
   const out: ZipEntry[] = [];
@@ -33,7 +44,7 @@ function unzipBytes(bytes: Uint8Array, name: string, onBytes: (n: number) => voi
         return;
       }
       chunks.push(data);
-      if (final) out.push({ path: file.name, data: concat(chunks) });
+      if (final) out.push({ path: trueName(file.name), data: concat(chunks) });
     };
     file.start();
   });
@@ -56,7 +67,7 @@ export function readExportSync(files: InputFile[], onProgress: (done: number, to
     const bytes = new Uint8Array(f.data);
     if (isZip(bytes)) {
       for (const e of unzipBytes(bytes, f.name, (n) => onProgress(base + n, total))) {
-        // Anytype zips each space separately when several are exported.
+        // Anytype zips each space separately when several are exported; Notion zips its export in parts.
         if (/\.zip$/i.test(e.path) && isZip(e.data)) out.push(...unzipBytes(e.data, e.path, () => {}));
         else out.push(e);
       }

@@ -50,7 +50,7 @@ export function pageLabel(space: ReturnType<typeof useSpace>, hash: string): { i
     title = route.tab === 'relations' ? tx('資料庫：屬性') : tx('資料庫：類型');
   } else if (route.name === 'settings' && route.page) {
     icon = '⚙️';
-    title = route.page === 'pet' ? tx('桌寵') : tx('App 分類');
+    title = { pet: tx('桌寵'), 'pet/apps': tx('App 分類'), transfer: tx('匯入與匯出'), quick: tx('快速記錄') }[route.page];
     sub = tx('設定');
   } else {
     [icon, title] = PAGE_LABEL[route.name] ?? ['📄', ''];

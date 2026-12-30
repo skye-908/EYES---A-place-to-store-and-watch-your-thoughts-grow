@@ -4,7 +4,7 @@ import { db, requestPersistence } from './db/db';
 import { SpaceProvider, useSpace } from './state/space';
 import { backButton, comingBack, navigate, openObject, routeHash, useRoute } from './state/router';
 import { parentOf } from './lib/parent';
-import { useUI } from './state/ui';
+import { TABLET, useUI } from './state/ui';
 import { Sidebar } from './components/Sidebar';
 import { ObjectPage } from './components/ObjectPage';
 import { DeskPetLink } from './components/DeskPetLink';
@@ -23,6 +23,8 @@ import { TaskDialogHost, TasksPage } from './components/Tasks';
 import { TaskWidgetSync } from './components/TaskWidget';
 import { UpdateHost } from './components/Update';
 import { PetAppsSettings, PetSettings } from './components/PetSettings';
+import { QuickSettings } from './components/QuickSettings';
+import { Transfer } from './components/Transfer';
 import { Library, TypePage } from './components/Library';
 import { GraphView } from './components/Graph';
 import { Icon } from './components/common';
@@ -300,12 +302,24 @@ function Shell() {
     };
   }, []);
 
-  // Collapse the sidebar when the window becomes narrow.
+  // Collapse the sidebar when the window becomes narrow. A tablet turned on its side has room
+  // for it again: it comes back unless it was shut there.
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 900px)');
+    const wide = window.matchMedia(`(min-width: ${TABLET}px) and (pointer: coarse)`);
+    let shut = wide.matches && !useUI.getState().sidebarOpen;
     const on = () => mq.matches && setSidebar(false);
+    const turned = () => (wide.matches ? !shut && setSidebar(true) : setSidebar(false));
+    const off = useUI.subscribe((s, was) => {
+      if (s.sidebarOpen !== was.sidebarOpen && wide.matches) shut = !s.sidebarOpen;
+    });
     mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+    wide.addEventListener('change', turned);
+    return () => {
+      mq.removeEventListener('change', on);
+      wide.removeEventListener('change', turned);
+      off();
+    };
   }, [setSidebar]);
 
   let page;
@@ -326,7 +340,7 @@ function Shell() {
       page = <Bin />;
       break;
     case 'settings':
-      page = route.page === 'pet' ? <PetSettings /> : route.page ? <PetAppsSettings /> : <Settings />;
+      page = route.page === 'pet' ? <PetSettings /> : route.page === 'transfer' ? <Transfer /> : route.page === 'quick' ? <QuickSettings /> : route.page ? <PetAppsSettings /> : <Settings />;
       break;
     case 'continue':
       page = <ContinueEditing />;

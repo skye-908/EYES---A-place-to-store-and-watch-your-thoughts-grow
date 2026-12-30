@@ -1,5 +1,5 @@
 // 已分享項目: each thing shared to EYES becomes a page of its own, marked so that the
-// home page's tool lists it until it is taken off (the page stays).
+// home page's tool lists it until it is taken off (the page stays). The same for 快速記錄.
 import { mimeFromName } from '../lib/files';
 import { newId } from '../lib/id';
 import { escapeHtml } from '../lib/sanitize';
@@ -81,4 +81,24 @@ export async function createShared(spaceId: Id, s: Share): Promise<string> {
     null,
   );
   return name;
+}
+
+/** 快速記錄: a page of what was jotted down, listed with the shared ones until it is sorted.
+ *  The first line is its title. */
+export async function createQuick(spaceId: Id, text: string, pictures: File[] = []): Promise<EyesObject> {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+  const first = lines[0]?.trim() ?? '';
+  const urls = text.match(URLS) ?? [];
+  const link = urls.length === 1 && lines.length === 1 && !pictures.length ? sharedContent({ subject: '', text, files: [] }) : null;
+  // A title that is cut or holds a link is written out below as well.
+  const body = first !== short(first) || first.match(URLS) ? lines : lines.slice(1);
+  const files: Block[] = [];
+  for (const f of pictures) files.push(block('file', '', { fileId: await addFile(spaceId, f.name || tx('圖片'), f.type || mimeFromName(f.name), await f.arrayBuffer()) }));
+  const blocks = link?.blocks ?? [...body.map((l) => block('text', linked(l))), ...files];
+  return createObject(
+    spaceId,
+    typeId(spaceId, link?.url ? 'bookmark' : 'page'),
+    { name: link?.name ?? (short(first) || tx('快速記錄')), blocks: blocks.length ? blocks : [block('text')], relations: { [KEY]: Date.now(), ...(link?.url ? { url: link.url } : {}) } },
+    null,
+  );
 }

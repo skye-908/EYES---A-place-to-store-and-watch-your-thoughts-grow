@@ -104,13 +104,13 @@ export async function openBinaryFiles(kind: PickKind = 'any'): Promise<PickedFil
 }
 
 /** Save bytes to a file the user chooses (or download them in a browser). */
-export async function saveBinaryFile(fileName: string, data: ArrayBuffer, mime: string): Promise<boolean> {
+export async function saveBinaryFile(fileName: string, data: ArrayBuffer | Blob, mime: string): Promise<boolean> {
   if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
     const { writeFile } = await import('@tauri-apps/plugin-fs');
     const path = await save({ defaultPath: fileName });
     if (!path) return false;
-    await writeFile(path, new Uint8Array(data));
+    await writeFile(path, new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data));
     return true;
   }
   const url = URL.createObjectURL(new Blob([data], { type: mime }));
@@ -123,6 +123,33 @@ export async function saveBinaryFile(fileName: string, data: ArrayBuffer, mime: 
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   return true;
 }
+
+/** Save a file that may be large (a .zip with a space's pictures). */
+export async function saveBlob(fileName: string, blob: Blob, progress?: (done: number) => void): Promise<boolean> {
+  if (!isTauri() || !onAndroid()) return saveBinaryFile(fileName, isTauri() ? await blob.arrayBuffer() : blob, blob.type);
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const path = await save({ defaultPath: fileName });
+  if (!path) return false;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('bigfile_open_write', { path });
+  try {
+    for (let i = 0; i < blob.size; i += PIECE) {
+      await invoke('bigfile_write_bytes', { base64: await base64Of(blob.slice(i, i + PIECE)) });
+      progress?.(Math.min(1, (i + PIECE) / blob.size));
+    }
+  } finally {
+    await invoke('bigfile_close_write');
+  }
+  return true;
+}
+
+const base64Of = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^[^,]*,/, ''));
+    r.onerror = () => reject(r.error ?? new Error('read'));
+    r.readAsDataURL(blob);
+  });
 
 export function safeFileName(name: string): string {
   return (name || tx('未命名')).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);

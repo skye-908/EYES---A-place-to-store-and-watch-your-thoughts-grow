@@ -1,4 +1,4 @@
-//! Big text files (backups) written and read in pieces, for Android.
+//! Big files (backups, exports) written and read in pieces, for Android.
 //!
 //! On Android the page and the app talk through a JSON bridge: bytes go as a
 //! list of numbers each (about four times their size), so a backup with its
@@ -41,6 +41,15 @@ pub fn bigfile_write(state: State<'_, BigFile>, text: String) -> Result<(), Stri
     let mut guard = state.writing.lock().map_err(|e| e.to_string())?;
     let file = guard.as_mut().ok_or("沒有開啟的檔案")?;
     file.write_all(text.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// A piece of a file that is not text (an export's .zip).
+#[tauri::command]
+pub fn bigfile_write_bytes(state: State<'_, BigFile>, base64: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(base64).map_err(|e| e.to_string())?;
+    let mut guard = state.writing.lock().map_err(|e| e.to_string())?;
+    guard.as_mut().ok_or("沒有開啟的檔案")?.write_all(&bytes).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

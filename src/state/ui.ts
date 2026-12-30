@@ -84,9 +84,12 @@ const save = (k: string, v: string) => {
   }
 };
 
+/** A touch screen this wide has room for the sidebar beside the page; a phone on its side has not. */
+export const TABLET = 1000;
+
 export const useUI = create<UIState>((set) => ({
   spaceId: stored('eyes.space'),
-  sidebarOpen: typeof window !== 'undefined' ? window.innerWidth > 900 : true,
+  sidebarOpen: typeof window === 'undefined' || window.innerWidth > (window.matchMedia?.('(pointer: coarse)').matches ? TABLET : 900),
   searchOpen: false,
   pickHandler: null,
   pickTitle: '',
@@ -183,4 +186,15 @@ export const useUI = create<UIState>((set) => ({
   },
 }));
 
+/** The sidebar lies over the page (app.css), so going somewhere shuts it. */
+export const sidebarCovers = () => window.matchMedia('(max-width: 900px)').matches;
 export const isMobile = () => window.matchMedia('(max-width: 720px)').matches;
+
+/** What another window of EYES may have changed since this one read it. */
+export const rereadUI = (): void =>
+  useUI.setState({
+    spaceId: stored('eyes.space'),
+    theme: (stored('eyes.theme') as Theme) || 'system',
+    font: stored('eyes.font') === 'system' ? 'system' : 'wenkai',
+    emojiStyle: stored('eyes.emojiStyle') === 'standard' ? 'standard' : 'pixel',
+  });

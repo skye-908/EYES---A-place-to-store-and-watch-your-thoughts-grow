@@ -8,6 +8,8 @@ mod bigfile;
 #[cfg(desktop)]
 mod desk_pet;
 mod oauth;
+#[cfg(desktop)]
+mod quick;
 #[cfg(windows)]
 mod updates;
 
@@ -20,7 +22,9 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| desk_pet::show_main(app)));
     #[cfg(desktop)]
     let builder = builder
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(desk_pet::Desk::default())
+        .manage(quick::Quick::default())
         .on_window_event(desk_pet::on_window)
         .on_menu_event(|app, e| desk_pet::on_menu(app, e.id().as_ref()));
     #[cfg(windows)]
@@ -38,6 +42,7 @@ pub fn run() {
             oauth::google_token,
             bigfile::bigfile_open_write,
             bigfile::bigfile_write,
+            bigfile::bigfile_write_bytes,
             bigfile::bigfile_close_write,
             bigfile::bigfile_open_read,
             bigfile::bigfile_read,
@@ -75,6 +80,14 @@ pub fn run() {
             desk_pet::desk_pet_tell,
             #[cfg(desktop)]
             desk_pet::desk_pet_menu,
+            #[cfg(desktop)]
+            quick::quick_set,
+            #[cfg(desktop)]
+            quick::quick_open,
+            #[cfg(desktop)]
+            quick::quick_close,
+            #[cfg(desktop)]
+            quick::quick_go,
             #[cfg(windows)]
             updates::update_status,
             #[cfg(windows)]

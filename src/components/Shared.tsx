@@ -8,6 +8,7 @@ import { allBlocks } from '../lib/blocks';
 import { fileKind } from '../lib/files';
 import { htmlToText } from '../lib/sanitize';
 import { savedLine } from '../lib/petSays';
+import { hasQuick, keysText, useQuick } from '../lib/quick';
 import { onShares } from '../lib/share';
 import { navigate } from '../state/router';
 import { useSpace } from '../state/space';
@@ -101,7 +102,14 @@ function Row({ obj }: { obj: EyesObject }) {
   );
 }
 
-const Empty = () => <div className="menu-empty">{tx('還沒有分享任何項目。在手機的其他 App 按「分享」，選 EYES，就會出現在這裡。')}</div>;
+function Empty() {
+  const { on, keys } = useQuick();
+  return (
+    <div className="menu-empty">
+      {hasQuick() && on ? tx('還沒有任何項目。在任何程式裡按 {0} 快速記錄，或從手機分享到 EYES，就會出現在這裡。', keysText(keys)) : tx('還沒有分享任何項目。在手機的其他 App 按「分享」，選 EYES，就會出現在這裡。')}
+    </div>
+  );
+}
 
 /** The home page's card. */
 export function SharedSection() {
@@ -140,7 +148,7 @@ export function SharedPage() {
           <h1 className="page-title">
             <EmoText text={tx('📥 已分享項目')} />
           </h1>
-          {items.length ? <p className="muted">{tx('從其他 App 分享來的內容。每一項都是一個頁面，整理好後可以從這裡移除，頁面會保留。')}</p> : <Empty />}
+          {items.length ? <p className="muted">{tx('從其他 App 分享來的內容，以及快速記錄。每一項都是一個頁面，整理好後可以從這裡移除，頁面會保留。')}</p> : <Empty />}
           <Arrive className="shared-list">
             <div role="list">
               {items.map((o) => (

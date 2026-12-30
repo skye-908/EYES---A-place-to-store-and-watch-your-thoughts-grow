@@ -136,7 +136,7 @@ test('the font can follow the system, and the choice is remembered', async ({ pa
 
 test('an Anytype export is imported into its own space, inline views included', async ({ page }) => {
   const { exportZip } = await import('../tests/fixtures/anytypeExport');
-  await page.goto('/#/settings');
+  await page.goto('/#/settings/transfer');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '選擇 Anytype 匯出檔…' }).click();
   await (await chooser).setFiles({ name: 'Anytype.zip', mimeType: 'application/zip', buffer: Buffer.from(exportZip()) });
@@ -273,7 +273,7 @@ test('importing from Anytype shows its progress, in the app and in the notificat
       cancel: () => calls.push(['cancel']),
     };
   });
-  await page.goto('/#/settings');
+  await page.goto('/#/settings/transfer');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '選擇 Anytype 匯出檔…' }).click();
   await (await chooser).setFiles({ name: 'Anytype.zip', mimeType: 'application/zip', buffer: Buffer.from(exportZip()) });
@@ -332,7 +332,7 @@ test('animations can be switched off', async ({ page }) => {
 test('an Anytype space can be deleted and imported again', async ({ page }) => {
   const { exportZip } = await import('../tests/fixtures/anytypeExport');
   const importIt = async () => {
-    await page.goto('/#/settings');
+    await page.goto('/#/settings/transfer');
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: '選擇 Anytype 匯出檔…' }).click();
     await (await chooser).setFiles({ name: 'Anytype.zip', mimeType: 'application/zip', buffer: Buffer.from(exportZip()) });

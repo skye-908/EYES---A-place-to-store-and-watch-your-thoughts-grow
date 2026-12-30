@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { hasOpenLayer, jumpBack, noteEntry, onLayerEntry, topLayerIndex } from './backClose';
 
-/** Settings a level down (PetSettings.tsx). */
-export type SettingsPage = 'pet' | 'pet/apps';
+/** Settings a level down (PetSettings.tsx, Transfer.tsx, QuickNote.tsx). */
+export type SettingsPage = 'pet' | 'pet/apps' | 'transfer' | 'quick';
 
 export type Route =
   | { name: 'home' }
@@ -32,6 +32,7 @@ export function parseHash(hash: string): Route {
     case 'bin':
       return { name: 'bin' };
     case 'settings':
+      if (parts[1] === 'transfer' || parts[1] === 'quick') return { name: 'settings', page: parts[1] };
       return parts[1] === 'pet' ? { name: 'settings', page: parts[2] === 'apps' ? 'pet/apps' : 'pet' } : { name: 'settings' };
     case 'continue':
       return { name: 'continue' };
