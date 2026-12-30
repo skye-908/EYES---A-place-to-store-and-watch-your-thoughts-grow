@@ -312,6 +312,7 @@ export const EN: Record<string, string> = {
   "白天世界": "Overworld",
   "EYES終端": "EYES Classic",
   "故障訊號": "Bluescreen",
+  "隨機變數": "Random Variable",
   "漠視": "Peacemaker",
   "跟隨系統：淺色時用「白天世界」，深色時用「EYES終端」。": "System: Overworld when it is light, EYES Classic when it is dark.",
   "跟隨系統": "System",

@@ -44,7 +44,7 @@ requirement. Backups can be exported and **merged** between devices.
 | **Share to EYES** | Android: share text, links, pictures and files from any app; each becomes a page, listed in the home page's 已分享項目 tool until it is taken off (`scripts/android-share.mjs`) |
 | **Offline & data** | Local IndexedDB storage, persistent-storage request, JSON backup export / import with field- and view-level merge and deletion tombstones, Markdown export |
 | **Platforms** | Windows (MSI / NSIS installer) and Android (APK) via Tauri 2; also runs as an installable offline web app |
-| **UI** | Traditional Chinese interface, light / dark / system theme, LXGW WenKai Mono TC or the system font, responsive layout with a phone bottom bar, drawer sidebar, bottom-sheet relations panel and keyboard toolbar |
+| **UI** | Traditional Chinese interface, five colour themes (白天世界, EYES終端, 故障訊號, 隨機變數, 漠視; `src/lib/themes.ts`) or the system's, LXGW WenKai Mono TC or the system font, responsive layout with a phone bottom bar, drawer sidebar, bottom-sheet relations panel and keyboard toolbar |
 
 ## How it is built
 

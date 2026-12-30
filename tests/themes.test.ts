@@ -38,14 +38,14 @@ describe('themes', () => {
   it.each(Object.keys(THEMES) as ThemeName[])('%s: the system bars have the page colour', (name) => {
     expect(hex(vars(name), '--bg')).toBe(THEMES[name].bar);
   });
-  it.each(['glitch', 'mint'] as const)('%s: what is written can be read', (name) => {
+  it.each(['glitch', 'random', 'mint'] as const)('%s: what is written can be read', (name) => {
     const v = vars(name);
     for (const back of ['--bg', '--side', '--panel']) {
       for (const text of ['--text', '--text-2', '--accent', ...(THEMES[name].dark ? ['--c-red', '--c-blue', '--c-purple'] : [])]) expect(contrast(hex(v, text), hex(v, back)), `${text} on ${back}`).toBeGreaterThan(4.5);
       expect(contrast(hex(v, '--text-3'), hex(v, back)), `--text-3 on ${back}`).toBeGreaterThan(3);
     }
   });
-  it.each(['light', 'glitch', 'mint'] as const)('%s: what is written on a filled button can be read', (name) => {
+  it.each(['light', 'glitch', 'random', 'mint'] as const)('%s: what is written on a filled button can be read', (name) => {
     const v = vars(name);
     for (const [text, back] of [['--on-solid', '--solid'], ['--on-solid-2', '--solid-2'], ['--on-fab', '--fab']]) expect(contrast(hex(v, text), hex(v, back)), back).toBeGreaterThan(4.5);
   });
@@ -64,6 +64,9 @@ describe('the 桌寵 in a theme', () => {
     const [r, g, b] = as('glitch', green);
     expect(b).toBeGreaterThan(g);
     expect(g).toBeGreaterThan(r); // cyan-blue
+    const amber = as('random', green);
+    expect(amber[0]).toBeGreaterThan(amber[1]);
+    expect(amber[1]).toBeGreaterThan(amber[2]);
     const mint = as('light', green);
     expect(mint[2]).toBeGreaterThan(mint[0]);
     expect(as('glitch', [150, 152, 148])).toEqual([150, 152, 148]);

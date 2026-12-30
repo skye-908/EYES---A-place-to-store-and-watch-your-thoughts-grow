@@ -682,7 +682,8 @@
   --mark: var(--solid-edge);
 }
 [data-theme="dark"][data-motion-style="hud"],
-[data-theme="glitch"][data-motion-style="hud"] {
+[data-theme="glitch"][data-motion-style="hud"],
+[data-theme="random"][data-motion-style="hud"] {
   --mark: var(--solid);
 }
 

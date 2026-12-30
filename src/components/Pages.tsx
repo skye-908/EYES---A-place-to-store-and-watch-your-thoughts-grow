@@ -714,6 +714,7 @@ export function Settings() {
                   ['light', tx('白天世界')],
                   ['dark', tx('EYES終端')],
                   ['glitch', tx('故障訊號')],
+                  ['random', tx('隨機變數')],
                   ['mint', tx('漠視')],
                   ['system', tx('跟隨系統')],
                 ] as [Theme, string][]
