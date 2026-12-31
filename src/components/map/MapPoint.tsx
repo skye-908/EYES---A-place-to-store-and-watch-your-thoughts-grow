@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EyesObject, Id, MapPoint as Point } from '../../db/schema';
 import { editPoint } from '../../db/maps';
-import { KIND_NAME } from '../../lib/map';
+import { KIND_NAME, leads } from '../../lib/map';
 import { openObject } from '../../state/router';
 import { useSpace } from '../../state/space';
 import { useUI } from '../../state/ui';
@@ -61,6 +61,7 @@ export function MapPoint({
   onGo,
   onMove,
   onMark,
+  onSplit,
   onRemove,
 }: {
   obj: EyesObject;
@@ -72,6 +73,7 @@ export function MapPoint({
   onGo: () => void;
   onMove: () => void;
   onMark: () => void;
+  onSplit: () => void;
   onRemove: () => void;
 }) {
   const space = useSpace();
@@ -82,13 +84,13 @@ export function MapPoint({
   return (
     <div className="map-card map-point">
       <div className="map-card-head">
-        <Glyph name={p.kind} className={p.kind === 'exit' ? 'is-exit' : 'is-point'} />
+        <Glyph name={p.kind} className={leads(p) ? 'is-exit' : 'is-point'} />
         <Words className="map-name" value={p.name} label={tx('名稱')} placeholder={KIND_NAME[p.kind]} autoFocus={fresh} onSave={(name) => void editPoint(obj.id, id, { name })} />
       </div>
-      <Words lines value={p.text} label={tx('描述')} placeholder={tx('寫一小段描述…')} onSave={(text) => void editPoint(obj.id, id, { text })} />
-      {p.kind === 'exit' ? (
+      <Words lines value={p.text} label={tx('描述')} placeholder={p.kind === 'object' ? tx('碰到它時會看到的話…') : p.kind === 'fall' ? tx('掉下去時會看到的話…') : tx('寫一小段描述…')} onSave={(text) => void editPoint(obj.id, id, { text })} />
+      {leads(p) ? (
         <>
-          <Words value={p.cond ?? ''} label={tx('條件')} placeholder={tx('條件（例如：需要鑰匙）')} className="map-cond" onSave={(cond) => void editPoint(obj.id, id, { cond: cond || undefined })} />
+          {p.kind === 'exit' && <Words value={p.cond ?? ''} label={tx('條件')} placeholder={tx('條件（例如：需要鑰匙）')} className="map-cond" onSave={(cond) => void editPoint(obj.id, id, { cond: cond || undefined })} />}
           <div className="map-card-row">
             {to && !to.isArchived ? (
               <button className="btn primary small" onClick={onGo}>
@@ -98,11 +100,11 @@ export function MapPoint({
               p.to && <span className="muted small">{to ? tx('通往的地圖在垃圾桶裡') : tx('通往的地圖已經刪除')}</span>
             )}
             <button className={`btn small ${p.to ? '' : 'primary'}`} onClick={onDoor}>
-              {p.to ? tx('改通往…') : tx('選擇通往哪裡…')}
+              {p.kind === 'fall' ? tx('改掉到…') : p.to ? tx('改通往…') : tx('選擇通往哪裡…')}
             </button>
           </div>
         </>
-      ) : (
+      ) : p.kind === 'object' ? null : (
         <div className="map-card-row">
           {page && !page.isArchived ? (
             <>
@@ -120,15 +122,25 @@ export function MapPoint({
           )}
         </div>
       )}
+      {!!p.cells?.length && (
+        <div className="map-card-row">
+          <span className="muted small grow">{tx('佔 {0} 格', p.cells.length + 1)}</span>
+          <button className="btn small" onClick={onSplit}>
+            {tx('拆開')}
+          </button>
+        </div>
+      )}
       <div className="map-card-tools">
-        <button className="btn ghost small" onClick={onMove}>
-          {tx('移動')}
-        </button>
+        {p.kind !== 'fall' && (
+          <button className="btn ghost small" onClick={onMove}>
+            {tx('移動')}
+          </button>
+        )}
         <button className="btn ghost small" onClick={onMark}>
           {tx('標記待修改')}
         </button>
         <button className="btn ghost small danger" onClick={onRemove}>
-          {tx('刪除')}
+          {p.kind === 'fall' ? tx('不再連到下層') : tx('刪除')}
         </button>
       </div>
     </div>

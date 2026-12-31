@@ -7,8 +7,9 @@ import { typeId } from '../src/db/seed';
 import { listVersions } from '../src/db/versions';
 import type { EyesObject, MapPoint } from '../src/db/schema';
 import {
-  acrossFrom, areaSpots, blocked, boxCells, cellAt, deepWall, doorChange, emptyMap, landing, layOut, lineSpots, mapText, paintChange, paintRows,
-  passages, pointChange, readMap, removeChange, resizeChange, resizeMap, startSpot, wayBack, wayTo, withMapText, type GameMap,
+  acrossFrom, areaSpots, below, blocked, boxCells, cellAt, clampMove, deepWall, doorChange, emptyMap, eraseChange, fallAt, fallChange, landing, layOut, lineSpots, loose,
+  mapFields, mapText, mergeChange, moveChange, paintChange, paintRows, passages, placeChange, pointAt, pointChange, readMap, removeChange, resizeChange, resizeMap, splitChange, spotsOf,
+  startSpot, wayBack, wayTo, withChange, withMapText, type GameMap, type MapChange, type Spot,
 } from '../src/lib/map';
 import { objectText } from '../src/lib/query';
 import { exportAnytype } from '../src/lib/anytypeExport';
@@ -49,9 +50,11 @@ describe('drawing', () => {
     expect(Object.keys(resizeMap(m, { w: 2, h: 2 }).points)).toEqual(['a']);
   });
 
-  it('reads what does not fit its size, or is not a cell', () => {
-    const m = readMap({ mapSize: { w: 5, h: 999 }, mapRows: { 0: '##x####', 7: '..' } });
-    expect([m.w, m.h, m.rows[0], m.rows[7], m.rows[1]]).toEqual([5, 128, '## ##', '..   ', '     ']);
+  it('reads what does not fit its size, and keeps cells of a later version as they are', () => {
+    const m = readMap({ mapSize: { w: 5, h: 999 }, mapRows: { 0: '#牆x####', 7: '..' } });
+    expect([m.w, m.h, m.rows[0], m.rows[7], m.rows[1]]).toEqual([5, 128, '# x##', '..   ', '     ']);
+    expect(blocked(m, 2, 0)).toBe(true);
+    expect(mapFields(withChange('m', m, paintChange('m', m, [[0, 0, '.']]))).mapRows![0]).toBe('. x##');
   });
 });
 
@@ -67,6 +70,147 @@ describe('walking', () => {
     expect(wayTo(m, { x: 1, y: 1 }, { x: 7, y: 3 })).toBeNull();
     expect(wayTo(m, { x: 1, y: 1 }, { x: 40, y: 3 })).toBeNull();
     expect(startSpot(emptyMap())).toBeNull();
+  });
+});
+
+/** A map after something done to it, and that it is as before when undone. */
+const after = (m: GameMap, c: MapChange | null): GameMap => {
+  const is = withChange('m', m, c!);
+  expect(withChange('m', is, c!, true)).toEqual(m);
+  return is;
+};
+const spots = (x0: number, y0: number, x1: number, y1: number): Spot[] => boxCells({ x: x0, y: y0 }, { x: x1, y: y1 }, '.').map(([x, y]) => ({ x, y }));
+
+describe('moving cells', () => {
+  it('leaves floor under an obstacle, the wall where a door or window was, and a person’s floor', () => {
+    const m = drawn(['######', '#.T..#', '#....#', '##=###'], { n: p('npc', 4, 1), d: p('exit', 5, 2) });
+    expect(after(m, moveChange('m', m, [{ x: 2, y: 1 }], 1, 1)).rows).toEqual(['######', '#....#', '#..T.#', '##=###']);
+    expect(after(m, moveChange('m', m, [{ x: 2, y: 3 }], 1, 0)).rows[3]).toBe('###=##');
+    const walked = after(m, moveChange('m', m, [{ x: 4, y: 1 }], -1, 1));
+    expect([walked.rows, walked.points.n.x, walked.points.n.y]).toEqual([m.rows, 3, 2]);
+    // Not onto something else, nor out of the map.
+    expect(moveChange('m', m, [{ x: 2, y: 1 }], 2, 0)).toBeNull();
+    expect(moveChange('m', m, [{ x: 2, y: 1 }], 9, 0)).toBeNull();
+    expect(clampMove(m, [{ x: 2, y: 1 }, { x: 3, y: 1 }], 9, -5)).toEqual({ x: 2, y: -1 });
+  });
+
+  it('keeps the door in the wall, with the wall closed behind it', () => {
+    const m = drawn(['####', '#..+', '#..#', '####'], { d: p('exit', 3, 1, { name: '門' }) });
+    const is = after(m, moveChange('m', m, [{ x: 3, y: 1 }], 0, 1));
+    expect(is.rows).toEqual(['####', '#..+', '#..+', '####'].map((r, y) => (y === 1 ? '#..#' : r)));
+    expect(is.points.d).toMatchObject({ x: 3, y: 2, name: '門' });
+  });
+
+  it('moves furniture out of a room without its floor, and a room with it', () => {
+    const m = drawn(['######    ', '#....#    ', '#.TT.#    ', '#.TT.#    ', '#....#    ', '######    '], { n: p('npc', 1, 1) });
+    const sofa = after(m, moveChange('m', m, spots(1, 1, 4, 3), 0, 1));
+    expect(sofa.rows).toEqual(['######    ', '#....#    ', '#....#    ', '#.TT.#    ', '#.TT.#    ', '######    ']);
+    expect(sofa.points.n.y).toBe(2);
+    // What is moved, not all that was picked: the next move does not take the wall along.
+    expect(loose(m, spots(1, 1, 4, 4))).toHaveLength(5);
+    const room = after(m, moveChange('m', m, spots(0, 0, 5, 5), 4, 0));
+    expect(room.rows).toEqual(m.rows.map((r) => `    ${r.trimEnd()}`));
+    expect(room.points.n.x).toBe(5);
+  });
+
+  it('moves a thing by any of its cells, over where it was', () => {
+    const m = drawn(['......', '..TT..', '......'], { s: p('object', 2, 1, { cells: [[1, 0]] }) });
+    const is = after(m, moveChange('m', m, [{ x: 3, y: 1 }], 1, 0));
+    expect([is.rows[1], is.points.s.x, is.points.s.cells]).toEqual(['...TT.', 3, [[1, 0]]]);
+    expect(pointAt(is, 4, 1)?.[0]).toBe('s');
+    expect(pointAt(is, 2, 1)).toBeUndefined();
+  });
+
+  it('erases cells with what is on them, and the door on the other side', () => {
+    const m = drawn(['#####', '#.T.+', '#####'], { n: p('npc', 1, 1), d: p('exit', 4, 1, { to: { map: 'o', point: 'b' } }) });
+    const other = { id: 'o', mapPoints: { b: p('exit', 0, 0, { to: { map: 'm', point: 'd' } }) } };
+    const c = eraseChange('m', m, spots(1, 1, 4, 1), () => other);
+    const is = after(m, c);
+    expect([is.rows[1], is.points]).toEqual(['#...#', {}]);
+    expect(c.points.find(([map]) => map === 'o')).toEqual(['o', 'b', other.mapPoints.b, undefined]);
+    expect(eraseChange('m', m, spots(0, 0, 4, 2), () => undefined).cells.every((x) => x[4] === ' ')).toBe(true);
+  });
+});
+
+describe('one thing of several cells', () => {
+  const m = drawn(['######', '#TTT.#', '#....#', '#..%.#', '######'], { a: p('npc', 1, 2, { name: '甲' }), b: p('item', 4, 2) });
+  it('is made of obstacles, of a point with walls and obstacles, not of two points', () => {
+    const made = mergeChange('m', m, spots(1, 1, 4, 1), 'new') as { id: string; change: MapChange };
+    const is = after(m, made.change);
+    expect(made.id).toBe('new');
+    expect(is.points.new).toMatchObject({ kind: 'object', x: 1, y: 1, cells: [[1, 0], [2, 0]] });
+    expect(blocked(is, 3, 1)).toBe(true);
+    // A point takes the walls and obstacles, not what else there is.
+    const with甲 = mergeChange('m', m, spots(1, 1, 3, 3), 'new') as { id: string; change: MapChange };
+    expect(with甲.id).toBe('a');
+    expect(spotsOf(after(m, with甲.change).points.a)).toHaveLength(4);
+    expect(after(m, with甲.change).points.a).toMatchObject({ x: 1, y: 2, name: '甲' });
+    expect(mergeChange('m', m, spots(1, 1, 4, 3), 'new')).toBe('two');
+    expect(mergeChange('m', m, spots(1, 2, 2, 2), 'new')).toBe('none');
+    expect(mergeChange('m', drawn(['~v ']), spots(1, 0, 2, 0), 'new')).toBe('none');
+    // Something already of several cells can take more.
+    expect(spotsOf((mergeChange('m', is, [{ x: 2, y: 1 }, { x: 0, y: 1 }], 'x') as { change: MapChange }).change.points[0][3]!)).toHaveLength(4);
+  });
+
+  it('is put on several cells at once, taken apart without losing any, and shrinks where it is drawn over', () => {
+    const put = after(m, placeChange('m', m, 's', p('object', 0, 0, { name: '沙發' }), spots(1, 2, 3, 3)));
+    expect(spotsOf(put.points.s)).toEqual([{ x: 2, y: 2 }, { x: 3, y: 2 }, { x: 1, y: 3 }, { x: 2, y: 3 }, { x: 3, y: 3 }]);
+    expect(put.rows[2]).toBe('#....#');
+    const apart = after(put, splitChange('m', put, 's'));
+    expect([apart.points.s.cells, apart.rows[2], apart.rows[3]]).toEqual([undefined, '#..T.#', '#TT%.#']);
+    const less = after(put, paintChange('m', put, [[2, 2, '.'], [3, 2, '.']]));
+    expect(less.points.s).toMatchObject({ x: 1, y: 3, cells: [[1, 0], [2, 0]] });
+    expect(placeChange('m', put, 'z', p('object', 0, 0), [{ x: 1, y: 2 }])).toBeNull();
+  });
+
+  it('is walked up to from any side, and cut to a smaller map', () => {
+    const r = drawn(['#####', '#...#', '#TTT#', '#####'], { s: p('object', 1, 2, { cells: [[1, 0], [2, 0]] }) });
+    // (Behind what is before it, still the same sofa.)
+    const deep = drawn(['.....', '.TTT.', '.TTT.', '#####'], { s: p('object', 1, 1, { cells: [[1, 0], [2, 0], [0, 1], [1, 1], [2, 1]] }) });
+    expect(wayTo(r, { x: 1, y: 1 }, { x: 3, y: 2 })).toHaveLength(1);
+    expect(wayTo(deep, { x: 2, y: 0 }, { x: 2, y: 2 })).toEqual([{ x: 2, y: 1 }]);
+    expect(resizeMap(r, { w: 3, h: 4 }, 'end').points.s).toMatchObject({ x: 0, y: 2, cells: [[1, 0]] });
+    expect(resizeMap(r, { w: 4, h: 4 }).points.s).toEqual(r.points.s);
+    expect(resizeMap(r, { w: 4, h: 2 }).points).toEqual({});
+  });
+});
+
+describe('窗戶, 可破壞障礙, 塌陷地帶', () => {
+  const m = drawn(['#=###', '#.%.#', '#.vv#', '#####']);
+  it('a window is in the way, what can be broken is walked up to, and a 塌陷地帶 walked onto but not across', () => {
+    expect([blocked(m, 1, 0), blocked(m, 2, 1), blocked(m, 2, 2)]).toEqual([true, true, false]);
+    expect(wayTo(m, { x: 1, y: 1 }, { x: 1, y: 0 })).toBeNull();
+    expect(wayTo(m, { x: 1, y: 1 }, { x: 2, y: 1 })).toEqual([{ x: 2, y: 1 }]);
+    expect(wayTo(m, { x: 1, y: 1 }, { x: 2, y: 2 })).toHaveLength(2);
+    expect(wayTo(m, { x: 1, y: 1 }, { x: 3, y: 1 })).toBeNull();
+    expect(startSpot(drawn(['vvvv.']))).toEqual({ x: 4, y: 0 });
+  });
+
+  it('all of a 塌陷地帶 leads to one place, also when it is moved or drawn over, until none is left', () => {
+    const linked = after(m, fallChange('m', m, 'f', { x: 2, y: 2 }, { map: 'low', at: { x: 3, y: 1 } }));
+    expect(fallAt(linked, 3, 2)?.[1].to).toEqual({ map: 'low', x: 3, y: 1 });
+    expect(pointAt(linked, 2, 2)).toBeUndefined();
+    const less = after(linked, paintChange('m', linked, [[2, 2, '.']]));
+    expect(fallAt(less, 3, 2)?.[0]).toBe('f');
+    expect(after(less, paintChange('m', less, [[3, 2, '#']])).points).toEqual({});
+    const moved = after(linked, moveChange('m', linked, spots(2, 2, 3, 2), -1, 0));
+    expect([moved.rows[2], fallAt(moved, 1, 2)?.[0]]).toEqual(['#vv.#', 'f']);
+    // One cell taken from it leaves the rest as it was.
+    const one = after(linked, moveChange('m', linked, [{ x: 2, y: 2 }], -1, -1));
+    expect([one.rows[1], fallAt(one, 3, 2)?.[0], fallAt(one, 1, 1)]).toEqual(['#v%.#', 'f', undefined]);
+    expect(fallAt(resizeMap(linked, { w: 2, h: 4 }, 'end'), 0, 2)?.[0]).toBe('f');
+    const low = drawn(['#####', '#..##', '#####']);
+    expect(landing(linked.points.f, low)).toEqual({ x: 3, y: 1 });
+    expect(below({ x: 9, y: 1 }, low)).toEqual({ x: 2, y: 1 });
+    expect(below({ x: 1, y: 1 }, low)).toEqual({ x: 1, y: 1 });
+  });
+
+  it('is on the overview and in the text', () => {
+    const f = p('fall', 2, 2, { to: { map: 'low' } });
+    const maps = [{ id: 'm', mapSize: { w: 5, h: 4 }, mapPoints: { f } }, { id: 'low', mapSize: { w: 5, h: 4 } }];
+    expect(passages(maps)).toEqual([{ a: 'm', b: 'low', names: [], oneWay: true }]);
+    expect(layOut(maps).get('low')).toEqual({ x: 0, y: 1 });
+    expect(mapText({ ...m, points: { f, s: p('object', 1, 1) } })).toBe('#=###\n#O% #\n# vv#\n#####');
   });
 });
 

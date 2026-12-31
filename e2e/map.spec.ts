@@ -17,12 +17,13 @@ async function tap(page: Page, x: number, y: number) {
   if (isMobile(page)) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
 }
-/** Drags with one finger or the mouse; `second`: another finger comes down before it is let go. */
-async function drag(page: Page, from: [number, number], to: [number, number], second = false) {
+/** Drags with one finger or the mouse; `second`: another finger comes down before it is let go; `hold`: held down first, and what that shows. */
+async function drag(page: Page, from: [number, number], to: [number, number], second = false, hold?: () => Promise<void>) {
   const [a, b] = [await cell(page, ...from), await cell(page, ...to)];
   if (!isMobile(page)) {
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
+    await hold?.();
     await page.mouse.move(b.x, b.y, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(100); // (kept in the background)
@@ -31,6 +32,7 @@ async function drag(page: Page, from: [number, number], to: [number, number], se
   const cdp = await page.context().newCDPSession(page);
   const send = (type: string, touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints });
   await send('touchStart', [{ ...a, id: 1 }]);
+  await hold?.();
   await send('touchMove', [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, id: 1 }]);
   if (second) {
     await send('touchStart', [{ ...b, id: 1 }, { x: b.x + 60, y: b.y, id: 2 }]);
@@ -250,4 +252,98 @@ test('`/新地圖` in a page makes one and links to it; it is all there after a 
   await page.evaluate(async (id) => (location.hash = `#/obj/${id}`), (await maps(page))[0].id);
   await expect(page.locator('.map-canvas')).toBeVisible();
   await expect(page.locator('.map-blank')).toHaveCount(0);
+});
+
+test('one cell is moved by holding it down, several once picked; made one thing, they are one to talk to', async ({ page }) => {
+  await newMap(page, '一樓大堂');
+  await page.getByRole('button', { name: '畫第一個房間' }).click();
+  await drag(page, [4, 3], [14, 10]);
+  await tool(page, '筆刷');
+  await tool(page, '障礙物');
+  await drag(page, [6, 5], [8, 5]);
+  await tap(page, 12, 8);
+  await expect.poll(async () => (await rowsOf(page))[8]).toBe('    #.......T.#');
+  await tool(page, '選取');
+  const held = page.locator('.map-held');
+  await drag(page, [12, 8], [12, 6], false, async () => expect(held).toHaveText('拿起來了，拖到新的位置再放開'));
+  await expect(held).toHaveCount(0);
+  await expect.poll(async () => [(await rowsOf(page))[6], (await rowsOf(page))[8]]).toEqual(['    #.......T.#', '    #.........#']);
+
+  // Picked with the floor around them: that stays.
+  await drag(page, [5, 4], [9, 5]);
+  const card = page.locator('.map-card', { hasText: '選了 10 格' });
+  await expect(card).toBeVisible();
+  await drag(page, [7, 5], [7, 7]);
+  await expect.poll(async () => [(await rowsOf(page))[5], (await rowsOf(page))[7]]).toEqual(['    #.........#', '    #.TTT.....#']);
+  await page.getByRole('button', { name: '合併成一個物件' }).click();
+  const point = page.locator('.map-point');
+  await point.getByLabel('名稱').fill('沙發');
+  await point.getByLabel('描述').fill('坐下去會陷進去。');
+  await point.getByLabel('描述').blur();
+  await expect(point).toContainText('佔 3 格');
+  await expect(point.getByRole('button', { name: '連到頁面…' })).toHaveCount(0);
+  await expect.poll(async () => Object.values((await maps(page))[0].mapPoints)).toMatchObject([{ kind: 'object', name: '沙發', text: '坐下去會陷進去。', x: 6, y: 7, cells: [[1, 0], [2, 0]] }]);
+  await done(page);
+
+  // Its last cell answers as the first does. (`@` begins two rows above it.)
+  await page.locator('.map-line-main', { hasText: '沙發' }).click(); // (chosen or not, it is not where `@` begins)
+  await page.locator('.map-bar').getByRole('button', { name: '走走看' }).click();
+  await expect(page.locator('.map-tip')).toContainText('點一格走過去');
+  const press = async (way: '上' | '下' | '左' | '右', key: string, times: number) => {
+    for (let i = 0; i < times; i++)
+      if (isMobile(page)) await page.getByRole('button', { name: `往${way}走` }).tap();
+      else await page.keyboard.press(key);
+  };
+  await expect(page.locator('.map-pad')).toBeVisible({ visible: isMobile(page) });
+  await press('上', 'ArrowUp', 8);
+  await expect(page.locator('.map-tip')).toHaveText('');
+  await press('左', 'ArrowLeft', 10);
+  for (let i = 0; i < 3; i++) await press('右', 'ArrowRight', 1);
+  await press('下', 'ArrowDown', 3);
+  await expect(page.locator('.map-said')).toContainText('坐下去會陷進去。');
+});
+
+test('what can be broken is whole again after the walk; a 塌陷地帶 drops one to the map below', async ({ page }) => {
+  await newMap(page, '一樓大堂');
+  await page.getByRole('button', { name: '畫第一個房間' }).click();
+  await drag(page, [4, 3], [14, 10]);
+  await tool(page, '筆刷');
+  await tool(page, '可破壞障礙');
+  await drag(page, [10, 4], [10, 9]);
+  await tool(page, '塌陷地帶');
+  await drag(page, [6, 4], [6, 9]);
+  await page.locator('.map-cell').getByRole('button', { name: '選擇掉到哪裡…' }).click();
+  const dialog = page.locator('.modal', { hasText: '從這裡掉到哪裡？' });
+  await dialog.getByRole('button', { name: '新地圖…' }).click();
+  await page.locator('.modal').last().locator('input').fill('地下一層');
+  await page.locator('.modal').last().getByRole('button', { name: '建立' }).click();
+  await expect(dialog.locator('.map-canvas')).toBeVisible();
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => Object.values((await maps(page))[0].mapPoints ?? {})).toMatchObject([{ kind: 'fall', to: { x: 6 } }]);
+  expect((await maps(page))[1].mapPoints).toBeUndefined();
+  await done(page);
+  const rows = await rowsOf(page);
+
+  const walk = () => page.locator('.map-bar').getByRole('button', { name: '走走看' }).click();
+  await page.locator('.map-canvas').focus();
+  await walk();
+  const said = page.locator('.map-said');
+  // (`@` begins on the right, the floor nearest the middle.)
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft');
+  await expect(said).toContainText('可破壞障礙');
+  await said.getByRole('button', { name: '打破，走過去' }).click();
+  await expect(said).toHaveCount(0);
+  await page.waitForTimeout(400);
+  expect(await rowsOf(page)).toEqual(rows);
+  // Stopped and begun again, it is in the way once more.
+  await page.getByRole('button', { name: '停止走動' }).click();
+  await walk();
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft');
+  await said.getByRole('button', { name: '打破，走過去' }).click();
+  await page.waitForTimeout(400);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.title-input')).toHaveText('地下一層');
+  await expect(said).toContainText('掉到「地下一層」');
+  await expect(page.getByRole('button', { name: '停止走動' })).toBeVisible();
 });

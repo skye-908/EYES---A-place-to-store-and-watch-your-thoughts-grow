@@ -111,11 +111,9 @@
   opacity: 0.4;
   cursor: default;
 }
+/* (Points on a row of their own; in one row on a phone.) */
 .map-sep {
-  align-self: stretch;
-  width: 1px;
-  margin: 4px 6px;
-  background: var(--line-strong);
+  flex: 1 0 100%;
 }
 .map-gap {
   width: 14px;
@@ -126,6 +124,10 @@
   display: flex;
   align-items: flex-start;
   gap: 24px;
+}
+.map-main {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .map-stage {
   position: relative;
@@ -198,15 +200,84 @@
   pointer-events: auto;
 }
 .map-tip {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  padding: 3px 9px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--map-bg) 82%, transparent);
+  min-height: 28px;
+  padding: 0 2px 9px;
   color: var(--text-2);
   font-size: 13px;
+  line-height: 1.4;
+}
+.map-held {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 50%;
+  padding: 7px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--map-exit);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 14px;
+  white-space: nowrap;
   pointer-events: none;
+}
+.map-held.no {
+  border-color: var(--map-fix);
+}
+.map-canvas.held {
+  cursor: grabbing;
+}
+
+/* ---- the direction keys, where there is a touch screen */
+.map-pad {
+  display: none;
+}
+@media (pointer: coarse) {
+  .map-pad {
+    display: grid;
+    grid: 'l u r' 54px 'l d r' 54px / 84px 84px 84px;
+    justify-content: center;
+    gap: 8px;
+    padding: 14px 0 6px;
+  }
+}
+.map-pad button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--map-exit);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.map-pad button:active {
+  background: var(--accent-soft);
+}
+.map-pad-left {
+  grid-area: l;
+}
+.map-pad-right {
+  grid-area: r;
+}
+.map-pad-up {
+  grid-area: u;
+}
+.map-pad-down {
+  grid-area: d;
+}
+.map-pad-left .map-glyph {
+  transform: rotate(180deg);
+}
+.map-pad-up .map-glyph {
+  transform: rotate(-90deg);
+}
+.map-pad-down .map-glyph {
+  transform: rotate(90deg);
 }
 .map-said {
   position: absolute;
@@ -221,6 +292,10 @@
   border-radius: 10px;
   background: var(--panel);
   box-shadow: var(--shadow);
+}
+.map-frame[data-at='low'] ~ .map-said {
+  top: 14px;
+  bottom: auto;
 }
 .map-said p {
   margin: 0 0 10px;
@@ -391,7 +466,19 @@
   display: flex;
   gap: 14px;
 }
-.map-full .map-stage,
+.map-full .map-main {
+  display: flex;
+  flex-direction: column;
+}
+.map-full .map-stage {
+  min-height: 0;
+}
+.map-full .map-tip {
+  padding-left: 14px;
+}
+.map-row > .map-side {
+  margin-top: 28px; /* (level with the map, below its tip) */
+}
 .map-frame.full {
   height: 100%;
 }
@@ -536,12 +623,13 @@
     align-items: stretch;
     gap: 16px;
   }
-  .map-row > :is(.map-stage, .map-side) {
+  .map-row > :is(.map-main, .map-side) {
     flex: none;
+    margin-top: 0;
   }
 }
 @media (max-width: 720px) {
-  .map-row > .map-stage {
+  .map-row > .map-main {
     margin: 0 5px;
   }
   .map-editor > .map-tools,
@@ -588,6 +676,20 @@
   }
   .map-gap {
     display: none;
+  }
+  .map-sep {
+    flex: none;
+    align-self: stretch;
+    width: 1px;
+    margin: 4px 6px;
+    background: var(--line-strong);
+  }
+  .map-row .map-tip:empty:not(.stays) {
+    display: none;
+  }
+  .map-frame.walking:not(.full) {
+    aspect-ratio: auto !important;
+    height: 42vh;
   }
   .map-full .map-side {
     left: 10px;

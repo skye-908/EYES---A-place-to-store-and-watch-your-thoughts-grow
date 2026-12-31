@@ -307,14 +307,17 @@ export interface View {
 
 /** 地圖: something on a cell of a map. */
 export interface MapPoint {
-  kind: 'npc' | 'item' | 'note' | 'exit';
+  /** (`fall`: on one cell of a 塌陷地帶, for all of it.) */
+  kind: 'npc' | 'item' | 'object' | 'note' | 'exit' | 'fall';
   x: number;
   y: number;
+  /** The other cells it takes up, from its own. */
+  cells?: [dx: number, dy: number][];
   name: string;
   text: string;
   /** The page it opens. */
   targetId?: Id;
-  /** `exit`: the map it leads to, and where in it: at the exit that leads back, or (one way) on a cell. */
+  /** `exit`, `fall`: the map it leads to, and where in it: at the exit that leads back, or (one way) on a cell. */
   to?: { map: Id; point?: Id; x?: number; y?: number };
   /** `exit`: what it takes to go through, in words. */
   cond?: string;
