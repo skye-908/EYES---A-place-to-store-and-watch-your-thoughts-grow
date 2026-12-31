@@ -36,6 +36,8 @@ import { openWordCount } from './WordCount';
 import { openWordColors } from './WordColors';
 import { TemplateBar } from './TemplateBar';
 import { TaskBar } from './Tasks';
+import { MapEditor } from './map/MapEditor';
+import { withMapText } from '../lib/map';
 import { getValue } from '../lib/query';
 import { isDone } from '../lib/tasks';
 import { tx } from '../i18n';
@@ -218,6 +220,7 @@ function ObjectBody({ obj }: { obj: EyesObject }) {
           )}
         </div>
 
+        {layout === 'map' && <MapEditor obj={obj} />}
         {isSet ? <SetView obj={obj} /> : <BlockEditor obj={obj} autoFocus={layout === 'note' && isNew} />}
 
         {backlinks.length > 0 && !isSet && (

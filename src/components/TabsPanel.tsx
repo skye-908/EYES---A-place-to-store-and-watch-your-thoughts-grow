@@ -19,6 +19,7 @@ const PAGE_LABEL: Record<string, [string, string]> = {
   shared: ['📥', tx('已分享項目')],
   tasks: ['✅', tx('任務')],
   activity: ['🗓️', tx('編輯紀錄')],
+  maps: ['🗺️', tx('地圖總覽')],
 };
 
 /** A tab's icon, title and subtitle. */

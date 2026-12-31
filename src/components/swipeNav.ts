@@ -14,7 +14,7 @@ export function takeSwipeEntry(): 'from-right' | 'from-left' | null {
   return e;
 }
 
-const IGNORE = '.view-tabs, .grid-scroll, .kanban, .table-block, .gallery, .columns, input, textarea, select, .mobile-kbd-bar, .mobile-palette, .popover, .modal';
+const IGNORE = '.view-tabs, .map-editor, .grid-scroll, .kanban, .table-block, .gallery, .columns, input, textarea, select, .mobile-kbd-bar, .mobile-palette, .popover, .modal';
 
 export function useSwipeNav(ref: RefObject<HTMLElement | null>, prevId?: string, nextId?: string): void {
   useEffect(() => {

@@ -472,8 +472,9 @@ function BlockList({
         });
         break;
       }
+      case 'newMap':
       case 'newPage': {
-        const pageType = space.types.get(`${space.space.id}:type:page`);
+        const pageType = space.types.get(`${space.space.id}:type:${item.action === 'newMap' ? 'map' : 'page'}`);
         if (!pageType) return;
         // Blank, and straight to it: its own bar at the top offers the templates.
         void createObject(space.space.id, pageType.id, {}, null).then((o) => {

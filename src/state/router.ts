@@ -16,7 +16,8 @@ export type Route =
   | { name: 'continue' }
   | { name: 'shared' }
   | { name: 'tasks' }
-  | { name: 'activity' };
+  | { name: 'activity' }
+  | { name: 'maps' };
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
@@ -42,6 +43,8 @@ export function parseHash(hash: string): Route {
       return { name: 'tasks' };
     case 'activity':
       return { name: 'activity' };
+    case 'maps':
+      return { name: 'maps' };
     default:
       return { name: 'home' };
   }

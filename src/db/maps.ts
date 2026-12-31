@@ -1,5 +1,5 @@
 // 地圖: what the map editor writes.
-import { mapFields, mapsOf, withChange, type MapChange } from '../lib/map';
+import { mapFields, mapsOf, readMap, withChange, type MapChange } from '../lib/map';
 import { db } from './db';
 import { updateObject } from './repo';
 import { buildTypes, typeId } from './seed';
@@ -10,7 +10,7 @@ export async function applyChange(c: MapChange, undo = false): Promise<void> {
   for (const id of mapsOf(c))
     await updateObject(id, (cur) => {
       if (cur.deletedAt) return null;
-      const next = mapFields(withChange(id, cur, c, undo));
+      const next = mapFields(withChange(id, readMap(cur), c, undo));
       // Only what it is about: the notes, and a map's size, stay as they are otherwise.
       return c.whole?.map === id ? next : { mapRows: next.mapRows, mapPoints: next.mapPoints };
     });

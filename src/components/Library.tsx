@@ -246,7 +246,13 @@ export function TypePage({ id }: { id: string }) {
 
   return (
     <div className="main">
-      <TopBar title={tx('類型：{0}', type.name)} />
+      <TopBar title={tx('類型：{0}', type.name)}>
+        {type.layout === 'map' && (
+          <button className="btn small" onClick={() => navigate({ name: 'maps' })}>
+            {tx('總覽圖')}
+          </button>
+        )}
+      </TopBar>
       <div className="page-scroll">
         <div className="page-inner">
           <div className="type-head">

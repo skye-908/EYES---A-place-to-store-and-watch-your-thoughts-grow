@@ -14,6 +14,7 @@ import { Pet, togglePet } from './components/Pet';
 import { PdfImportHost } from './components/PdfImport';
 import { SearchPalette } from './components/SearchPalette';
 import { Home, Bin, Settings } from './components/Pages';
+import { MapOverview } from './components/map/MapOverview';
 import { VersionHistoryHost } from './components/VersionHistory';
 import { WordCountHost } from './components/WordCount';
 import { WordColorsHost } from './components/WordColors';
@@ -355,6 +356,9 @@ function Shell() {
       break;
     case 'activity':
       page = <ActivityPage />;
+      break;
+    case 'maps':
+      page = <MapOverview />;
       break;
     default:
       page = <Home />;

@@ -11,6 +11,7 @@ import '@fontsource/lxgw-wenkai-mono-tc/700.css';
 import './styles/app.css';
 import './styles/motion.css';
 import './styles/writing.css';
+import './styles/map.css';
 import { watchLeaving } from './components/motion';
 import { watchCaret } from './components/writingCaret';
 import { watchView } from './lib/view';

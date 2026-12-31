@@ -1,0 +1,607 @@
+/* 地圖 (components/map). The map is a dark (or, in the light themes, pale) sheet in a thin
+   frame with marks at its corners; what can be used in it has the only colours. */
+:root {
+  --map-bg: color-mix(in srgb, var(--bg) 45%, #fff);
+  --map-line: var(--text);
+  --map-dim: color-mix(in srgb, var(--text) 24%, var(--map-bg));
+  --map-water: color-mix(in srgb, var(--text-3) 80%, var(--map-bg));
+  --map-exit: #0a7f5c;
+  --map-point: #a35f00;
+  --map-fix: var(--c-red);
+  --map-grid: color-mix(in srgb, var(--text) 7%, transparent);
+}
+[data-theme='mint'] {
+  --map-exit: var(--accent);
+  --map-point: #8a5a9e;
+}
+:is([data-theme='dark'], [data-theme='glitch'], [data-theme='random']) {
+  --map-bg: color-mix(in srgb, var(--bg) 78%, #000);
+  --map-exit: var(--accent);
+  --map-point: var(--solid-2);
+  --map-grid: color-mix(in srgb, var(--text) 6%, transparent);
+}
+[data-theme='dark'] {
+  --map-line: var(--text-2);
+  --map-exit: #7be03a;
+  --map-point: #e6c84f;
+}
+[data-theme='glitch'] {
+  --map-point: #ff9fd3;
+}
+
+.page.layout-map .page-inner {
+  max-width: 1180px;
+}
+.page.layout-map .page-inner > .editor {
+  max-width: 780px;
+}
+.map-glyph {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.map-glyph.is-exit,
+.map-tool.is-exit .map-glyph {
+  color: var(--map-exit);
+}
+.map-glyph.is-point,
+.map-tool.is-point .map-glyph {
+  color: var(--map-point);
+}
+.map-editor {
+  margin-bottom: 22px;
+}
+.map-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.map-bar .btn,
+.map-full-head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-draw {
+  display: none !important;
+}
+
+/* ---- tools */
+.map-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.map-tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.map-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.map-tool:hover:not(:disabled) {
+  background: var(--hover);
+}
+.map-tool.on {
+  border-color: var(--map-exit);
+  box-shadow: inset 0 0 0 1px var(--map-exit);
+  background: var(--accent-soft);
+}
+.map-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.map-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--line-strong);
+}
+.map-gap {
+  width: 14px;
+}
+
+/* ---- the map */
+.map-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+.map-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.map-frame {
+  position: relative;
+  width: 100%;
+  min-height: 240px;
+  max-height: 68vh;
+  background: var(--map-bg);
+  border: 1px solid var(--line-strong);
+}
+.map-frame::before,
+.map-frame::after {
+  --at: 18px;
+  content: '';
+  position: absolute;
+  inset: -5px;
+  z-index: 1;
+  border: 1.5px solid var(--text-2);
+  pointer-events: none;
+  clip-path: polygon(0 0, var(--at) 0, var(--at) var(--at), 0 var(--at), 0 calc(100% - var(--at)), var(--at) calc(100% - var(--at)), var(--at) 100%, 0 100%);
+}
+.map-frame::after {
+  clip-path: polygon(100% 0, calc(100% - var(--at)) 0, calc(100% - var(--at)) var(--at), 100% var(--at), 100% calc(100% - var(--at)), calc(100% - var(--at)) calc(100% - var(--at)), calc(100% - var(--at)) 100%, 100% 100%);
+}
+.map-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font);
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.map-canvas:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--map-exit);
+}
+.map-canvas:is(.do-pen, .do-box, .do-fill, .do-put, .do-move) {
+  cursor: crosshair;
+}
+.map-zoom {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--map-bg) 82%, transparent);
+}
+.map-blank {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--text-2);
+  text-align: center;
+  pointer-events: none;
+}
+.map-blank .btn {
+  pointer-events: auto;
+}
+.map-tip {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--map-bg) 82%, transparent);
+  color: var(--text-2);
+  font-size: 13px;
+  pointer-events: none;
+}
+.map-said {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  width: min(440px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.map-said p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- beside it */
+.map-side {
+  flex: 0 0 290px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.map-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.map-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.map-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.map-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.map-words {
+  display: block;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+  resize: none;
+  overflow: hidden;
+}
+.map-words:hover {
+  background: var(--hover);
+}
+.map-words:focus {
+  border-color: var(--map-exit);
+  background: var(--bg);
+  outline: none;
+}
+.map-words::placeholder {
+  color: var(--text-3);
+}
+.map-name {
+  font-size: 17px;
+  font-weight: 600;
+}
+.map-cond {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.map-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.map-card-row .btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 10px -8px -4px;
+}
+.map-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.map-line .checkbox {
+  flex: none;
+}
+.map-line.done .map-line-main {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.map-line-main,
+.map-line-to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.map-line-main {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.map-line > .map-line-main {
+  width: auto;
+}
+.map-line-to {
+  display: block;
+  flex: 0 1 auto;
+  max-width: 60%;
+  color: var(--map-exit);
+}
+.map-line-to.muted {
+  color: var(--text-3);
+}
+:is(.map-line-main, .map-line-to):hover {
+  text-decoration: underline;
+}
+.map-fix-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--map-fix);
+}
+
+/* ---- over the whole screen */
+.map-full {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--bg);
+}
+.map-full-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+.map-full-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+}
+.map-full .map-stage,
+.map-frame.full {
+  height: 100%;
+}
+.map-frame.full {
+  min-height: 0;
+  max-height: none;
+  border-width: 1px 0;
+}
+.map-frame.full::before,
+.map-frame.full::after {
+  display: none;
+}
+.map-full .map-side {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 300px;
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+.map-full .map-tools {
+  margin: 0;
+  padding: 10px 14px;
+}
+
+/* ---- dialogs */
+.map-door {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.map-door p {
+  margin: 0;
+}
+.map-door-to {
+  display: flex;
+  gap: 8px;
+}
+.map-door .map-frame {
+  min-height: 180px;
+  max-height: 46vh;
+  margin: 5px;
+  width: calc(100% - 10px);
+}
+.map-size-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.map-size-row .field {
+  flex: 1;
+  min-width: 0;
+}
+.map-keep {
+  display: grid;
+  grid-template-columns: repeat(3, 26px);
+  gap: 3px;
+}
+.map-keep button {
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.map-keep button.on {
+  border-color: var(--map-exit);
+  background: var(--map-exit);
+}
+.map-warn {
+  color: var(--danger);
+}
+.vb-map {
+  line-height: 1.05;
+  overflow-x: auto;
+}
+
+/* ---- 總覽圖 */
+.map-overview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.map-overview-in {
+  position: relative;
+  margin: 0 auto;
+}
+.map-overview svg {
+  position: absolute;
+  inset: 0;
+}
+.map-overview :is(line, path) {
+  fill: none;
+  stroke: var(--map-exit);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.map-overview line {
+  stroke-dasharray: 1 6;
+}
+.map-overview text {
+  fill: var(--text-2);
+  font: 14px var(--font);
+}
+.map-box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+.map-box:is(:hover, :focus-visible, .on) {
+  border-color: var(--map-exit);
+  box-shadow: 0 0 0 1px var(--map-exit);
+  outline: none;
+}
+.map-box canvas {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--map-bg);
+}
+.map-box span {
+  flex: none;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+
+@media (max-width: 1000px) {
+  .map-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .map-row > :is(.map-stage, .map-side) {
+    flex: none;
+  }
+}
+@media (max-width: 720px) {
+  .map-row > .map-stage {
+    margin: 0 5px;
+  }
+  .map-editor > .map-tools,
+  .map-expand {
+    display: none;
+  }
+  .map-draw {
+    display: inline-flex !important;
+  }
+  .map-meta {
+    flex: 1 0 100%;
+  }
+  .map-bar > .grow {
+    display: none;
+  }
+  .map-bar .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  /* Two rows at the bottom, in reach of the thumb. */
+  .map-full .map-tools {
+    display: flex;
+    padding: 8px 10px 10px;
+    border-top: 1px solid var(--line);
+  }
+  .map-tool-row {
+    flex-wrap: nowrap;
+  }
+  .map-tool-row.scrolls {
+    overflow-x: auto;
+    margin: 0 -10px;
+    padding: 0 10px;
+    scrollbar-width: none;
+  }
+  .map-tool {
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 54px;
+    min-height: 50px;
+    padding: 5px 6px;
+    font-size: 12.5px;
+  }
+  .map-gap {
+    display: none;
+  }
+  .map-full .map-side {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: 10px;
+    width: auto;
+    max-height: 60%;
+  }
+  .map-full .map-zoom {
+    bottom: auto;
+    top: 6px;
+  }
+  .map-size-row {
+    flex-wrap: wrap;
+  }
+}

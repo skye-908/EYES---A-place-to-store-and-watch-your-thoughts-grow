@@ -27,7 +27,7 @@ async function ctxFor(spaceId: string): Promise<QueryContext> {
 describe('spaces and objects', () => {
   it('seeds a first space with types, relations, widgets and samples', async () => {
     const space = await repo.ensureFirstSpace();
-    expect(await db.types.where('spaceId').equals(space.id).count()).toBe(7);
+    expect(await db.types.where('spaceId').equals(space.id).count()).toBe(8);
     const objs = await db.objects.where('spaceId').equals(space.id).toArray();
     expect(objs.some((o) => o.name === '歡迎來到 EYES')).toBe(true);
     const welcome = objs.find((o) => o.name === '歡迎來到 EYES')!;

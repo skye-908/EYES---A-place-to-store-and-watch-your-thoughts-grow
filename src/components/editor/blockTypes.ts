@@ -10,7 +10,7 @@ export interface SlashItem {
   keywords: string;
   /** Block type to turn into; or an action. */
   type?: BlockType;
-  action?: 'link' | 'newPage' | 'inlineSet' | 'newCollection' | 'newSet' | 'mention' | 'relation' | 'progressRelation';
+  action?: 'link' | 'newPage' | 'newMap' | 'inlineSet' | 'newCollection' | 'newSet' | 'mention' | 'relation' | 'progressRelation';
   /** Builds the block to insert, for blocks that start with content. */
   make?: () => Block;
   group: string;
@@ -51,6 +51,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'mermaid', label: tx('Mermaid 圖表'), hint: tx('流程圖'), icon: '⧉', keywords: 'mermaid diagram chart flowchart tubiao', group: tx('進階'), make: () => mkBlock('embed', '', { processor: 'mermaid' }) },
   { id: 'link', action: 'link', label: tx('連結到物件'), hint: tx('物件卡片'), icon: '↗', keywords: 'link object page lianjie', group: tx('物件') },
   { id: 'newPage', action: 'newPage', label: tx('新頁面'), hint: tx('建立並連結'), icon: '📄', keywords: 'page new ye', group: tx('物件') },
+  { id: 'newMap', action: 'newMap', label: tx('新地圖'), hint: tx('建立並連結'), icon: '🗺️', keywords: 'map ditu dungeon new', group: tx('物件') },
   { id: 'relation', action: 'relation', label: tx('屬性'), hint: tx('在頁面中顯示屬性'), icon: '⊟', keywords: 'relation property field 關聯 欄位 guanlian ziduan shuxing', group: tx('物件') },
   { id: 'mention', action: 'mention', label: tx('提及'), hint: '@', icon: '@', keywords: 'mention tiji', group: tx('物件') },
   { id: 'inlineSet', action: 'inlineSet', label: tx('內嵌集合'), hint: tx('顯示集合查詢'), icon: '▦', keywords: 'set inline database view collection neiqian', group: tx('物件') },

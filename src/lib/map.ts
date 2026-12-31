@@ -430,16 +430,18 @@ export function doorChange(map: Id, m: GameMap, id: Id, to: { map: Id; at: Spot;
 }
 
 /** A map with a change done to it, or undone. Undoing leaves cells that were changed again since. */
-export function withChange(map: Id, o: MapFields, c: MapChange, undo = false): GameMap {
-  let m = readMap(o);
+export function withChange(map: Id, m: GameMap, c: MapChange, undo = false): GameMap {
   if (c.whole?.map === map) m = undo ? c.whole.was : c.whole.is;
   const cells = c.cells.flatMap(([id, x, y, was, is]) => (id !== map || (undo && cellAt(m, x, y) !== is) ? [] : [[x, y, undo ? was : is] as [number, number, Cell]]));
   const points = { ...m.points };
   for (const [on, id, was, is] of c.points) {
     if (on !== map) continue;
     const p = undo ? was : is;
-    if (p) points[id] = p;
-    else delete points[id];
+    const from = undo ? is : was;
+    const here = points[id];
+    if (!p) delete points[id];
+    // Moved, or led elsewhere: what was written on it since stays.
+    else points[id] = here && from ? ({ ...here, ...Object.fromEntries([...new Set([...Object.keys(p), ...Object.keys(from)] as (keyof MapPoint)[])].flatMap((k) => (p[k] === from[k] ? [] : [[k, p[k]]]))) } as MapPoint) : p;
   }
   return { ...m, rows: paintRows(m.rows, cells), points };
 }

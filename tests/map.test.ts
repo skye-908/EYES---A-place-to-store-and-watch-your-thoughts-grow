@@ -100,7 +100,7 @@ it('goes to Anytype and Notion as a picture in letters and a list', () => {
 describe('the overview', () => {
   const at = (x: number, y: number, to: string, name = '') => p('exit', x, y, { name, to: { map: to } });
   const size = { w: 20, h: 10 };
-  const maps = [
+  const maps: Pick<EyesObject, 'id' | 'mapSize' | 'mapPoints'>[] = [
     { id: 'hall', mapSize: size, mapPoints: { a: at(19, 5, 'side', '側門'), b: at(10, 0, 'up', '電梯'), x: at(3, 9, 'gone') } },
     { id: 'side', mapSize: size, mapPoints: { c: at(0, 5, 'hall', '側門') } },
     { id: 'up', mapSize: size, mapPoints: {} },
@@ -251,6 +251,19 @@ describe('a map as an object', () => {
     await applyChange(paintChange(id, readMap(await get(id)), [[1, 0, '~']]));
     await applyChange(c, true);
     expect((await get(id)).mapRows![0]).toBe('.~..');
+  });
+
+  it('keeps what was written on a point when its move is undone', async () => {
+    const space = await repo.ensureFirstSpace();
+    const id = await newMap(space.id, 'x', ['....']);
+    await applyChange(pointChange(id, readMap(await get(id)), 'a', p('npc', 0, 0), { x: 1, y: 0 })!);
+    const m = readMap(await get(id));
+    expect(pointChange(id, m, 'b', p('item', 0, 0), { x: 1, y: 0 })).toBeNull();
+    const c = pointChange(id, m, 'a', m.points.a, { x: 3, y: 0 })!;
+    await applyChange(c);
+    await editPoint(id, 'a', { text: '後來寫的' });
+    await applyChange(c, true);
+    expect((await get(id)).mapPoints!.a).toMatchObject({ x: 1, text: '後來寫的' });
   });
 
   it('gives spaces from before maps the type once, the same on every device', async () => {
